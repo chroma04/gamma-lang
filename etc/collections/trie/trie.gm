@@ -40,7 +40,8 @@ pub Trie :: struct(V: type) {
     key_buf: List(u8),
 }
 
-/// An entry yielded by the iterators; `key` is valid until the iteration moves on.
+/// A key and its value. From `with_prefix`, `key` is valid until the iteration moves on;
+/// from `longest_prefix`, it is a slice of the text searched.
 pub Entry :: struct(V: type) {
     pub key: string,
     pub value: V,
@@ -126,7 +127,16 @@ pub remove :: fn(V: type, t: ^Trie(V), key: string) -> ?V {
 /// Whether some key starts with `prefix`.
 pub has_prefix :: fn(V: type, t: ^const Trie(V), prefix: string) -> bool {
     n := t.find_node(prefix) or return false;
-    t.nodes[n].value is not null or t.nodes[n].edges.len > 0
+    t.any_from(n)
+}
+
+// Whether a key ends at node `n` or below it: `remove` leaves nodes without keys.
+any_from :: fn(V: type, t: ^const Trie(V), n: u32) -> bool {
+    if t.nodes[n].value is not null { return true }
+    for e in t.nodes[n].edges {
+        if t.any_from(e.child) { return true }
+    }
+    false
 }
 
 /// The longest key that is a prefix of `text`, with its value, or `null`.

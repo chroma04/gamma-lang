@@ -11,8 +11,8 @@ fs :: import "std/fs"
 ```
 
 The `gamma` tool finds them in the directory named by `$GAMMA_STD`; otherwise, for an
-installed release (`<prefix>/bin/gamma`), in `<prefix>/lib/gamma/std`; otherwise in
-`lib/std` next to the sources the compiler was built from.
+installed release (`<prefix>/bin/gamma`), in `<prefix>/lib/gamma/std`; otherwise, for a
+compiler built in a checkout (`target/<dir>/gamma`), in the checkout's `lib/std`.
 
 The reference for every module (its types, effects, handlers, constants and functions,
 with their documentation) is generated from the doc comments of `lib/std` and lives in
@@ -27,12 +27,13 @@ handlers, and tests run with the test handlers instead.
 
 | Effect | Operations | Default handler | Test handler |
 | --- | --- | --- | --- |
-| `Out`, `Err` | `write(bytes)` | stdout, stderr | captured |
-| `In` | `read(buf) -> IoError!usize` (0 at the end) | stdin | empty input |
+| `Out`, `Err` | `write(bytes)`, `terminal() -> ?TermSize` | stdout, stderr | captured |
+| `In` | `read(buf) -> IoError!usize` (0 at the end), `terminal()` | stdin | empty input |
 | `Clock` | `now() -> Instant`, `wall() -> i64`, `sleep(d)` | system clocks | fake clock; `sleep` advances it |
 | `Rand` | `fill(buf)` | the OS's generator | fixed seed |
 | `Fs` | files and directories (below) | the real file system | in-memory file system |
 | `Net` | TCP connections (below) | real sockets | loopback fake: an in-memory network with one host (`localhost`, `127.0.0.1` and `::1`); nothing blocks, so `accept` and `recv` give `WouldBlock` instead of waiting |
+| `Proc` | child processes (§21.7) | real processes | none: starting one fails with `PermissionDenied` |
 | `Env` | `args()`, `var(name)`, `exit(code)` | process arguments and environment | no arguments or variables; `exit` ends the test, which passes only with code 0 |
 | `Alloc` | `current() -> Allocator` | the system heap | leak-checking heap |
 
@@ -43,7 +44,7 @@ Durations are built with `time.ns(n)`, `time.us(n)`, `time.ms(n)` and `time.secs
 ### Files: `Fs`
 
 ```gamma
-f := try Fs.open("notes.txt", OpenOptions(read: false, write: true, create: true, truncate: true));
+f := try Fs.open("notes.txt", (read: false, write: true, create: true, truncate: true));
 defer f.close();
 _ = try f.write("hello\n")
 ```

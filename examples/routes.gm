@@ -4,7 +4,7 @@
 //!     routes MAP FROM TO
 //!     routes MAP FROM
 //!
-//! MAP has a road per line: two place names and the road's length, a whole number;
+//! MAP has a road per line: two place names and the road's length, a whole number above 0;
 //! roads go both ways and `#` starts a comment. With TO, prints the shortest route and its
 //! length; without it, the distance from FROM to every place it can reach, nearest first.
 //! Exit status: 0 on success, 1 if TO cannot be reached, 2 on an error.

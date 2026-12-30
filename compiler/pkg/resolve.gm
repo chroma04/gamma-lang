@@ -408,7 +408,7 @@ dependency_names :: fn(r: ^const Resolver, key: Key) -> []const string needs All
     out.items
 }
 
-/// Orders keys the way a map keyed by (URL, subdirectory) would.
+/// Orders keys by URL, then by subdirectory (none first).
 key_less :: fn(a, b: ^const Key) -> bool {
     if a.url is not b.url { return a.url < b.url }
     option_less(a.subdir, b.subdir)

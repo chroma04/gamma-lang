@@ -12,9 +12,8 @@
 //!   sibling `<name>.stderr`, for tests of trap reports. Paths into the standard library are
 //!   written `<std>/…` there.
 //! - `//! mode: fast` (or `checked`, `debug`) builds a `run` or `test` test in that build mode
-//!   (default: debug). `//! mode: safe` tests run only through the C back end, and only where
-//!   Safe builds are available (below), since they test what Safe builds catch and the
-//!   interpreter does not.
+//!   (default: debug). `//! mode: safe` tests run only in Safe builds, where those are
+//!   available (below), since they test what Safe builds catch and the interpreter does not.
 //! - `//! safe: skip <reason>` leaves a test out of the Safe lane (below), for tests whose
 //!   behavior differs in Safe builds by design, such as tests that overflow the stack or turn
 //!   integers into pointers.
@@ -36,13 +35,13 @@
 //!   processes); keep such tests few.
 //! - `//! ptr_bits: 64` (or `32`) runs the test only when compiling for a target with
 //!   pointers of that size, for tests whose output shows the size of pointers and `usize`.
-//! - `//! needs: f16` leaves the test out of the C back end lanes when the target's C
+//! - `//! needs: f16` leaves the test out of the compiled runs when the target's C
 //!   compiler has no `_Float16` (GCC on s390x); the interpreter still runs it. Likewise
 //!   `//! needs: threads` and `//! needs: sockets` when the target has no threads or sockets
 //!   (WASI, where they fail with `IoError.Unsupported`). Several requirements may be given,
 //!   separated by commas.
-//! - `//! native: reason` runs a `run` or `test` test only through the C back end, for tests
-//!   of what the interpreter cannot do (such as calls through function pointers re-typed to
+//! - `//! native: reason` runs a `run` or `test` test only compiled, never interpreted, for
+//!   tests of what the interpreter cannot do (such as calls through function pointers re-typed to
 //!   another signature).
 //! - `//! filter: text` runs a `test` test with `gamma test --filter=text`.
 //! - `//! exit: N` sets the expected exit status of a `run` or `test` test (default 0). Their
@@ -68,7 +67,8 @@
 //! The first lane of a `run` test is the interpreter (`gamma run --backend=interp`). Every
 //! `run` test that expects no errors also runs through the C back end (`--backend=c`), and
 //! must give the same output and exit status, unless the C back end cannot be tested (see
-//! `GAMMA_TEST_C` in `kit.Config`). `test` tests run through C, so they have one lane.
+//! `GAMMA_TEST_C` in `kit.Config`). `test` tests run through C from the start. Where the
+//! native back end can be tested, `run` and `test` tests run through it too.
 //!
 //! Safe builds compile natively through the C back end (`--mode=safe`). When a C compiler
 //! is available, the `mode: safe` tests run. `GAMMA_TEST_SAFE=1` requires a C compiler and
@@ -558,7 +558,7 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if compiled and not exp.safe_skip and (exp.mode is null or exp.mode is "checked") and cfg.safe_lane {
         try run_compiled(t, "c", command, target, stdout_golden, &exp, "safe", null)
     }
-    // The `native` lane runs these tests in Checked mode, where it optimizes them.
+    // In the test's own mode; the `native` lane uses Checked mode, where it optimizes.
     if compiled and not exp.native_backend_skip and cfg.native {
         try run_compiled(t, "native", command, target, stdout_golden, &exp, exp.mode, stderr_golden)
     }

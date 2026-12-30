@@ -7,11 +7,12 @@ and needs no C compiler. `--backend=c`, `--backend=native` and `--backend=interp
 for `gamma build`, `gamma run`, `gamma test` and `gamma bench` (`build` makes an executable, so it
 has no interpreter; `gamma repl` always uses it). Without the option:
 
-- **Debug builds on x86-64 Linux** use the native back end. A program that needs something it
-  lacks, or a build with `CFLAGS`, goes through C, without a word: the program does the same.
-- **All other builds** go through C: Checked, Fast and Safe ones, and other targets.
-  `--backend=native` makes the first three too, for x86-64 and AArch64 Linux, macOS and Windows,
-  and for WASI.
+- **Debug builds for x86-64 Linux** use the native back end. A program that needs something it
+  lacks goes through C instead, and so does a build with `CFLAGS`, `GAMMA_C_UNITS` or `--emit-c`.
+  Nothing says so: the program does the same.
+- **All other builds** go through C: Checked, Fast and Safe builds, and builds for other targets.
+  `--backend=native` builds natively in any mode, for x86-64 and AArch64 Linux, macOS and
+  Windows, and for WASI.
 
 ```sh
 gamma run main.gm                      # a Debug build, native on x86-64 Linux, and run it
@@ -32,17 +33,17 @@ compiler. The conformance suite runs each `run` test through all three.
   compiler takes (Checked and Fast builds are optimized fully, and large ones are compiled in
   parallel), and the code is as fast as C. Use it for benchmarks, release builds and Safe
   builds. Later runs of the same program reuse the executable kept in the cache directory.
-- **The native back end** is for the loop of editing, running, testing and debugging, on x86-64
-  and AArch64 Linux, macOS and Windows. Most programs build in a fraction of a second in every mode, and Checked and Fast
-  code is optimized: on x86-64, it is as fast as Clang's at `-O3` on average on the Benchmarks Game
-  (0.4 to 1.3 times the time, by program) and on the loops of
+- **The native back end** is for the loop of editing, running, testing and debugging. Most
+  programs build in a fraction of a second in every mode, and Checked and Fast code is optimized:
+  on x86-64, it is as fast as Clang's at `-O3` on average on the Benchmarks Game (0.4 to 1.3 times
+  the time, by program) and on the loops of
   [`bench/kernels.gm`](../../bench/kernels.gm) (0.5 to 1.5 times).
 - **The interpreter** starts at once and needs no C compiler, which suits a quick check of
   a small program and machines without a toolchain. It is much slower than compiled code
   (compute-heavy programs run tens to hundreds of times slower), and it cannot run a
-  program that calls foreign C code or uses inline assembly: those run only through C
-  (with `--backend=interp`, `gamma run` compiles such a program and runs it natively, and
-  `gamma test` does the same for the tests that need it).
+  program that calls foreign C code or uses inline assembly: with `--backend=interp`,
+  `gamma run` compiles such a program and runs that instead, and `gamma test` does the same
+  for the tests that need it.
 
 The build modes (`--mode=debug|checked|safe|fast`) work on all: Debug and Checked builds
 keep every check, and Fast builds remove them (§18). Safe builds (`--mode=safe`) enforce full
@@ -52,7 +53,8 @@ back end; the interpreter treats Safe as Checked.
 ## The native back end
 
 `--backend=native` builds for x86-64 and AArch64 Linux, macOS and Windows (there with MinGW-w64's
-GCC or Clang), and for WASI (`wasm32-wasi`). All but Debug builds for x86-64 Linux ask for it: without the option they go through C in every mode. The C compiler (`CC`) has two jobs left: it
+GCC or Clang), and for WASI (`wasm32-wasi`). Only Debug builds for x86-64 Linux use it without
+being asked. The C compiler (`CC`) has two jobs left: it
 compiles the runtime the first time a build needs it (the object is kept in the cache
 directory), and it links. `foreign` functions, `#export`, and the C sources and libraries of
 packages work as with the C back end. The C compiler also makes a function of each `@asm`,
@@ -60,7 +62,7 @@ which the program calls. These do not work yet, and are errors that say to use `
 if the build asked for the native back end:
 
 - `--emit-c`;
-- calls through pointers with `#callconv(.Win64)`;
+- foreign functions and calls through pointers with `#callconv(.Win64)`;
 - other targets, and freestanding programs.
 
 `CFLAGS` apply to the runtime and `LDFLAGS` to the link; neither changes the code of the
@@ -97,8 +99,8 @@ CC=aarch64-linux-gnu-gcc CFLAGS=-static GAMMA_RUNNER="qemu-aarch64 -L /usr/aarch
 
 ## C interoperability
 
-Everything in [chapter 14](14-interop.md) works through C, and all but `#callconv(.Win64)` and
-freestanding programs with the native back end too:
+Everything in [chapter 14](14-interop.md) works through C. All of it works with the native back
+end too, except freestanding programs and the `#callconv(.Win64)` cases above:
 
 - Foreign calls follow the platform's C calling convention, including structs, tuples,
   arrays and untagged `union`s passed and returned by value, `#callconv(.Win64)` functions, and variadic

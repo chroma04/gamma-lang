@@ -15,13 +15,7 @@ check_dangling_addresses :: fn(s: ^Sema) needs Alloc {
     found := list(Dangling);
     for i in 0..s.defs.len {
         if s.fns[i].instance is not null { continue }
-        def := &s.defs[i];
-        body := def.body or continue;
-        depth := list(i64);
-        for _ in def.locals { depth.push(UNKNOWN) }
-        for p in def.params { depth[p] = 0 }
-        w := DWalk(s: s, def: def, depth: depth, cur: 0, out: &found, reported: list(source.Span));
-        w.d_expr(body, true)
+        find_dangling(s, i, &found)
     }
     for f in found {
         if not f.certain { continue }
@@ -35,14 +29,19 @@ check_dangling_addresses :: fn(s: ^Sema) needs Alloc {
 /// `dangling-address` lint reports.
 pub possible_dangling_addresses :: fn(s: ^Sema, f: usize) -> List(Dangling) needs Alloc {
     found := list(Dangling);
+    find_dangling(s, f, &found);
+    found
+}
+
+/// Adds the dangling addresses in the body of function `f` to `found`.
+find_dangling :: fn(s: ^Sema, f: usize, found: ^List(Dangling)) needs Alloc {
     def := &s.defs[f];
-    body := def.body or return found;
+    body := def.body or return;
     depth := list(i64);
     for _ in def.locals { depth.push(UNKNOWN) }
     for p in def.params { depth[p] = 0 }
-    w := DWalk(s: s, def: def, depth: depth, cur: 0, out: &found, reported: list(source.Span));
-    w.d_expr(body, true);
-    found
+    w := DWalk(s: s, def: def, depth: depth, cur: 0, out: found, reported: list(source.Span));
+    w.d_expr(body, true)
 }
 
 /// The label and note of a dangling address of `name`, declared at `local`.

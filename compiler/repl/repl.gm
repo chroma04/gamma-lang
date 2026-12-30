@@ -209,6 +209,8 @@ show :: fn(text: string) needs Err {
     if text.len > 0 { Err.write(text) }
 }
 
+MAIN_IS_RESERVED :: "error: `main` is reserved by the REPL\n"
+
 submit :: fn(r: ^Repl, text: string, c: Classified) needs Host {
     if c.items is null and c.stmts is null {
         show(syntax_errors(text, r.opts.format));
@@ -237,13 +239,9 @@ submit :: fn(r: ^Repl, text: string, c: Classified) needs Host {
 
 /// Adds declarations. On failure the rendered diagnostics are returned.
 try_decls :: fn(r: ^Repl, text: string, items: []const Item) -> ?string needs Host {
+    if names_main(text) { return MAIN_IS_RESERVED }
     names := list(string);
-    for i in items {
-        for n in i.names {
-            if n is "main" { return "error: `main` is reserved by the REPL\n" }
-            names.push(n)
-        }
-    }
+    for i in items { names.extend(i.names) }
     replay := r.replay_texts(false);
     c := r.compile(text, names.items, replay.items, null, ALL_EFFECTS, false);
     replay.deinit();
@@ -267,6 +265,10 @@ try_decls :: fn(r: ^Repl, text: string, items: []const Item) -> ?string needs Ho
 
 /// Runs statements. Returns whether the input was accepted.
 statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
+    if names_main(text) {
+        show(MAIN_IS_RESERVED);
+        return false
+    }
     // Variables defined again get fresh names; uses refer to the current ones.
     defs := list(Def);
     next_vars := list(Var);
@@ -303,9 +305,13 @@ statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
             value = true;
             c_raw.release()
         } else {
-            unused := false;
-            if c_raw.diags.list.len > 0 { unused = str.contains(c_raw.diags.list[0].message, "is unused") }
-            shown_c := if unused => &c_val else &c_raw;
+            // The raw reading objects to a value, which the other prints.
+            is_value := false;
+            for d in c_raw.diags.list {
+                if str.contains(d.message, "is unused") { is_value = true }
+                if d.message.starts_with("expected `IoError!()`, found") and c_val.diags.list.len < c_raw.diags.list.len { is_value = true }
+            }
+            shown_c := if is_value => &c_val else &c_raw;
             show(shown_c.shown(r.opts.format));
             c_val.release();
             c_raw.release();

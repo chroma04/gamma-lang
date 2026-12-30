@@ -56,6 +56,7 @@ add its check and a row here.
 | The compiler's C splits into one unit per source file (`cgen.split_by_file`, which otherwise falls back to one unit without a word) | `selfhost/the_compiler_splits_into_units_by_file` |
 | The runtime's `gm_` names are listed in `sema/runtime_names.gm`, so that a program cannot define a symbol that clashes with one | `invariants/reserved_runtime_names_are_the_runtimes` |
 | `GM_MIN_STACK`, `GM_STACK_RESERVE`, `GM_SHALLOW_FRAME` and `GM_MAIN_STACK_SIZE` of the runtime equal the compiler's `MIN_STACK`, `STACK_RESERVE` (`sema/frame.gm`), `SHALLOW_FRAME` and `WASI_STACK_SIZE` (`cgen/`) | `invariants/runtime_constants_match_the_compiler` |
+| `bootstrap/build.sh` compiles the seed with the flags that `gamma` compiles C with (`driver/native.gm`) | `invariants/the_bootstrap_uses_the_compilers_c_flags` |
 | The frames that skip their stack probe fit in a fiber stack's reserve | `@static_assert` in `cgen/func.gm` |
 | Every file that states the compiler's version (the language server, the editor packages and their lock files, the install instructions, the `etc` package) states `compiler/gamma.toml`'s | `invariants/every_version_is_the_compiler_version`; the tag and `CHANGELOG.md` at release (`release.yml`) |
 | The types of the runtime's functions in `native/runtime_types.gm` are those that C gives them on WASI, in Safe builds too, where a call names the type | `wasi/the_types_of_runtime_functions_are_right`, and the linker for each function a program calls |
@@ -63,6 +64,7 @@ add its check and a row here.
 | The Zed extension's pinned grammar commit (`rev` in `editors/zed/extension.toml`) has the working tree's tree-sitter parser, which its queries are checked against | `editors/zed/check-queries.sh` (CI) |
 | The interpreter's `Bc` is 16 bytes | `@static_assert` in `interp/bc.gm` |
 | The memory of the check that a `match` is exhaustive does not grow with its search (`check/exhaust.gm`) | `long_expressions/exhaustiveness_search_releases_its_memory` (Linux) |
+| Every lane of the `lanes` suite is run by a workflow and described here; every fuzz target is built and run by default | `invariants/every_lane_runs_in_ci`, `invariants/every_fuzz_target_is_run` |
 | No test runs close to its time limit (a slower runner or a sanitizer would kill it) | a warning from the harness for every program that takes more than half its limit, an annotation on GitHub Actions |
 | The largest frame that the native back end leaves unchecked fits in the stack reserve with room for the runtime | `@static_assert` in `native/emit.gm` |
 | The layouts of the runtime's structs that natively compiled code reads and writes | `_Static_assert`s in `runtime/rt_native.c` |
@@ -104,7 +106,8 @@ reformatted, since some pin columns in their expected output.
 `tests/harness/` and `tools/difftest/`: the `lint` suite fails if any has a warning. A
 declaration of the compiler that is `pub` only for the test harness or a fuzz target,
 which the linter does not see, carries `#allow("needless-pub")`. To add a rule, give it an entry in
-`RULES` (`compiler/lint/lint.gm`) with its default level and a one-line summary, then
+`LINT_RULES` (`compiler/load/manifest.gm`) with a one-line summary and, if it is off by default,
+`allow_by_default`, then
 report it from the AST walk (`compiler/lint/syntax.gm`) if the syntax tree is enough, or
 as a `Finding` from `compiler/lint/checked.gm` if it needs types or name resolution. Attach a
 fix only when it cannot change what the program does; `gamma lint --fix` undoes a
@@ -197,7 +200,7 @@ what it checks, what it needs and when it skips itself.
 | `GAMMA_TEST_HARNESS` | a prebuilt harness executable, instead of building one (for example one cross-built for Windows) |
 | `GAMMA_TEST_C` | `0` skips the lanes that need a C compiler; `1` makes a missing C compiler a failure (CI sets it) |
 | `GAMMA_TEST_SAFE` | `1` adds the Safe lane to the conformance tests; `0` turns the Safe tests off |
-| `GAMMA_TEST_LANE` | `safe`, `s390x`, `aarch64`, `arm`, `riscv32`, `wasi`, `ubsan`, `asan`, `native`, `aarch64-native`, `aarch64-native-debug`, `aarch64-native-safe`, `windows-native`, `windows-native-debug`, `windows-native-safe`, `wasi-native`, `wasi-native-debug` or `wasi-native-safe`: the lane of the `lanes` suite (below) |
+| `GAMMA_TEST_LANE` | the lane of the `lanes` suite: a name in the table of ["Other lanes"](#other-lanes) |
 | `GAMMA_TEST_TIMEOUT` | seconds a program may run (default 600); the program and everything it started are killed, and one that takes more than half of it is reported with a warning |
 | `GAMMA_TEST_TMPDIR` | where tests keep their files (default `target/test-tmp`) |
 | `GAMMA_TEST_FILTER` | the same as `--filter` |
@@ -353,7 +356,7 @@ does nothing:
 | `native` | builds with the native back end, in Checked mode for the tests in the default mode, so that it optimizes them | x86-64 or AArch64 Linux or macOS |
 | `native-safe` | makes Safe builds with the native back end, as `safe` does through C, also of the tests in `tests/conformance/safe` | x86-64 or AArch64 Linux or macOS |
 | `aarch64-native`, `aarch64-native-debug`, `aarch64-native-safe` | build with the native back end for AArch64 Linux, in Checked mode as `native` does, in each test's own mode and as Safe builds, and run under qemu-user | as `aarch64` |
-| `windows-native`, `windows-native-debug`, `windows-native-safe` | build with the native back end for x86-64 Windows, in Checked mode as `native` does, in each test's own mode and as Safe builds, and run under Wine | `x86_64-w64-mingw32-gcc`, `wine` |
+| `windows-native`, `windows-native-debug`, `windows-native-safe` | build with the native back end for x86-64 Windows, in Checked mode as `native` does, in each test's own mode and as Safe builds, and run under Wine, which has to move each program to another address, as Windows does | `x86_64-w64-mingw32-gcc`, `wine` |
 | `wasi-native`, `wasi-native-debug`, `wasi-native-safe` | build with the native back end for `wasm32-wasi`, in Checked mode as `native` does, in each test's own mode and as Safe builds, and run under Wasmtime | as `wasi` |
 
 ```sh
@@ -567,19 +570,21 @@ A release is a tag `vX.Y.Z` on `main` whose version matches `version` in
    MinGW-w64 (`gamma build compiler --target=x86_64-w64-mingw32`);
 2. packages each with `tools/package-release.sh <asset> <gamma binary> <dir>` as
    `gamma-<asset>.tar.gz` (a `.zip` on Windows) plus a `.sha256` file. The archive is an
-   installation prefix: `bin/gamma`, `lib/gamma/std`, `lib/gamma/core` and `lib/gamma/runtime`
-   (`gm_rt.c`, `gm_rt.h` and the debugger scripts; an installed compiler finds them
-   relative to its own path), `LICENSE` and `README.md`;
+   installation prefix: `bin/gamma`, `lib/gamma/std`, `lib/gamma/core`, `lib/gamma/runtime`
+   (`gm_rt.c`, `gm_rt.h`, `rt_*.c` and the debugger scripts) and `lib/gamma/doc` (the
+   specification and the primer), which an installed compiler finds relative to its own path,
+   `LICENSE` and `README.md`;
 3. smoke-tests each archive with `tools/smoke-release.sh`: it starts the unpacked `gamma`
    through `PATH` from another directory, with the source tree's libraries and runtime
-   hidden, and runs a program on the interpreter, through C and as a built executable;
+   hidden, checks `gamma spec` and `gamma primer`, and runs a program on the interpreter,
+   through C, with the native back end on x86-64 Linux, and as a built executable;
    the Windows archive is checked on a Windows runner with MinGW-w64 gcc. See
    [architecture.md](architecture.md#installation-layout);
 4. checks that the CI workflow passed on the tagged commit (a tag on a commit whose CI
    failed or never ran publishes nothing), records a build provenance attestation for each
    archive (`gh attestation verify <archive> --repo chroma04/gamma-lang` checks one), and
    creates the GitHub release with the archives, `SHA256SUMS`, `tools/install.sh` and
-   `tools/install.ps1`.
+   `tools/install.ps1`. It does so only if the AddressSanitizer job passes too.
 
 To cut a release, follow [`versioning.md`](versioning.md): in short, update
 `CHANGELOG.md`, bump `version` in `compiler/gamma.toml` and in the files that
@@ -808,12 +813,13 @@ generator should never produce one. `--mode=checked` tests Checked builds, `--ga
 from the specification which side is wrong, fix it, and add the reduced program as
 `tests/conformance/run/<name>.gm`, which runs on both back ends. Like fuzzing,
 differential testing is not part of the main test job, but CI runs it in its own job
-("Differential tests (gcc, clang)", Ubuntu only): it builds `gamma` from the seed and
-`difftest` with it, runs the fixed seeds 0..100 (reproducible anywhere), and then 200 seeds starting
-at a point that moves with the run number, so successive runs cover new programs. Both need
-gcc and clang. A failure prints the seed and every configuration's output; `difftest --print SEED`
-shows the program and `--reduce` shrinks it. The job takes a few minutes. The generated
-programs also go through a second parser: the "Editor grammars" job parses 300 of them
+("Fuzz: back ends", Ubuntu only): it builds `gamma` from the seed and `difftest` with it,
+runs fixed seeds 0..600 (reproducible anywhere), and then seeds starting at a point that moves
+with the run number, so successive runs cover new programs. Some batches compare the
+interpreter, gcc, clang and the native back end; the others test the native back end's Checked
+and Safe builds. A failure prints the seed and every configuration's output; `difftest --print
+SEED` shows the program and `--reduce` shrinks it. The job takes a few minutes. The generated
+programs also go through a second parser: the "Check: editor grammars" job parses 300 of them
 (a different range on each run) with the tree-sitter grammar, which must accept every one
 (`editors/tree-sitter-gamma/README.md`).
 

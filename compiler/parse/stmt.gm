@@ -562,6 +562,11 @@ pattern_binds_ahead :: fn(p: ^const Parser) -> bool {
     after_name := false;
     i := p.pos;
     while i < p.toks.len {
+        if p.toks[i].kind is .Ident(_) {
+            after_name = true;
+            i += 1;
+            continue
+        }
         match p.toks[i].kind {
             .Punct(x) => match x {
                 .LParen => .LBracket => { depth += 1 }
@@ -587,7 +592,7 @@ pattern_binds_ahead :: fn(p: ^const Parser) -> bool {
             .Int(_) => { tests = tests or i is p.pos or p.toks[i - 1].kind is not .Punct(.Dot) }
             _ => {}
         }
-        after_name = p.toks[i].kind is .Ident(_);
+        after_name = false;
         i += 1
     }
     false

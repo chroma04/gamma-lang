@@ -131,3 +131,34 @@ test "files and modes" {
     expect(ro.exec("INSERT INTO f VALUES (1)") is !_);
     expect(open("/nonexistent/dir/x.db") is !_)
 }
+
+test "cleared bindings are null again" {
+    db := open(":memory:")!;
+    defer db.close();
+    s := db.prepare("SELECT ?1")!;
+    defer s.finalize();
+    s.bind(1, .Int(5))!;
+    expect(s.step()!);
+    expect_eq(s.int(0), 5);
+    s.reset();
+    s.clear_bindings();
+    expect(s.step()!);
+    expect(s.is_null(0))
+}
+
+test "a locked database is busy after the timeout" {
+    path := "/tmp/etc_sqlite_busy_test.db";
+    a := open(path)!;
+    defer a.close();
+    b := open(path)!;
+    defer b.close();
+    b.busy_timeout(1);
+    a.exec("BEGIN EXCLUSIVE")!;
+    match b.exec("BEGIN EXCLUSIVE") {
+        !e => expect_eq(e.primary(), BUSY),
+        _ => trap("expected the database to be locked"),
+    }
+    a.exec("COMMIT")!;
+    b.exec("BEGIN EXCLUSIVE")!;
+    b.exec("COMMIT")!
+}

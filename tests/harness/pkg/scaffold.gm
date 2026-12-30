@@ -159,7 +159,7 @@ new_creates_a_working_package :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         w.get("my-app/gamma.toml"),
     );
     ignore := w.get("my-app/.gitignore");
-    try t.check(has_line(ignore, "/my_app"), "{}", kit.quote(ignore));
+    try t.check(has_line(ignore, "/my-app"), "{}", kit.quote(ignore));
     try t.check(has_line(ignore, "/main"), "{}", kit.quote(ignore));
     try t.expect_contains("AGENTS.md", w.get("my-app/AGENTS.md"), "`gamma primer`");
     have_git := kit.runs("git");
@@ -177,6 +177,15 @@ new_creates_a_working_package :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if have_git {
         status := try w.git("my-app", [_]string("status", "--porcelain", "--ignored"));
         try t.expect_contains("the status", status, "!! main")
+    }
+    // Built by its name, the package has the executable in it, not in the directory's place.
+    if target.os is not .Windows {
+        _ = try w.ok(".", [_]string("build", "my-app"));
+        try t.check(w.has("my-app/my-app"), "my-app/my-app was not built");
+        if have_git {
+            status := try w.git("my-app", [_]string("status", "--porcelain", "--ignored"));
+            try t.expect_contains("the status", status, "!! my-app")
+        }
     }
     // A name can be given, and an existing non-empty directory is refused.
     out = try w.ok(".", [_]string("new", "other", "--name=thing", "--vcs=none"));

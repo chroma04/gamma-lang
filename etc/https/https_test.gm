@@ -104,6 +104,14 @@ serve_once_ignoring :: fn(sh: ^Shared) needs Sys {
     thread.defaults(fn() { _ = serve_one(sh.l, sh.cfg, hello) })
 }
 
+test "serving ends when the listener is closed" {
+    srv := tls.server(TEST_CERT, TEST_KEY)!;
+    defer srv.deinit();
+    l := Net.listen("localhost", 0)!;
+    Net.close_listener(l);
+    expect(serve(l, &srv, hello) is !_)
+}
+
 test "urls" {
     expect(get("ftp://x/") is !.Http(.UnsupportedUrl));
     expect(get("https:///nohost") is !.Http(_))

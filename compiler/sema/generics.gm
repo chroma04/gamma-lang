@@ -155,12 +155,29 @@ has_eq_in :: fn(s: ^const Sema, t: Ty, seen: ^List(Ty)) -> bool needs Alloc => m
 /// type's own functions would not.
 pub(package) is_plain :: fn(s: ^const Sema, t: Ty, module: usize) -> bool => s.any_bits_valid(t) and s.hidden_inside(t, module) is null
 
-/// Ends the message for a type that must be plain data in `module` and is not: the private
-/// field that alone keeps it from being so, if that is why, or nothing.
+/// Ends the message for a type that must be plain data in `module` and is not: the field that
+/// keeps it from being so, for its type or for being private, or nothing if it has no fields.
 pub(package) hidden_reason :: fn(s: ^const Sema, t: Ty, module: usize) -> string needs Alloc {
-    if not s.any_bits_valid(t) { return "" }
+    if not s.any_bits_valid(t) { return s.invalid_field(t) or "" }
     h := s.hidden_inside(t, module) or return "";
     str.format(": {}", s.hidden_message(h.name, h.ty, h.vis))
+}
+
+/// Names the first field in `t`, at any depth, whose type has bit patterns that are no value.
+invalid_field :: fn(s: ^const Sema, t: Ty) -> ?string needs Alloc {
+    if info? = s.soa_info(t) { return s.invalid_field(info.elem) }
+    match s.tys.kind(t) {
+        .Array(_, elem, _) => .ParamArray(_, elem) => return s.invalid_field(elem),
+        .Adt(id, _) => {
+            .Struct(def) = s.adts[id].kind else return null;
+            for f in def.fields {
+                if s.any_bits_valid(f.ty) { continue }
+                return s.invalid_field(f.ty) or str.format(": not every bit pattern is a value of the field `{}` of `{}`, of type `{}` (§5.19)", f.name, s.show(t), s.show(f.ty))
+            }
+        }
+        _ => {}
+    }
+    null
 }
 
 /// A field that some module cannot see: `ty.name`, of visibility `vis`.

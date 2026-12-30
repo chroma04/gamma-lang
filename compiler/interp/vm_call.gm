@@ -255,8 +255,9 @@ vm_value_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^CallSite) -> bool
 }
 
 /// Fills in the site `s` for a call of `f` (`info`, compiled to `callee`) with arguments
-/// `args` after `first` (0 or 1) for the handler value, whose result goes to `dst`: false if the call is not the common one (its body
-/// needs a frame or one too big, or the result is too big for the record).
+/// `args` after `first` (0 or 1) for the handler value, whose result goes to `dst`: false
+/// if the call is not the common one (its body needs a frame or one too big, or the result
+/// is too big for the record).
 site_fill :: fn(m: ^Machine, s: ^CallSite, f: u32, info: ^FnInfo, callee: ^Code, first: usize, args: []Arg, dst: Dest, n: ^Node) -> bool needs Alloc {
     if not callee.frameless or args.len + first is not info.params.len or info.cost > sema.MAX_FRAME { return false }
     match dst {

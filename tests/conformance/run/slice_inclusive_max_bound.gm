@@ -2,7 +2,7 @@
 //! stderr
 //! ptr_bits: 64
 // An inclusive upper bound of `usize`'s largest value is past the end of every slice, so
-// slicing with it traps (§7.6) rather than wrapping around to an empty slice.
+// slicing with it traps (§7.9) rather than wrapping around to an empty slice.
 id :: fn(x: usize) -> usize => x
 
 main :: fn() needs Out {

@@ -227,38 +227,45 @@ div_limb :: fn(z: ^Int, d: u64) -> u64 {
 pub pow_mod :: fn(z: ^Int, e: Int, m: Int) needs Alloc {
     if e.negative { trap("std/big: pow_mod with a negative exponent") }
     if m.negative or m.limbs.len is 0 { trap("std/big: pow_mod with a modulus that is not positive") }
-    base := clone(z^);
+    base := new_in(z.limbs.allocator());
     defer base.deinit();
+    set(&base, z^);
     rem(&base, m);
     if base.negative { add(&base, m) }
-    set_i64(z, 1);
-    rem(z, m);
+    r := new_in(z.limbs.allocator());
+    defer r.deinit();
+    set_i64(&r, 1);
+    rem(&r, m);
     i := bit_len(e);
     while i > 0 {
         i -= 1;
-        mul(z, z^);
-        rem(z, m);
+        mul(&r, r);
+        rem(&r, m);
         if (e.limbs[i / 64] >> (i % 64).wrap(u32)) & 1 is 1 {
-            mul(z, base);
-            rem(z, m)
+            mul(&r, base);
+            rem(&r, m)
         }
     }
+    exchange(z, &r)
 }
 
 /// Makes `z` the greatest common divisor of `z` and `b`, which is not negative (and 0
 /// only when both are 0).
 pub gcd :: fn(z: ^Int, b: Int) needs Alloc {
-    other := clone(b);
-    defer other.deinit();
-    z.negative = false;
-    other.negative = false;
-    while other.limbs.len > 0 {
-        rem(z, other);
-        // Swap, so the remainder becomes the divisor.
-        t := z.limbs;
-        z.limbs = other.limbs;
-        other.limbs = t
+    x := new_in(z.limbs.allocator());
+    defer x.deinit();
+    set(&x, z^);
+    y := new_in(z.limbs.allocator());
+    defer y.deinit();
+    set(&y, b);
+    x.negative = false;
+    y.negative = false;
+    while y.limbs.len > 0 {
+        rem(&x, y);
+        // The remainder becomes the divisor.
+        exchange(&x, &y)
     }
+    exchange(z, &x)
 }
 
 /// Makes `z` the integer square root of `z`: the largest integer whose square is at most
@@ -279,11 +286,17 @@ pub sqrt :: fn(z: ^Int) needs Alloc {
         add(&y, x);
         shr(&y, 1);
         if compare(y, x) >= 0 { break }
-        t := x.limbs;
-        x.limbs = y.limbs;
-        y.limbs = t
+        exchange(&x, &y)
     }
-    set(z, x)
+    exchange(z, &x)
 }
 
 new_in :: fn(a: Allocator) -> Int => Int(negative: false, limbs: empty(a))
+
+// Swaps `a` and `b`, which needs no memory: a result computed on the side takes the place
+// of the receiver only once nothing can fail any more.
+exchange :: fn(a, b: ^Int) {
+    t := a^;
+    a^ = b^;
+    b^ = t
+}

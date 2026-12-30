@@ -13,7 +13,7 @@ ok :: fn() {
 main :: fn() {
     x: u129 = 0; //~ ERROR integer types are at most 128 bits wide
     z: i65535 = 0; //~ ERROR unknown type `i65535`
-    // Names that are not types any more may be used for locals.
+    // Names that are not types may be used for locals.
     u129 := 1;
     i4096 := u129 + 1;
     _ = i4096

@@ -142,8 +142,8 @@ thing_kind :: fn(ch: u8) -> ?u8 => match ch {
 }
 
 /// Reads a level: a `name` line, an optional `facing DEGREES` line (0 is east, 90 south),
-/// then `map` and the rows of the map. A thing stands on the terrain to its left (or above
-/// it); `P` is where the player starts.
+/// then `map` and the rows of the map. A thing stands on the terrain to its left, or failing
+/// that above it or to its right; `P` is where the player starts.
 parse_level :: fn(text: string) -> LevelError!Level needs Alloc {
     rows := list(string);
     defer rows.deinit();
@@ -269,8 +269,8 @@ closed :: fn(c: ^const Cell) -> bool => c.solid is not 0 or c.ceil - c.floor < 0
 blocks :: fn(c: ^const Cell, z: f64, height: f64, step: f64) -> bool =>
     c.closed() or c.floor > z + step or c.ceil - c.floor.max(z) < height
 
-/// Whether a round body (radius `r`) at `x, y` overlaps any cell that blocks it, and the
-/// highest floor under it.
+/// What `fit` finds: whether a round body has room (it overlaps no cell that blocks it) and,
+/// if so, the highest floor under it.
 Fit :: struct {
     ok: bool,
     floor: f64,
@@ -300,8 +300,8 @@ floor_under :: fn(lv: ^const Level, x: f64, y: f64, r: f64) -> f64 {
     top
 }
 
-/// The distance along the ray from `x, y` in direction `dx, dy` (a unit vector) to the first
-/// cell that stops it, up to `max`.
+/// What `ray` finds: the distance along the ray from `x, y` in direction `dx, dy` (a unit
+/// vector) to the first cell that stops it, up to `max`, and the cell reached.
 Hit :: struct {
     dist: f64,
     cx: i64,

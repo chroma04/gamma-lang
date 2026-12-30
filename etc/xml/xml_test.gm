@@ -25,6 +25,11 @@ test "prolog, doctype, comments, cdata, references" {
     n := 0;
     for _ in r.elements() { n += 1 }
     expect_eq(n, 3);
+    for e in r.children_named("to") {
+        expect_eq(e.name, "to");
+        n -= 1
+    }
+    expect_eq(n, 2);
     expect_eq(r.children.len, 3)
 }
 
@@ -51,6 +56,66 @@ test "errors" {
     expect(parse("<a x='<'/>") is !_);
     expect(parse("<a>&#0;</a>") is !_);
     expect(parse("<a><b><c/></b></a>", Options(max_depth: 1)) is !_)
+}
+
+test "text is one node however it is written" {
+    doc := parse("<a>x\r\ny\rz<!-- c -->&amp;<![CDATA[<\r\n]]> </a>")!;
+    defer doc.deinit();
+    expect_eq(doc.root.text(), "x\ny\nz&<\n ");
+    // Whitespace in an attribute is spaces, except as references.
+    attrs := parse("<a b='1\r\n2\t3\n4&#10;5&#xd;'/>")!;
+    defer attrs.deinit();
+    expect_eq(attrs.root.attr("b")?, "1 2 3 4\n5\r");
+    blank := parse("<a> <!-- c --> <b/>&#32;<c/><![CDATA[ ]]></a>", Options(keep_whitespace: false))!;
+    defer blank.deinit();
+    expect_eq(blank.root.children.len, 4)
+}
+
+test "what comes before the root" {
+    for text in [_]string(
+        "\u{feff}<?xml version='1.0' encoding=\"UTF-8\" standalone='yes' ?>\n<a/>", "<?xml version = \"1.1\"?><!-- c --><a/>",
+        "<!DOCTYPE a><a/>", "<!DOCTYPE a SYSTEM 'x>'><a/>", "<!DOCTYPE a PUBLIC '-//X' \"y\" [<!ENTITY e ']>'> <!-- ]> --> <?p ]> ?>] ><a/>",
+        "<?xml-stylesheet href='x'?><a/>"
+    ) {
+        doc := parse(text)!;
+        expect_eq(doc.root.name, "a");
+        doc.deinit()
+    }
+    for text in [_]string(
+        "<?xml?><a/>", "<?xml encoding='UTF-8'?><a/>", "<?xml version='1.0' standalone='maybe'?><a/>", "<?xml version='2.0'?><a/>",
+        " <?xml version='1.0'?><a/>"
+    ) { expect(parse(text) is !_, text) }
+    for text in [_]string("<!DOCTYPE><a/>", "<!DOCTYPE a", "<!DOCTYPE a x><a/>", "<!DOCTYPE a><!DOCTYPE a><a/>", "<!DOCTYPE a [<a/>") {
+        expect(parse(text) is !_, text)
+    }
+}
+
+test "characters and delimiters that XML forbids" {
+    expect(parse("<a>\x01</a>") is !Error(offset: 3, reason: .BadCharacter));
+    expect(parse("<a>\xff</a>") is !Error(offset: 3, reason: .BadCharacter));
+    expect(parse("<a>&#1;</a>") is !Error(offset: 3, reason: .BadReference));
+    expect(parse("<a>&#xFFFE;</a>") is !Error(offset: 3, reason: .BadReference));
+    expect(parse("<a>x]]></a>") is !Error(offset: 4, reason: .BadDelimiter));
+    expect(parse("<a><!-- x -- y --></a>") is !Error(offset: 10, reason: .BadDelimiter));
+    expect(parse("<!--> --><\u{d7}/>") is !Error(offset: 10, reason: .BadName));
+    doc := parse("<!--> --><\u{e9}/>")!;
+    expect_eq(doc.root.name, "\u{e9}");
+    doc.deinit()
+}
+
+test "whitespace survives the writer" {
+    out := list(u8);
+    defer out.deinit();
+    w := writer(&out);
+    w.start("a");
+    w.attribute("b", "1\n2\t3\r4");
+    w.text_node("x\r\ny\t");
+    w.end();
+    w.finish();
+    doc := parse(out.items)!;
+    defer doc.deinit();
+    expect_eq(doc.root.attr("b")?, "1\n2\t3\r4");
+    expect_eq(doc.root.text(), "x\r\ny\t")
 }
 
 test "writer round trip" {
@@ -85,7 +150,7 @@ test "indented writer" {
 }
 
 test "running out of memory releases the document" {
-    for text in [_]string(`<a b="1"><c>text &amp; more</c><d/></a>`, `<a b="1"><c>text</a>`) {
+    for text in [_]string(`<a b="1"><c>text &amp; more<!-- x --> text</c><d/></a>`, `<a b="1"><c>text</a>`) {
         n := testing.fail_each_allocation(fn() {
             doc := parse(text) or return;
             doc.deinit()

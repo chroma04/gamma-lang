@@ -82,7 +82,7 @@ pub ParamInfo :: struct {
     /// For a type parameter (`T: type`) or a compile-time value parameter (`const N: usize`):
     /// its identity in the signature's types.
     pub generic: ?u32,
-    /// A rest parameter `name: ..T` (§11.3).
+    /// A rest parameter `name: ..T` (§11.2).
     pub rest: bool,
 }
 
@@ -813,8 +813,8 @@ pub field_default_expr :: fn(s: ^const Sema, id: u32, i: usize) -> ?^ast.Expr {
     exprs[i]
 }
 
-/// Whether effect `eff` is one of the ambient effects the runtime serves (§12.9): those
-/// of the core library other than `Yield` and `Test`.
+/// Whether effect `eff` is one of the ambient effects (§12.9): those of the core library
+/// other than `Yield` and `Test`.
 pub is_ambient :: fn(s: ^const Sema, eff: u32) -> bool {
     info := &s.effects[eff];
     if not s.l.modules[info.module].is_prelude { return false }
@@ -948,7 +948,7 @@ parse_decl_attrs :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute) ->
                 if out.align_attr is null {
                     out.align_attr = attr
                 } else {
-                    s.error(attr.span, "`#align` goes directly before a `struct`, `enum` or `union` literal (§20.2)")
+                    s.error(attr.span, "`#align` goes directly before a `struct` literal (§20.2)")
                 }
             }
             "thread_local" => { out.thread_local = true }
@@ -1007,7 +1007,7 @@ parse_decl_attrs :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute) ->
                 }
                 if not ok { s.error(attr.span, "`#deprecated` takes an optional message: `#deprecated(\"use g\")`") }
             }
-            "packed" => "bits" => "c_union" => s.error(attr.span, str.format("`#{}` goes directly before a `struct` or `union` literal (§20.2)", attr.name.name)),
+            "packed" => "bits" => s.error(attr.span, str.format("`#{}` goes directly before a `struct` literal (§20.2)", attr.name.name)),
             "link_name" => s.error(attr.span, "`#link_name` applies to a member of a `foreign` block (§19.2)"),
             other => s.error(attr.span, str.format("unknown attribute `#{}` (§20.2)", other)),
         }
@@ -1069,7 +1069,7 @@ compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
         if da.global {
             global_align = s.attr_power_of_two(module, &a)
         } else {
-            s.error(a.span, "`#align` goes directly before a `struct`, `enum` or `union` literal, or on a `#global` (§20.2)")
+            s.error(a.span, "`#align` goes directly before a `struct` literal, or on a `#global` (§20.2)")
         }
     }
     v: DeclValue = .Error;

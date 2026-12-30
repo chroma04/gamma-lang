@@ -12,7 +12,7 @@ gamma test grep.gm                  # most examples have tests too
 gamma run --backend=c mandelbrot.gm # compiled through C, for speed
 ```
 
-Both back ends print the same output. The test suite runs every example both ways
+Every back end prints the same output. The test suite runs every example on each
 and compares the output with the files in [`../tests/examples/`](../tests/examples/),
 which also show what each example prints.
 
@@ -23,7 +23,7 @@ which also show what each example prints.
 | [`hello.gm`](hello.gm) | prints a greeting | `main`, `needs Out` |
 | [`wordfreq.gm`](wordfreq.gm) | the most frequent words of standard input | `hash_map` and `entry`, `sort_by`, an arena, a `Yield` iterator, `std/cli`, exit statuses |
 | [`search.gm`](search.gm) | lines that match a regular expression, matches highlighted (`-i`, `-n`, `-c`, `-o`) | `std/regex`, `std/term` painters that turn off for pipes and `NO_COLOR`, pattern errors with a caret |
-| [`grep.gm`](grep.gm) | lines of files that contain a string (`-i`, `-n`, `-c`) | `std/fs`, results and `match` on them, tests on the in-memory file system |
+| [`grep.gm`](grep.gm) | lines of files that contain a string (`-i`, `-n`, `-c`) | `std/fs`, results with `try` and `or`, tests on the in-memory file system |
 | [`sha256sum.gm`](sha256sum.gm) | prints or checks SHA-256 digests | streaming `std/hash`, `std/encoding/hex`, reading in fixed-size pieces, a `fn` parameter as a reader |
 | [`json_query.gm`](json_query.gm) | selects a value from a JSON document by a path like `.store.books[1].title` | `std/json`, errors with positions, `--pretty` printing |
 | [`csv_to_json.gm`](csv_to_json.gm) | converts CSV to a JSON array of objects | `std/csv` with a header, `std/json` writing, numbers recognized with `str.parse_float` |
@@ -47,7 +47,7 @@ which also show what each example prints.
 The standard library is meant to let a newcomer write a first real program in each of ten
 domains with no package (specification §22.2). These are the reference implementations of
 the domains' starter programs; a domain is complete when every row has one (§22.3), as
-every domain now is.
+every domain is.
 
 | Domain | Starter program | Reference |
 | --- | --- | --- |
@@ -115,7 +115,7 @@ every domain now is.
 | [`plot.gm`](plot.gm) | the columns of a CSV file drawn as a line chart | `std/image` drawing: lines, circles, a translucent grid; `std/csv`, `std/stats` |
 | [`imgconvert.gm`](imgconvert.gm) | converts an image to grayscale, scales it and saves it in another format | `std/image`: reading PNG or Netpbm, `grayscale`, area-averaging `scale`, `write` |
 | [`nbody.gm`](nbody.gm) | a leapfrog simulation of a sun and three planets | math vectors (`#vec [3]f64`): operators, `dot`, `norm` |
-| [`rosetta.gm`](rosetta.gm) | classic small tasks in the style of Rosetta Code: FizzBuzz, a sieve, GCD, Ackermann, Hanoi, Levenshtein, Roman numerals, N-queens, Collatz, Caesar, binary search | everyday Gamma idioms side by side: generic functions with `where`, closures passed as `fn` parameters, recursion, bit sets, lists, `?T` results, one test per task |
+| [`rosetta.gm`](rosetta.gm) | classic small tasks in the style of Rosetta Code: FizzBuzz, a sieve, GCD, Ackermann, Hanoi, Levenshtein, Roman numerals, N-queens, Collatz, Caesar, binary search | everyday Gamma idioms side by side: generic functions with `where`, closures passed as `fn` parameters, recursion, bit sets, lists, `?T` results, tests of the tasks |
 
 Run a module directory or a package by naming the directory: `gamma run calc <
 data/calc-input.txt`, `gamma test bank`.

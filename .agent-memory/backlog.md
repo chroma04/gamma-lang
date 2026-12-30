@@ -12,6 +12,9 @@ Delete items when finished (`git log` records history). Keep items concrete and 
   other seeds keep their programs) for each new construct; covered: generics, strings,
   effects, fibers, memory, enums, control, vectors, edges (check removal), arrays (vectorized loops). Extend the
   `memory` oracle whenever §15.6/§15.7 dead-value rules grow.
+- **Reference implementations as oracles:** random inputs against Go's `regexp`, Python's `re`,
+  `json`, `tomllib`, `int` and `math`, and expat found bugs in `std/regex` and `etc/xml` that the
+  tests had not; do the same for a new parser or numeric module.
 - **Guide examples:** a block that builds on an earlier one is `gamma continued`; keep
   `gamma fragment` (33 left) for statement snippets, sketches and other-target code.
 
@@ -21,6 +24,9 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 - **On demand:** `proofs/README.md` lists what the core leaves out (error types, `try`, structs,
   slices, threads) and what each theorem assumes. A change to `check/dead*.gm`, `lir/checks.gm` or
   the reclamation protocol needs the same change in its model.
+- **No model:** `lir/versions.gm` (loops of Checked builds with a second version without checks),
+  which a wrong guard would make unsound. Its golden and `versioned_loops*` tests and difftest's
+  Checked runs are what covers it.
 
 ### Native back end (`--backend=native`), by expected gain
 - **Compile functions on several threads:** needs an arena per worker, inlining decided by the
@@ -41,7 +47,7 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 - Safe mode speed left:
   `pidigits` 2x, `spectralnorm` 1.6x of C Safe; the record is opened once per polling iteration, and
   a type is known only for `Deref(temp)` places, not for `.Deref` projections (`whole`).
-- Refused still: `#callconv(.Win64)` pointers.
+- Refused still: `#callconv(.Win64)` foreign functions and pointers.
 - `-g` in optimized builds has lines and functions but no locals (needs location lists).
 - An own linker: `cc` + `ld` are most of the ~0.1-0.2 s of a small build.
 
@@ -53,6 +59,8 @@ Delete items when finished (`git log` records history). Keep items concrete and 
   A `fn(a, b) => not less(b, a)` wrapper captures `less` and forces it into memory.
 
 ### Tooling & platforms
+- `tests/harness/doc_examples` does not check ```` ```gamma ```` blocks inside block quotes.
+- Package archives have no limit on the bytes they unpack to (`pkg/archive.gm` limits entries).
 - Tree-sitter grammar: the statement `if c => a else { … }` needs a `;` there, though rule A.7.8 lets
   it be left out (`arrow_if_expression` is not in `_block_like`; adding it must not double the parser).
 - **Desktop-only / release items (user-owned):** real Zed extension smoke test;

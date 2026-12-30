@@ -173,8 +173,6 @@ init_dfas :: fn(re: ^Regex) needs Alloc {
     re.fwd = new_dfa(true, n, re.stride);
     errdefer free_dfa(&re.fwd);
     re.rev = new_dfa(false, n, re.stride);
-    re.nullable = dfa_add(&re.fwd, re.prog.items, 0);
-    re.fwd.len = 0;
     re.use_dfa = true
 }
 
@@ -527,17 +525,15 @@ dfa_begin :: fn(re: ^Regex, s: string, from, end: usize) -> usize {
 }
 
 // Searches `s` from byte `from`, and returns true if there is a match, whose capture slots
-// are then in `re.slots`: all of them if `groups`, else only the whole match's. A match
-// that is empty and at `not_empty_at` does not count.
-run :: fn(re: ^Regex, s: string, from: usize, not_empty_at: usize, groups: bool) -> bool {
-    // The DFA cannot skip an empty match, so the Pike VM looks for one that may be skipped.
-    if re.use_dfa and not (re.nullable and not_empty_at is not NONE and not_empty_at >= from) {
+// are then in `re.slots`: all of them if `groups`, else only the whole match's.
+run :: fn(re: ^Regex, s: string, from: usize, groups: bool) -> bool {
+    if re.use_dfa {
         end := dfa_end(re, s, from);
         if end is NONE { return false }
         if end is not GAVE_UP {
             start := dfa_begin(re, s, from, end);
             if start is not NONE and start is not GAVE_UP {
-                if groups and re.ngroups > 0 { return pike(re, s, start, NONE) }
+                if groups and re.ngroups > 0 { return pike(re, s, start) }
                 re.slots.fill(NONE);
                 re.slots[0] = start;
                 re.slots[1] = end;
@@ -545,11 +541,11 @@ run :: fn(re: ^Regex, s: string, from: usize, not_empty_at: usize, groups: bool)
             }
         }
     }
-    pike(re, s, from, not_empty_at)
+    pike(re, s, from)
 }
 
 // Runs the Pike VM on `s` from byte `from`, as `run` does, filling every capture slot.
-pike :: fn(re: ^Regex, s: string, from: usize, not_empty_at: usize) -> bool {
+pike :: fn(re: ^Regex, s: string, from: usize) -> bool {
     ncap := 2 * (re.ngroups + 1);
     clist := &re.a;
     nlist := &re.b;
@@ -576,8 +572,6 @@ pike :: fn(re: ^Regex, s: string, from: usize, not_empty_at: usize) -> bool {
             base := usize(pc) * ncap;
             inst := re.prog[pc];
             if inst is .Match {
-                // An empty match where the caller asked for none is not a match.
-                if clist.caps[base] is at and at is not_empty_at { continue }
                 matched = true;
                 re.slots.copy_from(clist.caps[base..base + ncap]);
                 // Lower-priority threads are cut off.
@@ -599,7 +593,7 @@ pike :: fn(re: ^Regex, s: string, from: usize, not_empty_at: usize) -> bool {
 
 /// The leftmost match in `haystack` at or after byte `from`, or null.
 pub find :: fn(re: ^Regex, haystack: string, from: usize = 0) -> ?Match {
-    if not run(re, haystack, from, NONE, false) { return null }
+    if not run(re, haystack, from, false) { return null }
     Match(start: re.slots[0], end: re.slots[1])
 }
 
@@ -611,7 +605,7 @@ pub is_match :: fn(re: ^Regex, haystack: string) -> bool => find(re, haystack) i
 /// group k, null for a group that did not take part or does not exist. Returns whether
 /// there was a match.
 pub captures :: fn(re: ^Regex, haystack: string, groups: []?Match, from: usize = 0) -> bool {
-    if not run(re, haystack, from, NONE, true) { return false }
+    if not run(re, haystack, from, true) { return false }
     for k in 0..groups.len { groups[k] = group(re, k) }
     true
 }
@@ -622,44 +616,21 @@ group :: fn(re: ^const Regex, k: usize) -> ?Match {
     Match(start: re.slots[2 * k], end: re.slots[2 * k + 1])
 }
 
-// The successive non-overlapping matches, each with its slots in `re.slots` while `each`
-// runs. An empty match next to the previous match is skipped, as in RE2 and Go.
-each_match :: fn(re: ^Regex, haystack: string, groups: bool, each: fn(m: Match) -> bool) {
-    at: usize = 0;
-    prev_end: usize = NONE;
-    while at <= haystack.len {
-        if not run(re, haystack, at, prev_end, groups) { return }
-        m := Match(start: re.slots[0], end: re.slots[1]);
-        if not each(m) { return }
-        if m.end > m.start {
-            at = m.end
-        } else if m.end < haystack.len {
-            at = m.end + char_at(haystack, m.end).len
-        } else {
-            return
-        }
-        prev_end = m.end
-    }
-}
-
 /// The successive non-overlapping matches in `haystack`, left to right. An empty match
 /// right after the previous match is skipped, as in RE2 and Go: `a*` in "baaac" matches
 /// "" at 0, "aaa" at 1 and "" at 5.
-pub matches :: fn(re: ^Regex, haystack: string) needs Yield(Match) {
+pub matches :: fn(re: ^Regex, haystack: string) needs Yield(Match) { each_match(re, haystack, false) }
+
+// The matches that `matches` gives, each with its slots in `re.slots` while the loop's body
+// runs: all of them if `groups`.
+each_match :: fn(re: ^Regex, haystack: string, groups: bool) needs Yield(Match) {
     at: usize = 0;
     prev_end: usize = NONE;
-    while at <= haystack.len {
-        if not run(re, haystack, at, prev_end, false) { return }
+    while at <= haystack.len and run(re, haystack, at, groups) {
         m := Match(start: re.slots[0], end: re.slots[1]);
-        yield(m);
-        if m.end > m.start {
-            at = m.end
-        } else if m.end < haystack.len {
-            at = m.end + char_at(haystack, m.end).len
-        } else {
-            return
-        }
-        prev_end = m.end
+        if m.end > m.start or m.start is not prev_end { yield(m) }
+        prev_end = m.end;
+        at = if m.end > at => m.end else if at < haystack.len => at + char_at(haystack, at).len else at + 1
     }
 }
 
@@ -669,12 +640,11 @@ pub matches :: fn(re: ^Regex, haystack: string) needs Yield(Match) {
 pub replace_all :: fn(re: ^Regex, haystack: string, template: string, out: ^List(u8)) needs Alloc {
     last: usize = 0;
     has_ref := template.index_of('$') is not null;
-    each_match(re, haystack, has_ref, fn(m) -> bool {
+    for m in each_match(re, haystack, has_ref) {
         out.extend(haystack[last..m.start]);
         if has_ref { expand(re, haystack, template, out) } else { out.extend(template) }
-        last = m.end;
-        true
-    });
+        last = m.end
+    }
     out.extend(haystack[last..])
 }
 

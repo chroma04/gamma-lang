@@ -1,4 +1,4 @@
-// A generic handler declaration for an effect instantiated with a generic type (§12.3, §16.6).
+// A generic handler declaration for an effect instantiated with a generic type (§12.6, §16.6).
 E :: effect(T: type) { op: fn(x: T) }
 H :: struct(T: type) { n: T }
 handler(T: type) E(H(?T)) for ^H(T) needs Out {

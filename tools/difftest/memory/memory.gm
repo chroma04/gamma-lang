@@ -14,8 +14,8 @@
 //!   must reject: those of a value that is dead on every path;
 //! - a **simulation** of every run, one for each value of the function's parameters (two
 //!   conditions, and a loop count of 0, 1 or 2), which gives the uses of a value whose
-//!   memory has ended (a run means nothing after its first). A pointer into the list counts as ended after any `push`, since
-//!   that is all that `push`'s contract promises.
+//!   memory has ended (a run means nothing after its first). A pointer into the list counts
+//!   as ended after any `push`, since that is all that `push`'s contract promises.
 //!
 //! The *oracle* program holds the whole function. The lines that `gamma check` reports must
 //! be the model's, and every reported line that runs must use ended memory each time it

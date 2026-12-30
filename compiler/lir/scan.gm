@@ -1,0 +1,69 @@
+// What the back ends ask about a body before they translate it.
+
+/// How many times each temporary of `func` is read.
+pub temp_uses :: fn(func: ^const Func) -> []u32 needs Alloc {
+    uses := make_fill(func.temps.len, u32(0));
+    visit_insts(func.body, fn(i: ^const Inst) {
+        for_each_value(&i.op, fn(v: Value) { if .Temp(t) = v { uses[t] += 1 } });
+        for_each_place(&i.op, fn(p: ^const Place) { if .Deref(t) = p.base { uses[t] += 1 } })
+    });
+    uses
+}
+
+/// Whether instruction `op` leaves memory as it is, so the loads not computed yet may
+/// wait past it.
+pub reads_only :: fn(op: ^const Op) -> bool => match op^ {
+    .Move(_) => .Load(_) => .AddrOf(_) => .Bin(_) => .Un(_) => .Eq(_) => .Coerce(_) => .Aggregate(_) => .Str(_) => .Fill(_) => true,
+    .MakeSlice(_) => .Variant(_) => .Wrap(_) => .FnRef(_) => .Template(_) => .IsPresent(_) => .TagIs(_) => .Check(_) => .Br(_) => .BrIf(_) => true,
+    .In(_) => .BitsGet(_) => .BitsSet(_) => true,
+    _ => false,
+}
+
+/// The label in `gm_unw` of an exit to the end of block `l` (`Br` across a `defer`),
+/// apart from the labels of TIR's loops and `with`s.
+pub exit_label :: fn(l: u32) -> u32 => 0x4000_0000 + l
+
+/// Whether `insts` holds a `Defer`, not counting nested lists.
+pub has_defer :: fn(insts: []const Inst) -> bool {
+    for x in insts { if x.op is .Defer(_) { return true } }
+    false
+}
+
+/// Whether `insts` (at any depth) has a `Defer` and a `Br` to `l`, or a `Br` to `l` in the
+/// body of a `with … on`: a branch to the end of block `l` that may cross a deferred
+/// statement or leave a function of the machine, which needs a rung of the ladder.
+pub crosses_defer :: fn(insts: []const Inst, l: u32) -> bool {
+    found := Crossing();
+    find_crossing(insts, l, false, &found);
+    (found.defer_ and found.br) or found.out
+}
+
+/// What `crosses_defer` looks for: a deferred statement, a branch, and one that leaves the
+/// body of a `with … on`.
+Crossing :: struct {
+    defer_: bool = false,
+    br: bool = false,
+    out: bool = false,
+}
+
+find_crossing :: fn(xs: []const Inst, l: u32, on: bool, found: ^Crossing) {
+    for x in xs {
+        match x.op {
+            .Defer(_) => { found.defer_ = true }
+            .Br(t) => .BrIf(_, _, t) => if t is l {
+                found.br = true;
+                if on { found.out = true }
+            }
+            .Block(_, b) => .Loop(_, b) => .DebugOnly(b) => find_crossing(b, l, on, found),
+            .If(_, a, b) => {
+                find_crossing(a, l, on, found);
+                find_crossing(b, l, on, found)
+            }
+            .With(_, _, a, w, b) => {
+                find_crossing(a, l, on, found);
+                find_crossing(b, l, on or w is not null, found)
+            }
+            _ => {}
+        }
+    }
+}

@@ -31,9 +31,9 @@ main_source :: fn(name: string) -> string needs Alloc => str.format(
 )
 
 /// Ignores what `gamma build` writes: the executable is named after the directory given
-/// (`main` for `.`), with `.exe` on Windows.
-gitignore :: fn(name: string) -> string needs Alloc =>
-    str.format("/main\n/main.exe\n/{}\n/{}.exe\n/.gamma/\n", name, name)
+/// (`main` for `.`), with `.exe` on Windows, and the C it is made from is next to it.
+gitignore :: fn(exe: string) -> string needs Alloc =>
+    str.format("/main\n/main.exe\n/main.c\n/{}\n/{}.exe\n/{}.c\n/.gamma/\n", exe, exe, exe)
 
 /// Guidance for coding agents (the `AGENTS.md` convention): Gamma's rules differ from the
 /// languages such agents know best, so it points them at `gamma primer` before they write
@@ -54,8 +54,11 @@ pub ScaffoldReport :: struct {
 /// Writes the package files into `dir` (which exists), leaving existing files alone.
 scaffold :: fn(dir, name: string, git: bool) -> string!ScaffoldReport needs Alloc + Fs + Proc {
     report := ScaffoldReport(created: list(string), skipped: list(string));
+    // `gamma build` names the executable after the directory given to it.
+    base := load.file_name(dir) or name;
+    exe := if base in ("", ".", "..") => name else base;
     names := [4]string("gamma.toml", "main.gm", ".gitignore", "AGENTS.md");
-    texts := [4]string(manifest_text(name), main_source(name), gitignore(name), agents_text(name));
+    texts := [4]string(manifest_text(name), main_source(name), gitignore(exe), agents_text(name));
     for i in 0..names.len {
         path := join(dir, names[i]);
         f := Fs.open(path, fs.OpenOptions(read: false, write: true, create: true, exclusive: true)) or e => {
@@ -110,7 +113,7 @@ test "templates" {
     with a.allocator() {
         expect(str.contains(manifest_text("app"), "name = \"app\""));
         expect(str.contains(main_source("app"), "hello from app\\n"));
-        expect_eq(gitignore("app"), "/main\n/main.exe\n/app\n/app.exe\n/.gamma/\n");
+        expect_eq(gitignore("app"), "/main\n/main.exe\n/main.c\n/app\n/app.exe\n/app.c\n/.gamma/\n");
         expect(str.contains(agents_text("app"), "# Working on app\n"));
         expect(str.contains(agents_text("app"), "`gamma primer`"))
     }

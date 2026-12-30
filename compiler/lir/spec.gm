@@ -267,6 +267,18 @@ pub within_sys :: fn(prog: ^const sema.Prog, set: ^const types.EffectSet) -> boo
     true
 }
 
+/// Whether `f` takes no environment and no handler context, as C functions do: a function
+/// (or non-capturing literal) whose effects are at most `{Sys}`, so it can be a C callback
+/// (§19.1).
+pub is_plain :: fn(prog: ^sema.Prog, f: u32) -> bool needs Alloc {
+    def := prog.func(f);
+    match def.kind {
+        .Foreign(_) => true,
+        .Named => .Literal => def.parent is null and within_sys(prog, &def.effects),
+        .Clause => false,
+    }
+}
+
 /// The one handler that a `with` installs: a literal, or a declaration.
 pub SingleHandler :: struct {
     pub id: u32,

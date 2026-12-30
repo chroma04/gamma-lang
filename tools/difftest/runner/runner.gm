@@ -144,7 +144,7 @@ pub error_lines :: fn(o: ^const Outcome, file: string) -> List(u32) needs Alloc 
 }
 
 /// The outcomes of every configuration: the interpreter with every check kept first (the
-/// reference), then the interpreter as it usually runs, then each C compiler.
+/// reference), then the interpreter as it usually runs, then each of `cfg.ccs`.
 pub run_all :: fn(cfg: ^const Config, file: string) -> List(Result) needs Alloc + Clock + Proc + Sys {
     v := list(Result);
     v.push(Result(name: "interp", outcome: run_one(cfg, file, null, true)));

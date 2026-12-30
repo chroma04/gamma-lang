@@ -467,6 +467,15 @@ lex_raw_string :: fn(lx: ^Lexer) needs Alloc {
         if b is '\n' or (b is '\r' and lx.peek_at(1) is '\n') {
             d := diag.error(lx.span(lo, lo + delim), "unterminated raw string literal");
             d.add_note(str.format("expected a closing run of exactly {} backtick(s) on this line; for text of several lines, start each line with `\\\\`", delim));
+            // Backticks around the lines of a text, as in other languages.
+            end := lx.closed_at_line_start(delim);
+            if at? = end {
+                text := lx.src[lo + delim..at];
+                d.add_fix("start each line with `\\\\`", lx.span(if lo > 0 and lx.src[lo - 1] is ' ' => lo - 1 else lo, at + delim), as_line_string(text));
+                bytes.clear();
+                bytes.extend(text);
+                lx.pos = at + delim
+            }
             lx.diags.push(d);
             break
         }
@@ -483,6 +492,31 @@ lex_raw_string :: fn(lx: ^Lexer) needs Alloc {
         }
     }
     lx.emit(.Str(StrLit(bytes: bytes.items, kind: .Raw)), lo, lx.pos)
+}
+
+/// Where the next run of exactly `delim` backticks is, if it is at the start of a line.
+closed_at_line_start :: fn(lx: ^const Lexer, delim: usize) -> ?usize {
+    i := lx.pos;
+    while i < lx.src.len {
+        run := backtick_run(lx.src, i);
+        if run is delim { return if lx.src[i - 1] is '\n' => i else null }
+        i += run.max(1)
+    }
+    null
+}
+
+/// `text`, whose lines all end in a line feed (a line feed at its start is not part of it),
+/// written with `\\` at the start of each line.
+as_line_string :: fn(text: string) -> string needs Alloc {
+    out := list(u8);
+    out.push('\n');
+    rest := if text.starts_with("\r\n") => text[2..] else if text.starts_with("\n") => text[1..] else text;
+    while nl? = rest.index_of('\n') {
+        out.extend("\\\\");
+        out.extend(rest[..nl + 1]);
+        rest = rest[nl + 1..]
+    }
+    out.items
 }
 
 /// Lexes a line string: the rest of the line after `\\`, joined with the lines directly

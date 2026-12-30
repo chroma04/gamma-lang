@@ -50,7 +50,7 @@ test "counts lines" {                      // tests run against an in-memory fil
   compiler (through C, or for Debug builds on x86-64 Linux, straight to machine code in a
   fraction of a second), an instant interpreter and REPL (`--backend=interp`, `gamma repl`), formatter,
   linter, auto-fixer, test runner with coverage, benchmark runner, doc generator, package
-  manager, language server, and a 49-module standard library.
+  manager, language server, and a 50-module standard library.
 
 ## Performance
 

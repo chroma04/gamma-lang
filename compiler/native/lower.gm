@@ -210,7 +210,7 @@ Word :: struct {
 Passing :: enum {
     /// Not at all: it has no bytes.
     Nothing,
-    /// As one or two words.
+    /// In registers: one or two words between Gamma functions; C also takes up to four floats.
     Words([]Word),
     /// By its address; as a result, in memory of the caller.
     Address,

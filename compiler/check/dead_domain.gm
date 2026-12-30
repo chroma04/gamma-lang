@@ -24,8 +24,8 @@
 // pointer read from a field of a root is *stored* there; the result of a call of a function
 // declared `#tied(p)` is in the memory *owned* there, and allocations directly inside
 // `with E`, for an allocator `E` owned there, are in its *region*. Freeing a stored pointer
-// kills its copies, and not the rest of what the place owns; a call of a function declared `#invalidates(p)`
-// kills all that is stored and owned at or below the argument's place.
+// kills its copies, and not the rest of what the place owns; a call of a function declared
+// `#invalidates(p)` kills all that is stored and owned at or below the argument's place.
 
 /// What kind of object a dead-value anchor identifies.
 DvAnchorKind :: enum {
@@ -430,7 +430,7 @@ dv_scan_expr :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) needs Alloc {
                 out.shared[l] = true
             })
         }
-        .AddrOf(p) => .AddrOfTemp(p) => .StaticTemp(p) => if l? = root_local(s, p) {
+        .AddrOf(p) => .AddrOfTemp(p) => .StaticTemp(p) => if l? = s.root_local(p) {
             if e.addr() not in out.followed { out.shared[l] = true }
             out.tracked[l] = false;
             out.addressed[l] = true;
@@ -476,7 +476,7 @@ dv_scan_arg :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) needs Alloc {
     x := dv_bare(e);
     match x.kind {
         .AddrOf(p) => .AddrOfTemp(p) => .StaticTemp(p) => {
-            if l? = root_local(s, p) { out.tracked[l] = false }
+            if l? = s.root_local(p) { out.tracked[l] = false }
             tir.for_each_child(p, fn(c: ^Expr) { dv_scan_expr(s, c, out) })
         }
         .Slice(sl) => if s.tys.kind(sl.base.ty) in (.Array(_), .ParamArray(_)) and d_root(s, sl.base) is not null {
@@ -492,7 +492,7 @@ dv_scan_arg :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) needs Alloc {
 /// address it takes.
 dv_assigned :: fn(s: ^Sema, e: ^Expr, f: fn(l: u32)) {
     place :: fn(p: ^Expr) {
-        if l? = root_local(s, p) { f(l) }
+        if l? = s.root_local(p) { f(l) }
     };
     stmts :: fn(b: ^tir.Block) {
         for x in b.stmts {
@@ -588,13 +588,14 @@ dv_subset :: fn(a, b: []const DvAnchor) -> bool {
 
 dv_union :: fn(a, b: []const DvAnchor) -> []const DvAnchor needs Alloc {
     if a.len is 0 { return b }
-    if b.len is 0 { return a }
+    // Copied only for the first anchor that `a` lacks.
     out := list(DvAnchor);
-    out.extend(a);
     for x in b {
-        if x not in a { out.push(x) }
+        if x in a { continue }
+        if out.len is 0 { out.extend(a) }
+        out.push(x)
     }
-    out.items
+    if out.len > 0 => out.items else a
 }
 
 dv_same_set :: fn(a, b: []const DvAnchor) -> bool {
@@ -645,14 +646,15 @@ dv_join :: fn(a, b: DvState) -> DvState needs Alloc {
 /// locals, that of a pending value.
 dv_follows :: fn(w: ^DvWalk, i: usize) -> bool => i >= w.tracked.len or w.tracked[i]
 
-/// `st` with a value whose anchors are `anchors` pending: it has been evaluated, and what
-/// is evaluated before it is used changes its fact, the last of the state, like a local's.
-dv_hold :: fn(st: ^DvState, anchors: []const DvAnchor) needs Alloc {
-    if not st.live { return }
+/// `st` with values pending, whose anchors are the elements of `values`: they have been
+/// evaluated, and what is evaluated before they are used changes their facts, the last of the
+/// state, like a local's.
+dv_hold :: fn(st: ^DvState, values: []const []const DvAnchor) needs Alloc {
+    if not st.live or values.len is 0 { return }
     facts := list(DvFact);
-    facts.reserve(st.facts.len + 1);
+    facts.reserve(st.facts.len + values.len);
     facts.extend(st.facts);
-    facts.push(DvFact(anchors: anchors, dead: false, why: DvKill(span: source.DUMMY, freed: false, local: 0)));
+    for a in values { facts.push(DvFact(anchors: a, dead: false, why: DvKill(span: source.DUMMY, freed: false, local: 0))) }
     st.facts = facts.items
 }
 

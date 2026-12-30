@@ -32,7 +32,7 @@
 //! | Backspace, Delete, Ctrl-D | delete a character (Ctrl-D on an empty line is end of input) |
 //! | Ctrl-W, Alt-Backspace | delete the word before the cursor |
 //! | Ctrl-K, Ctrl-U | delete to the end, to the start |
-//! | Ctrl-T | swap the two characters before the cursor |
+//! | Ctrl-T | swap the characters on both sides of the cursor (at the end, the last two) |
 //! | ↑, ↓, Ctrl-P, Ctrl-N | previous, next history entry |
 //! | Tab | complete (see `read_line_with`) |
 //! | Ctrl-L | clear the screen |
@@ -61,7 +61,7 @@ pub Editor :: struct {
     entries: List([]u8),
     /// The most entries kept; older ones are dropped.
     pub history_max: usize = 1000,
-    /// Which history entry is shown while browsing: `history.len` is the line being typed.
+    /// Which history entry is shown while browsing: `entries.len` is the line being typed.
     browse: usize,
     /// The line being typed, saved while browsing history.
     saved: List(u8),
@@ -394,13 +394,16 @@ pub feed :: fn(ed: ^Editor, key: Key, complete: fn(line: string, out: ^Completio
             .Redraw
         }
         .Transpose => {
-            // Swap the bytes before the cursor (at the end of the line, the last two).
-            if ed.buf.len < 2 or ed.pos is 0 { return .Bell }
-            p := if ed.pos >= ed.buf.len => ed.buf.len - 1 else ed.pos;
-            t := ed.buf[p - 1];
-            ed.buf[p - 1] = ed.buf[p];
-            ed.buf[p] = t;
-            ed.pos = (p + 1).min(ed.buf.len);
+            // Swap the characters on both sides of the cursor (at the end of the line, the last two).
+            mid := if ed.pos >= ed.buf.len => prev_char(ed.buf.items, ed.buf.len) else ed.pos;
+            if mid is 0 { return .Bell }
+            lo := prev_char(ed.buf.items, mid);
+            hi := next_char(ed.buf.items, mid);
+            // Reversing each and then both swaps them.
+            ed.buf[lo..mid].reverse();
+            ed.buf[mid..hi].reverse();
+            ed.buf[lo..hi].reverse();
+            ed.pos = hi;
             .Redraw
         }
         .Up => {

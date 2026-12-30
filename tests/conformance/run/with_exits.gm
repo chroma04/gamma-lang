@@ -1,4 +1,4 @@
-// `with` left in every way (§12.4): its value (a word, a struct, discarded, returned), a
+// `with` left in every way (§12.7): its value (a word, a struct, discarded, returned), a
 // `break` with a value from a clause and from the body, `break` and `continue` of loops
 // around it, and `return`. Leaving a `with` uninstalls its handlers, and each deferred
 // statement runs in the handlers of the place where it was written.

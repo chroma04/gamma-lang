@@ -69,7 +69,7 @@ lookup_demo :: fn() -> u32 {
     buf: [LINE_MAX]u8 = ---;             // array length: required at compile time
     table :: crc_table(0x82F63B78);      // opportunistic: computed now if it fits the budget
     buf[0] = 1;
-    return table[1] +% u32(buf[0])
+    table[1] +% u32(buf[0])
 }
 ```
 
@@ -125,8 +125,8 @@ Values of type `type`, effect types, modules and untyped constants exist only at
 >
 > ```gamma
 > noisy :: fn() -> u32 needs Out {
->     print("computing\n")
->     return 7
+>     print("computing\n");
+>     7
 > }
 >
 > SEVEN :: noisy()          // error: `noisy` performs Out, so it cannot run at compile time

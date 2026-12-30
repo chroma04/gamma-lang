@@ -372,10 +372,10 @@ with_inst :: fn(b: ^Body, at: usize, l: u32, tl: u32, install_: []const lir.Inst
     b.open.push(OpenBlock(label: l, depth: b.scopes.len, outline: b.outline));
     // A branch out of the body has a rung of its own: the one of the `with` is for clauses,
     // which leave the value in the frame.
-    target := crosses_defer(body, l);
-    if target { b.scopes.push(new_scope(.With(exit_label(l), b.labels[l]))) }
+    target := lir.crosses_defer(body, l);
+    if target { b.scopes.push(new_scope(.With(lir.exit_label(l), b.labels[l]))) }
     b.scopes.push(new_scope(.With(tl, left), at));
-    defers := has_defer(body);
+    defers := lir.has_defer(body);
     if defers { b.scopes.push(new_scope(.Block, at)) }
     b.nested(body);
     if defers { b.end_defers() }

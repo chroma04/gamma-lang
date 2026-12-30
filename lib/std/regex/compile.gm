@@ -23,6 +23,26 @@ patch_split :: fn(c: ^Compiler, at, body, out: u32, greedy: bool) {
     c.prog[at] = if greedy => .Split(x: body, y: out) else .Split(x: out, y: body)
 }
 
+// Whether node `n` can match the empty string.
+may_be_empty :: fn(c: ^const Compiler, n: u32) -> bool => match c.nodes[n] {
+    .Empty => .Assert(_) => true,
+    .Char(_) => .Class(_, _) => .Any(_) => false,
+    .Group(_, child) => may_be_empty(c, child),
+    .Concat(first, count) => {
+        for k in c.kids[first..first + count] {
+            if not may_be_empty(c, k) { return false }
+        }
+        true
+    }
+    .Alt(first, count) => {
+        for k in c.kids[first..first + count] {
+            if may_be_empty(c, k) { return true }
+        }
+        false
+    }
+    .Repeat(child, min, _, _) => min is 0 or may_be_empty(c, child),
+}
+
 gen :: fn(c: ^Compiler, n: u32) -> Error!() needs Alloc {
     match c.nodes[n] {
         .Empty => {}
@@ -67,17 +87,23 @@ gen :: fn(c: ^Compiler, n: u32) -> Error!() needs Alloc {
                     try gen(c, child)
                 }
                 for s in splits { patch_split(c, s, s + 1, here(c), greedy) }
-            } else if min is 0 {
+            } else if min is 0 and not may_be_empty(c, child) {
                 loop := try emit(c, .Jmp(0));
                 try gen(c, child);
                 _ = try emit(c, .Jmp(loop));
                 patch_split(c, loop, loop + 1, here(c), greedy)
             } else {
-                for _ in 0..min - 1 { try gen(c, child) }
+                // `x*` is `(x+)?` if `x` may match the empty string. A step of the simulation
+                // visits an instruction once, so a loop back to a shared first split could
+                // no longer leave from there, and an `x` that prefers to be empty would match
+                // more in `x*` than in `x+`.
+                skip: ?u32 = if min is 0 => try emit(c, .Jmp(0)) else null;
+                for _ in 0..min -| 1 { try gen(c, child) }
                 body := here(c);
                 try gen(c, child);
                 split := try emit(c, .Jmp(0));
-                patch_split(c, split, body, split + 1, greedy)
+                patch_split(c, split, body, split + 1, greedy);
+                if s? = skip { patch_split(c, s, s + 1, here(c), greedy) }
             }
         }
     }
@@ -133,7 +159,7 @@ pub compile :: fn(pattern: string) -> Error!Regex needs Alloc {
     errdefer free(source);
     first: ?u8 = null;
     if .Char(ch) = prog[1] and ch < 0x80 { first = ch.wrap(u8) }
-    re := Regex(prog: prog, ranges: p.ranges, source: source, names: p.names, ngroups: usize(p.ngroups), a: a, b: b, stack: stack, work: work, slots: slots, first: first, alloc: Alloc.current(), use_dfa: false, rprog: list(Inst), classes: [256]u8(..0), stride: 0, high_gives_up: false, nullable: false, fwd: no_dfa(), rev: no_dfa());
+    re := Regex(prog: prog, ranges: p.ranges, source: source, names: p.names, ngroups: usize(p.ngroups), a: a, b: b, stack: stack, work: work, slots: slots, first: first, alloc: Alloc.current(), use_dfa: false, rprog: list(Inst), classes: [256]u8(..0), stride: 0, high_gives_up: false, fwd: no_dfa(), rev: no_dfa());
     errdefer re.rprog.deinit();
     if not has_assertion(prog.items) {
         rc := Compiler(nodes: p.nodes.items, kids: p.kids.items, prog: &re.rprog, reverse: true);

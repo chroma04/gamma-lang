@@ -32,7 +32,13 @@ test "scalars of the core schema" {
     expect_eq(r.get("k")?.as_int(), null);
     expect_eq(r.get("l")?.as_int(), null);
     expect_eq(r.get("m")?.as_int()?, i64.min);
-    expect_eq(r.len(), 13)
+    expect_eq(r.len(), 13);
+    f := parse("[+.INF, inf, nan, -infinity, .5, 1., '', +]")!;
+    defer f.deinit();
+    floats := list(?f64);
+    defer floats.deinit();
+    for n in f.root().items() { floats.push(n.as_float()) }
+    expect_eq(floats.items, [_]?f64(math.inf, null, null, null, 0.5, 1.0, null, null)[..])
 }
 
 test "block styles, nesting and order" {

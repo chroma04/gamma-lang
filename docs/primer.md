@@ -8,11 +8,8 @@ For full rules, look up any `§N.M` citation: `gamma spec 10.2`, `gamma spec --s
 
 ```text
 gamma check PATH [--diag-format=short|json]     type-check fast after every edit
-gamma run [--backend=interp|c|native] FILE [ARGS]
-                                                run (interp needs no cc, no C FFI; native:
-                                                x86-64 and AArch64 Linux, the default for
-                                                debug builds on x86-64); options after FILE go
-                                                to the program
+gamma run [--backend=interp] FILE [ARGS]        interp needs no C compiler; options after FILE
+                                                go to the program
 gamma test PATH [--filter=TEXT] [--all] [-j 0]  run `test` decls (leak-checked)
 gamma test PATH --backend=interp --seed=N      vary thread schedules, cut reads short
 gamma build FILE [-o EXE] [--mode=debug|checked|safe|fast]
@@ -52,10 +49,11 @@ name; first arg is `Env.args().get(1)` (`?string`). Modules are `.gm` files or d
   `with`, returned by an operation, passed to a `ctl` operation, or be a type argument
   (`Yield(fn() -> i32)`); use `^fn`. `cast` of a `^fn` may add effects, never drop them.
 - **Method lookup:** `e.f(args)` resolves ONLY fields, builtins, or functions in `e`'s type's
-  declaring module whose first param is `T`/`^T`/`^const T` (auto `&`/`^`). External functions use
+  declaring module whose first param is `T`/`^T`/`^const T` (auto `&`/`^`), or `T.f :: fn(…)` there. External functions use
   `mod.f(e)` (`str.trim(s)`, never `s.trim()`). `s.len` is a field.
 - **Semicolons & blocks:** `;` sequences expressions; last expr without `;` is the block/fn value.
-  Elements starting with `if`/`match`/`while`/`for`/`with`/`{` need no trailing `;`. `=> expr` is
+  In a `{ }` block, elements starting with `if`/`match`/`while`/`for`/`with`/`{` need no `;` after
+  them; in an arm without one (`0 => if c { … }; n += 1,`) they do. `=> expr` is
   a single-expression body (`if c => a else b`, `while c => e`, `for x in xs => e`, `with h => e`).
 - **Short forms (lint-enforced):** a body's last element is its value, so `return` is for early
   exits only; `=> e` for a one-expression function body or a one-line `if` giving a value;
@@ -84,10 +82,8 @@ Results     E!T: return !.Err | try x (propagates & lifts into wider enum) | x o
                  if v! = x {} | if !e = x {} | x! (TRAPS if err!)
 ```
 
-`never!T` cannot fail: `x! := r` needs no `else`, `match r { x! => … }` is exhaustive, `try r` lifts into
-any error type (§5.17). Written lifts: `LoadError(e)` (payload or `..Spread`), and `F!U(r)` converts a
-whole `E!T` when both sides convert losslessly (`u16!u16(r)` for `r: u8!u8`, §6.5); so does `?U(o)`
-for `o: ?T`, and `?U(x)`/`F!U(x)` convert a plain `x` and wrap it. `trap("msg")` aborts. For structured non-local exit, use an `esc` effect op (§12.2).
+Lifts can be written: `LoadError(e)`, `F!U(r)`, `?U(o)` (§6.5). `trap("msg")` aborts; for a non-local
+exit, use an `esc` effect op (§12.2).
 
 ## Memory & Lifetimes
 
@@ -101,10 +97,8 @@ for `o: ?T`, and `?U(x)`/`F!U(x)` convert a plain `x` and wrap it. `trap("msg")`
   slices borrow from their input.
 - Dead-value check (§15.6–§15.7): reading/dereferencing a pointer/slice after `free`, scope exit,
   or `#invalidates(x)` (e.g. `list.push`) is a compile error; `#tied(x)` marks returned borrows.
-- Constants have no addresses: `p.addr()` and `@hash` of pointers fail at compile time (§17.1).
-  Prefer `s.index_of_ptr(p) -> ?usize` and `p.align_offset(align)` (on `[^]T`) to address arithmetic.
 - `---` is an unspecified value of the expected type, plain data only (`where Plain(T)`;
-  outside its module a struct with a private field is not plain, §5.19: `[4]?Thread(..null)`):
+  outside its module a struct with a private field is not plain, §5.19):
   `buf: [64]u8 = ---` (uninitialized storage), `x = ---`, `Buf(len: 0, data: ---)`, `u8(---)`.
 
 ## Generics & Compile-Time
@@ -112,13 +106,10 @@ for `o: ?T`, and `?U(x)`/`F!U(x)` convert a plain `x` and wrap it. `trap("msg")`
 - Type/const params come first: `fn(T: type, const N: usize, xs: []const T) -> ?T where Ord(T)`.
 - Closed `where` predicates: `Eq`, `Ord`, `Int`, `Float`, `Plain`, `Num` (no user traits, §16.9).
 - Inferred type params are omitted or named (`T: u8`), never positional.
-- Compile-time values: ints, floats, `bool`, simple enums, arrays/tuples/structs of those, plain
-  `#bits` structs, `string`, `^fn`. Generic struct params are compile-time (`Stack :: struct(T: type,
-  N: usize) { ... }`, `Clamped :: struct(lo, hi: f32)`; `?Clamped(lo, hi)` in a `const lo, hi: f32`
-  fn); field defaults may name them (`cap: usize = N`). In a generic body a compile-time argument
-  may be computed from params (`Inner(N + 1)`, `f(n - 1)`, `Inner(@size_of(T))`, `app(add(N), x)`);
-  recursion on one must reach a fixed point (`f(N -| 1)`, not `f(N - 1)`, §16.7). Type alias
-  function: `Grid :: fn(T: type, N: usize) -> type => [N][N]T`.
+- Generic struct: `Stack :: struct(T: type, N: usize) { ... }`; field defaults may name the params.
+  Compile-time arguments may be computed from params (`Inner(N + 1)`); recursion on one must reach a
+  fixed point (`f(N -| 1)`, not `f(N - 1)`, §16.7). Type function:
+  `Grid :: fn(T: type, N: usize) -> type => [N][N]T`.
 - Compile-time branches & layout: `when @target.mode is .Safe { ... }`, `@size_of(T)`,
   `@align_of(T)`, `@offset_of(S, field)`, `@type_name(T)`.
 
@@ -137,7 +128,7 @@ for `o: ?T`, and `?U(x)`/`F!U(x)` convert a plain `x` and wrap it. `trap("msg")`
   (cooperative tasks: `with &s on stack { ...; fiber.Sched.join() }`, `gamma doc std/fiber`).
 - C FFI (§19): `foreign "c" { f :: fn(...) }` (adds `Sys` unless `needs not`; a dependency
   that uses either needs `foreign = true` in `gamma.toml`), `std/c`, `cstring`,
-  `rawptr` (`p.cast(^T)`), `xs.ptr`, `#export("sym")`. Runs on C backend only.
+  `rawptr` (`p.cast(^T)`), `xs.ptr`, `#export("sym")`. The interpreter cannot run it.
 
 ## Core & Standard Library Map
 

@@ -28,7 +28,8 @@ pub Bloom :: struct(T: type) {
     pub added: usize,
 }
 
-/// A filter sized for `expected` items with false-positive rate `rate` (0 < rate < 1).
+/// A filter sized for `expected` items (at least 1) with false-positive rate `rate`, which
+/// is clamped to 1e-12 to 0.5.
 pub new :: fn(T: type, expected: usize, rate: f64) -> Bloom(T) needs Alloc where Eq(T) {
     n := expected.max(1).to(f64);
     p := rate.max(1e-12).min(0.5);

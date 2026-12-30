@@ -2,7 +2,7 @@
 //!
 //! Each character cell is one point `c` of the complex plane; the brightness is how many
 //! iterations of `z = z*z + c` it takes `z` to leave the circle of radius 2. Shows `f64`
-//! arithmetic, nested loops, fixed-size arrays and checked conversions between integers and
+//! arithmetic, nested loops, a heap buffer and checked conversions between integers and
 //! floats. The width and height in characters are optional arguments (default 72 x 28).
 //!
 //! Run from the examples/ directory (the default size takes well under a second in the

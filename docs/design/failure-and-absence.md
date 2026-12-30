@@ -73,9 +73,8 @@ A generic interface whose operations may fail, implemented by something that can
 `never!T`; the same with absence gives `?never`. Nothing about them needs a rule of its own:
 `never` has no values, and the rules that count values say so (§5.17). A `match` asks for an
 arm for each value there is, a pattern that matches each of them is irrefutable, and an error
-that cannot exist lifts into any error type. An earlier version contradicted itself here:
-`match` asked for a `!e` arm on a `never!T`, and then reported that the arm could never be
-chosen.
+that cannot exist lifts into any error type. Without the counting rule, `match` would ask for
+a `!e` arm on a `never!T`, and then report that the arm can never be chosen.
 
 A type parameter counts as having values, because a generic body is checked once for all
 arguments (P5).

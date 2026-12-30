@@ -60,8 +60,7 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   parameters; aggregates keep construction rules (`P(---)`, `[4]u8(---)` stay errors).
   No rule of its own in spreads (user's call): `[N]T(..---)` is a fill at `T`, as `..null` is;
   `(u8, u8)(..---)` has no type to take and is an error.
-  Optimized C writes unassigned parts as zero (≤64 bytes) or freezes them with an empty
-  `asm` `"=m"` (`GM_UNSPECIFIED`, `leave_unspecified` in `cgen/func.gm`); no measured cost.
+  Optimized C zeroes unassigned parts (<=64 bytes) or freezes them (`GM_UNSPECIFIED`).
 - **`=>` bodies everywhere a block body is:** `if`, `while`, `for`, `with`. In heads,
   `or name =>` is not a capture (the `=>` starts the body); parenthesize a capture there.
 - **Soundness goes through Safe builds** (user's call): the promise is §18.7 "Soundness"
@@ -89,27 +88,15 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   `enum` (tagged) + `union` (C untagged, `#c_union` removed); `or`/`and` on `?T`/`E!T`;
   `p?`/`p!` patterns; single bare-name pattern semantics; `const N: usize` compile-time value
   parameters; anonymous structs; type functions; `resume(k, v)`; `@target`.
-- **Compile-time value types (§16.5):** ints, floats, `bool`, simple enums, and arrays/
-  tuples/structs of those, plain `#bits` structs (keyed by the packed integer, `pack_bits`;
-  enum fields excluded since variant index is not the tag); `string` and `^fn`/`?^fn` only
-  as the whole type. Computed args: `usize` ones a `LenExpr` expresses compare structurally;
-  others are `TyKind.Computed(id, ty, args)` (`computed_arg`/`eval_computed` in
-  `check/consts.gm`), keyed by (module, text, type, scoped params), evaluated in `subst`
-  via `computed_hook`; `subst` must not evaluate for the `template_marker` probe.
-  Field defaults may name the struct's params: checked once with `scope_adt_params`
-  (`generic_default`), evaluated per instance (`instance_default`, cached by span+inst);
-  in a generic body via `.Builtin(.InstanceDefault)` resolved in `mono_expr`.
-  Checked at the declaration (`comptime_type_problem` in `sema/generics.gm`). Keys are
-  canonical bytes (`-0.0` = `0.0`, one NaN); `check/program.gm` `key_expr` rebuilds the TIR
-  constant per instance and `sema` `key_text` registers how type names show it. `?P` infers
-  from a non-optional argument (§16.2). A generic type applied to arguments in value
-  position is reported as a type ("found the type `Buf(10)`"); the construction hint is
-  only for all-named arguments that do not form a type.
-- **Temporaries in constant initializers are static (§15.1, §17.4):** a temporary array a
-  constant/`#global`/default/compile-time-local initializer holds (outside fn-literal bodies,
-  which reset `FnCx.const_init`) is `ExprKind.StaticTemp`, a static eval cell, so
-  `TOOLS :: [_]Tool((flags: [_]string("-O2")))` works. Every such temp is static, even in a
-  nested block of the initializer: it runs once, so nothing can dangle.
+- **Compile-time value types (§16.5):** ints, floats, `bool`, simple enums, arrays/tuples/structs of
+  those, plain `#bits` structs; `string` and `^fn`/`?^fn` only as the whole type. Checked at the
+  declaration (`comptime_type_problem`). Computed arguments: `usize` ones a `LenExpr` expresses
+  compare structurally, others are `TyKind.Computed` keyed by (module, text, type, scoped params) and
+  evaluated in `subst` (not for the `template_marker` probe). Field defaults may name the struct's
+  params: checked once (`generic_default`), evaluated per instance. Keys are canonical bytes
+  (`-0.0` = `0.0`, one NaN). `?P` infers from a non-optional argument (§16.2).
+- **Temporaries in constant initializers are static (§15.1, §17.4):** `ExprKind.StaticTemp`, outside
+  fn-literal bodies, even in a nested block: the initializer runs once, so nothing can dangle.
 - **Effects & handlers:** `needs A + B`, `needs not` for pure foreign functions; ops always
   qualified except bare `yield`; `fn` ops may declare constant default results (§12.1);
   `defer` may perform only `fn` ops (a helper `needs Env` could `exit`, §8.8).
@@ -130,27 +117,15 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   impossible constructors (cached in `Sema.no_values`; pointers and type params count as
   inhabited); `never` lifts into any error type (`Coercion.NeverErr`). `P := e` with any
   irrefutable pattern is `StmtKind.LetPat`, a one-arm `match` whose names are copied out.
-  Conversions between same-sized-set types (unit types, `never!T`/`T`, `?never`/`()`,
-  `()!T`/`?T`, `?()`/`bool`) are rejected: `docs/design/failure-and-absence.md`.
+  Conversions between same-sized-set types are rejected: `docs/design/failure-and-absence.md`.
 
-## House code style (beyond `gamma fmt`; lint-enforced where noted)
-Applies to all Gamma in the repo (compiler, lib, examples, bench, tools, tests, doc blocks).
-- **Last element is the value:** `return` only for early exits (`needless-return`), also in
-  `E!T` functions (tail `!.Bad`) and for bare `return` in `()`/`E!()` functions.
-- **`=>` introduces a value, `{}` a block of effects** (`prefer-arrow`): `=> e` for
-  one-expression bodies of value functions (`=> match …`, `=> if …`; break after `=>` past
-  100 cols) and one-line value `if`s (`x := if c => a else b`). Keep braces for statement
-  guards (`if c { return x }`, `{ continue }`), effect bodies and `()` functions.
-- **Optionals/results** (`prefer-or-and`): `x or d`, `x or return …`/`or continue`,
-  `x or e => …`, `x and v => f(v)`; `if v? = x` only when the branch does real work.
-- **Constants** (`prefer-typed-constant`): `X: T : 5`, not `X :: T(5)` (§6.3); a suffix
-  (`10u32`) is fine for a plain literal (§4.1).
-- **Not linted, use when it reads better:** condition sequences `if (n := f(); n > 0)` /
-  `while (c := s.peek(); c is ' ')` for a temp only the condition and branches use;
-  `x or (log(); return)` for a short fallback sequence.
-- **Exempt (pinned positions):** conformance `check`/`parse`/`lex`/`lint` diagnostics, LIR
-  goldens (`tests/lir/consts.gm`, `control.gm`), backtrace/trap stderr goldens, editor
-  highlight fixtures; lint tests `#allow` a rule where its long form is the subject.
+## House code style (beyond `gamma fmt`)
+The rules are the lints `needless-return`, `prefer-arrow`, `prefer-or-and` and
+`prefer-typed-constant` (`docs/lint.md`), in all Gamma of the repo. Beyond them:
+- `=>` introduces a value, `{}` a block of effects: braces for guards (`if c { return x }`), effect
+  bodies and `()` functions; break after `=>` past 100 columns.
+- Condition sequences `if (n := f(); n > 0)` for a temp that only the condition and branches use.
+- Exempt (pinned positions): conformance diagnostics, LIR goldens, trap goldens, editor fixtures.
 
 ## Standard library policy (§22)
 - **`std/testing` shrinks by replaying recorded `Rand` words** (per-type generators would need

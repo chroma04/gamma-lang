@@ -1,4 +1,4 @@
-// Types compare with `is` at compile time (§17.4), also inside generic bodies, where the
+// Types compare with `is` at compile time (§17.5), also inside generic bodies, where the
 // comparison is decided for each instantiation.
 S :: struct(F: u32) { raw: i32 }
 A :: S(8)

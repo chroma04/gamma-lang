@@ -1,6 +1,6 @@
 //! Perl-compatible regular expressions, through the system's PCRE2 (`libpcre2-8`):
-//! backreferences, lookaround, named groups, possessive quantifiers and the rest of the
-//! Perl syntax that `std/regex` leaves out, with JIT compilation where available.
+//! backreferences, lookaround, possessive quantifiers and the rest of the Perl syntax that
+//! `std/regex` leaves out, with named groups, and JIT compilation where available.
 //!
 //! ```gamma test
 //! pcre :: import "etc/pcre"
@@ -68,7 +68,8 @@ pub Error :: struct {
 /// The error's message.
 pub message :: fn(e: ^const Error) -> string => e.msg[0..e.msg_len]
 
-/// A compiled pattern. Release it with `deinit`.
+/// A compiled pattern. Release it with `deinit`. Matching reuses one buffer inside it, so
+/// use it from one thread at a time.
 pub Regex :: struct {
     code: rawptr,
     md: rawptr,
@@ -159,7 +160,8 @@ pub group_index :: fn(re: ^const Regex, name: string) -> ?usize needs Sys + Allo
     if n < 0 => null else usize(n.to(u32))
 }
 
-/// The first match in `subject` at or after byte `start`, or `null`.
+/// The first match in `subject` at or after byte `start`, or `null`. A matching error (such
+/// as ill-formed UTF-8 with `utf`, or a resource limit) also gives `null`.
 pub find_at :: fn(re: ^const Regex, subject: string, start: usize) -> ?Match needs Sys {
     if start > subject.len { return null }
     p := if subject.len is 0 => c"".cast([^]const u8) else subject.ptr;

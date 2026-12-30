@@ -15,9 +15,10 @@ COFF_SECTIONS :: [7](string, u32)(
 /// The number of the relocation for a place of kind `k`, and how many bytes the place has.
 coff_reloc :: fn(k: FixKind, arch: Arch) -> (u32, usize) => if arch is .X64 => match k {
     .Abs => (1, 8),
-    .Rva => (3, 4),
+    // Not SECREL for thread-local storage: see `tls_base`.
+    .Rva => .TlsOff => (3, 4),
     .Pc32 => .Call => (4, 4),
-    .TlsOff => .SecOff => (11, 4),
+    .SecOff => (11, 4),
     _ => trap("native: not a relocation of COFF"),
 } else match k {
     .Abs => (14, 8),

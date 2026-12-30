@@ -18,8 +18,9 @@
 //! `Options`) to reuse one, to trust a private authority, or to present a client
 //! certificate. Replies are `std/http` replies: release them with `deinit`.
 //!
-//! To serve HTTPS, run `std/http`'s server inside `with &t { … }`, where `t` is
-//! `tls.over(&server_config)`; `serve` here does exactly that.
+//! To serve HTTPS, call `serve`: it accepts each connection through the `Net` handler
+//! `tls.over(&server_config)` and hands it to `std/http`'s `handle_connection`, so a failed
+//! handshake loses only that connection.
 
 http :: import "std/http"
 url :: import "std/url"
@@ -91,24 +92,27 @@ talk :: fn(host: string, port: u16, method: string, u: url.Url, headers: []const
 }
 
 /// Serves HTTPS on `l` with `handle`, one connection at a time, like `std/http`'s `serve`.
-/// A connection whose handshake fails is dropped, and serving goes on.
+/// It returns when accepting a connection fails; an error on a connection ends only that one.
 pub serve :: fn(l: net.Listener, cfg: ^const tls.Config, handle: http.Handler, limits: http.Limits = http.Limits()) -> IoError!() needs Alloc + Net + Sys + Clock {
-    while true { _ = serve_one(l, cfg, handle, limits) }
+    while true {
+        s := try l.accept();
+        _ = answer(s, cfg, handle, limits)
+    }
 }
 
 /// Accepts one connection on `l`, finishes the TLS handshake and answers one request on it.
 pub serve_one :: fn(l: net.Listener, cfg: ^const tls.Config, handle: http.Handler, limits: http.Limits = http.Limits()) -> Error!() needs Alloc + Net + Sys + Clock {
+    s := l.accept() or e => return !.Http(.Io(e));
+    answer(s, cfg, handle, limits)
+}
+
+answer :: fn(s: net.Socket, cfg: ^const tls.Config, handle: http.Handler, limits: http.Limits) -> Error!() needs Alloc + Net + Sys + Clock {
     t := tls.over(cfg);
     defer t.close_all();
-    result := with &t => answer(l, handle, limits);
+    t.serve_socket(s) or e => return !.Tls(e);
+    result := with &t => http.handle_connection(s, handle, limits);
     if !e = result {
         if te? = t.last_error { return !.Tls(te) }
         return !.Http(e)
     }
-}
-
-answer :: fn(l: net.Listener, handle: http.Handler, limits: http.Limits) -> http.Error!() needs Alloc + Net + Clock {
-    s := Net.accept(l) or e => return !.Io(e);
-    defer Net.close(s);
-    http.handle_connection(s, handle, limits)
 }

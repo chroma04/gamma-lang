@@ -1,5 +1,5 @@
 //! API documentation (`gamma doc`): the public declarations of a module, with their
-//! doc comments, rendered as Markdown or HTML, in the output of `gamma doc`.
+//! doc comments, rendered as Markdown or HTML.
 //!
 //! Documentation is built from the syntax tree alone, so a module needs to parse but not
 //! to type-check. Signatures are copied from the source text, between the spans the

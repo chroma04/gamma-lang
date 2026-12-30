@@ -1,5 +1,6 @@
 // The object file of a program: where its code and its data go, in which sections, and what is
-// left to the linker. `elf.gm` and `coff.gm` write it in the form of each system.
+// left to the linker. `elf.gm`, `coff.gm` and `macho.gm` write it in the form of each system.
+// For WebAssembly, `wasm.gm` writes the object file from the code itself.
 
 /// A section being made.
 Section :: struct {

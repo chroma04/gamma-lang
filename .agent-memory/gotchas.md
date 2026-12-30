@@ -32,8 +32,7 @@ Current operational traps only. Delete entries once fixed or obsolete.
 - **Native WASI:** `GAMMA_TEST_LANE=wasi-native[-debug|-safe]`, difftest `--cc native-wasi`. `ulimit -v`
   breaks Wasmtime. A body made with `new_body` needs `returns(…)`, else its type has no result and only an indirect call traps. A call with a wrong type is `unreachable` or a `signature_mismatch` warning, which
   the link makes fatal; to test `dispatch` (irreducible graphs, rare), make `run` call it always.
-- **DWARF for Wasm:** Binaryen 108 indexes `.debug_abbrev` by code number (keep `abbrev_table` in enum
-  order, else `wasm-opt` aborts). Debug it with `lldb -o 'settings set plugin.jit-loader.gdb.enable on'`.
+- **DWARF for Wasm:** Binaryen 108 needs `abbrev_table` in enum order, else `wasm-opt` aborts.
 - **Test a new emitter with a Checked compiler:** a `--mode=fast` one hides its own index errors, which
   then only CI's random programs find.
 - **Native macOS on Linux:** nothing runs Mach-O here, but `zig cc -target aarch64-macos` (as `CC`)
@@ -44,8 +43,6 @@ Current operational traps only. Delete entries once fixed or obsolete.
   GAMMA_TEST_HARNESS=target/bootstrap/harness tools/test.sh PREFIX`.
 - **Downstream `gammac` consumers:** removing/changing a `pub` in `compiler/` can break
   `tests/harness`, `fuzz/*.gm`, `web/gen`, `web/play`—check them (`gamma test web/gen`).
-- **Markdown tables:** a `|` inside code in a table row must be written `\|` (cells split
-  before code spans, on GitHub too); `target/web/sitegen --out DIR` fails with `file:line`.
 - **Std linting:** `gamma lint lib/std` fails (no `.gm` at root); lint per module directory
   (`gamma lint lib/std/arena`).
 - **Skipped/uncovered suites:**
@@ -58,9 +55,8 @@ Current operational traps only. Delete entries once fixed or obsolete.
     `gamma check --target=wasm32-wasi TEST.gm` finds them here.
   - `tools/test.sh` does NOT run `tools/difftest` or `bench/`. After syntax or std changes,
     run `gamma check bench/game/*.gm` and `difftest` (300 seeds).
-  - `//! stage: lex` and `//! stage: parse` conformance tests are never type-checked, so
-    they keep passing when a semantic change makes them wrong: then `gamma check` copies of
-    them and grep the non-"unknown name" errors.
+  - `//! stage: lex` and `parse` conformance tests are never type-checked, so a semantic change can
+    make them wrong unseen: `gamma check` copies of them.
   - `pkg/archive_subdirectories_add_and_bad_archives` fails in the cloud container only:
     its `tar` is wrapped to unpack a link that leaves the directory as a plain file. CI passes.
 - **Seed refresh order:** commit `compiler/` + `lib/` + `runtime/` first, run
@@ -69,32 +65,22 @@ Current operational traps only. Delete entries once fixed or obsolete.
   `lib/core` or `compiler/` requires two commits: add support + refresh seed first, use it
   second. When both sides of a merge refreshed the seed, take one side's whole and refresh.
 - **Never `pkill -f` with a pattern in your own shell command** (kills your own shell, exit 144).
-- **Runtime `gm_` names:** `sema/runtime_names.gm` must list every `gm_` identifier of
-  `runtime/*.{c,h}` (`invariants` suite): reserved ones in `RUNTIME_NAMES`, the ones the
-  compiler binds as foreign members (`gm_stack_position`, `gm_proc_fork`, ...) in
-  `RUNTIME_FOREIGN`. Moving a bound name into `RUNTIME_NAMES` makes stage 2 reject the
-  compiler's own `foreign` block; if a rebuild breaks that way, build with an older `gamma`.
+- **Runtime `gm_` names** go in `sema/runtime_names.gm` (`invariants` suite). Moving one that the
+  compiler binds as foreign into `RUNTIME_NAMES` makes stage 2 reject the compiler: build with an older `gamma`.
 
 ## Cross-platform & C compiler traps
 - **GCC 16 forwprop ICE:** a load through a pointer `(const uint8_t *)c + n` read from a
   `static const` initializer segfaults cc1 at -O1+ (MinGW CI's gcc 16.2; Linux too).
   `reloc_const_expr` (`cgen/consts.gm`) writes `&c[k]` / `&c[0].fN[k]` instead; a
   `(uintptr_t)` form avoids the ICE but GCC then drops the referenced object (link error).
-  Reproduce with only `cc1` from the `cpp-16-x86-64-linux-gnu` deb: preprocess with gcc 13
-  (`-U__GNUC__ -D__GNUC__=16` if headers branch on it), run `cc1 -quiet x.i -O2 -std=gnu11`.
+  Reproduce with `cc1` from the `cpp-16-x86-64-linux-gnu` deb on source preprocessed by gcc 13.
 - **Always test `CC=clang` before pushing `cgen/` changes.** Clang rejects `(T){0}` on empty
   structs (use `(T){}`) and strict escapes in `_Static_assert`.
-- **C compiler bugs/UB worked around:** gcc 15.2/15.3/16.2 `-O1` RTL if-conversion turns
-  `if (__builtin_sub_overflow(x, 1u, &r)) r = x;` (x in memory) into a no-op `cmovnc`;
-  cgen writes unsigned sub as `r = a - b; o = r > a` (repro: 10-line C, `-fno-if-conversion`
-  fixes it; not yet reported upstream). Calls through `^fn` re-typed via union are UB in C:
-  Clang devirtualizes and uses the callee's IR signature (sret result becomes poison), so
-  tests of such calls must `@black_box` the pointer.
-- **GCC 15/16 without root apt:** `dpkg-deb -x` the `gcc-15`, `cpp-15`, `*-x86-64-linux-gnu`,
-  `gcc-15-base`, `libgcc-15-dev` debs from `archive.ubuntu.com/ubuntu/pool/main/g/gcc-15/`
-  (cc1 needs only glibc 2.38) plus binutils 2.45 debs (gcc 15 emits `.base64`, which noble's
-  `as` rejects); wrap as `gcc-15 -B<dir with as/ld wrappers>`. The index page 403s
-  intermittently; retry.
+- **C compiler bugs/UB worked around:** gcc 15/16 `-O1` if-conversion turns
+  `if (__builtin_sub_overflow(x, 1u, &r)) r = x;` into a no-op, so cgen writes `r = a - b; o = r > a`.
+  Calls through `^fn` re-typed via union are UB in C: tests of them must `@black_box` the pointer.
+- **GCC 15/16 without root apt:** `dpkg-deb -x` its debs from `archive.ubuntu.com` (`pool/main/g/gcc-15/`)
+  plus binutils 2.45 (gcc 15 emits `.base64`); wrap as `gcc-15 -B<dir with as/ld wrappers>`.
 - **`when @target.os` branches on other targets:** not checked on Linux unless you pass
   `--target=x86_64-w64-mingw32`, `aarch64-linux-gnu`, `s390x-linux-gnu`, `wasm32-wasi`.
   `when ... { return a }` followed by `return b` triggers "unreachable code" on the matched
@@ -106,9 +92,7 @@ Current operational traps only. Delete entries once fixed or obsolete.
   gamma0 `CC=$cc`: a clang-built changed unit linked with gcc-built seed objects lacked it.
 - **WASI (`wasm32-wasi`):** frames/locals are only 4-byte aligned (don't cast local `[N]i32`
   to `[^]u64`). Wasmtime needs `--dir=.` and `-W max-wasm-stack=268435456`. `cgen/wasi.gm`
-  passes `--one-caller-inline-max-function-size=20` to `wasm-opt` because Binaryen's
-  unlimited default (`-1`) inlines large single-caller asyncified functions into recursive
-  callers, bloating every Wasm frame.
+  limits `wasm-opt`'s inlining of single callers, which bloats every frame of a recursion.
 - **32-bit bare metal (thumbv7em, riscv32):** only clang, with `-fforce-enable-int128`
   (added by `with_int128`); gcc has no `__int128` there. LLVM inlines i128 div on Arm but
   calls `__udivti3`/`__divti3` on rv32; conversions call `__floattidf`/`__fixdfti` on both
@@ -121,7 +105,8 @@ Current operational traps only. Delete entries once fixed or obsolete.
 - **C heap in Safe (`rt_safe_heap.c`):** referring to `__libc_malloc` pulls glibc's strong
   `malloc`/`free` into a static link while ours stay for the rest: hence `gm_ch_ours`. Test
   gcc, musl-gcc, each also `CFLAGS=-static`, and MinGW under wine with a clean environment
-  (`env -i HOME=/tmp/wh PATH=$PATH WINEDEBUG=-all wine x.exe`).
+  (`env -i HOME=/tmp/wh PATH=$PATH WINEDEBUG=-all wine x.exe`). Wine leaves an exe at its
+  preferred address and Windows moves it: link with `LDFLAGS=-Wl,--image-base,0x700000000000000`.
 - **Native Safe mode (`GM_SAFE`):** never call `gm_safe_cap_new()` while holding
   `gm_rt_acquire()` (spinlock self-deadlock). Between a check and the access it covers there
   must be no poll, system or foreign call (reclamation, top of `rt_safe.c`); a system call
@@ -141,8 +126,7 @@ Current operational traps only. Delete entries once fixed or obsolete.
 ## Codegen & runtime invariants
 - `&CONST` is a place (`static const gm_c*`); never copy it on address-of.
 - Shared defer ladders must save and clear `gm_unw` before running defers.
-- Debug keeps all locals/large temps in one frame struct: split hot recursive functions into
-  a thin dispatcher + `#noinline` cold arms.
+- Debug keeps all locals in one frame struct: split hot recursive functions into thin dispatcher + cold arms.
 - Debug `memset`s heap allocations to `0xAA`: allocate huge lazy buffers (`ROOT_STACK`,
   interp `host_stack`) via libc `calloc`.
 - `parts.data` lines must be single-line declarations (no embedded `\n`) for `units.gm`.
@@ -153,11 +137,9 @@ Current operational traps only. Delete entries once fixed or obsolete.
   --count 300 --cc gcc,clang`.
   Its `interp` configuration runs with `GAMMA_KEEP_CHECKS=1` (no check removal) as the
   reference; a disagreement with `interp-elided` means `lir/checks.gm` removed a needed check
-  (a `.Le` made strict in `checks.gm` is caught within ~200 seeds).
 - **Seeded interpreter:** `gamma run|test --backend=interp --seed=N` varies thread turns and
   cuts I/O short. `thread_blocking_fs`, `std_fs_real` and `std_process` read or write once on
   purpose and differ under a seed; the `cli/seed_*` tests list programs that must not.
-- **UBSan lane:** `GAMMA_TEST_LANE=ubsan tools/test.sh lanes/`.
 - **Lean (`proofs/`):** put only links to `lean`, `leanc`, `lake` on `PATH`; the toolchain's
   `bin` has a `clang` without headers that hides the system's. Release: `lean4` GitHub assets
   (`.tar.zst`), version in `proofs/lean-toolchain`.
@@ -169,19 +151,13 @@ Current operational traps only. Delete entries once fixed or obsolete.
   fake stack is unmapped when it finishes, so a read of a finished fiber's frame is a SEGV,
   not a report. LSan only scans the running stack's bounds, so exiting on a fiber reports
   false leaks (`gm_trap_bytes` uses `_exit` under `GM_ASAN`).
-  The same fake stack holds every local whose address is taken, so never measure stack depth
-  with `(&local).addr()` in Gamma: use `sema.stack_position()` (`gm_stack_position`).
-- **Sanitized compiler:** `CC=gcc CFLAGS="$ASAN -fno-sanitize-address-use-after-scope"
-  LDFLAGS=$ASAN gamma build compiler -o target/asan/gamma` (~2 min; the default `cc` here is
-  Clang without its ASan runtime unless `libclang-rt-18-dev` is installed; gcc's scope
-  checks re-unpoison `vm_run`'s 1.4 KB frame at every jump target, ~6x slower), then
-  `GAMMA_TEST_COMPILER=$PWD/target/asan/gamma ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1
-  tools/test.sh conformance/` (~10 min on 2 threads; release.yml runs it).
-- **Cross lanes:** `GAMMA_TEST_LANE=aarch64` or `s390x` (needs `gcc-<arch>-linux-gnu qemu-user`).
+  So never measure stack depth with `(&local).addr()`: use `sema.stack_position()`.
+- **Sanitized compiler:** as in `release.yml`: gcc with `-fno-sanitize-address-use-after-scope` (its scope
+  checks make `vm_run` 6x slower), then `GAMMA_TEST_COMPILER=… tools/test.sh conformance/` (~10 min).
+- **Lanes:** `GAMMA_TEST_LANE=NAME tools/test.sh lanes/`; names and tools in `docs/contributing.md`.
 - **Tree-sitter (`editors/tree-sitter-gamma`):** `npm ci && npx tree-sitter generate` (~50 s).
-  Prefer static `prec` over `prec.dynamic` + `conflicts` to prevent GLR state blowup. Emacs
-  tests need ABI 14: `npx tree-sitter generate --abi 14`. After regenerating, bump `rev` in
-  `editors/zed/extension.toml` to the pushed grammar commit (`check-queries.sh` enforces it).
+  Prefer static `prec` over `prec.dynamic` + `conflicts`. Emacs tests need `--abi 14`. After
+  regenerating, set `rev` in `editors/zed/extension.toml` to the pushed commit.
 - **Compare interp vs C output:** use `printf '%s\n'`, never `echo` (dash `echo` expands `\n`).
 - **Windows without a Windows host:** `apt-get install wine wine64 gcc-mingw-w64-x86-64`, build
   `gamma build compiler --target=x86_64-w64-mingw32 -o gamma.exe`, run it with `env -i HOME=…

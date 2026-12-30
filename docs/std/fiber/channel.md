@@ -43,7 +43,7 @@ main :: fn() needs Alloc + Out {
 ```
 
 `send` waits while the channel is full and `recv` while it is empty; a waiting task is
-parked (`fiber.park`) and runs again only once another task changes the channel, so
+parked (`Sched.park`) and runs again only once another task changes the channel, so
 waiting costs nothing. Only one task runs at a time, so no locking is involved; the
 channel belongs to the tasks of one scheduler (`std/thread` has a channel between
 threads). `send` and `recv` perform the scheduler's `Sched(E)`, whose `E` they take

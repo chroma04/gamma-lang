@@ -27,7 +27,8 @@ pub Alphabet :: enum {
 STD :: "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
 HEX :: "0123456789ABCDEFGHIJKLMNOPQRSTUV"
 
-/// Why decoding failed, at a byte offset of the input.
+/// Why decoding failed: a character outside the alphabet, at this byte offset, or a length
+/// that no encoding has.
 pub Error :: enum {
     BadCharacter(usize),
     BadLength,
@@ -72,7 +73,8 @@ value :: fn(c: u8, alphabet: Alphabet) -> ?u64 {
     null
 }
 
-/// Appends the bytes that `text` encodes.
+/// Appends the bytes that `text` encodes. On `BadCharacter`, `out` may already hold the
+/// bytes before it.
 pub decode :: fn(text: string, out: ^List(u8), alphabet: Alphabet = .Standard) -> Error!() needs Alloc {
     end := text.len;
     while end > 0 and text[end - 1] is '=' { end -= 1 }

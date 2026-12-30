@@ -105,7 +105,7 @@ fold_const_args :: fn(fg: ^FnGen, func: ^const lir.Func) -> []?string needs sema
         if d? = lir.dst_of(&i.op) { defs[d] = i }
         if i.op is .Call(_, .Fn(_), _) { calls.push(i) }
     });
-    uses := temp_uses(func);
+    uses := lir.temp_uses(func);
     for i in calls {
         .Call(_, _, args) = i.op else continue;
         for a in args {
@@ -121,20 +121,6 @@ fold_const_args :: fn(fg: ^FnGen, func: ^const lir.Func) -> []?string needs sema
         }
     }
     out
-}
-
-/// How many times each temporary of `func` is read.
-temp_uses :: fn(func: ^const lir.Func) -> []u32 needs Alloc {
-    uses := make_fill(func.temps.len, u32(0));
-    visit_insts(func.body, fn(i: ^const lir.Inst) {
-        lir.for_each_value(&i.op, fn(v: lir.Value) {
-            if .Temp(t) = v { uses[t] += 1 }
-        });
-        lir.for_each_place(&i.op, fn(p: ^const lir.Place) {
-            if .Deref(t) = p.base { uses[t] += 1 }
-        })
-    });
-    uses
 }
 
 /// Whether `body` reads a temporary that it does not write.
@@ -278,7 +264,7 @@ lir_body :: fn(fg: ^FnGen, func: ^const lir.Func) -> Unsup!() needs sema.Load {
     labels := list(string);
     for _ in 0..func.labels { labels.push(str.format("gm_lb{}", fg.fresh())) }
     folded := fold_const_args(fg, func);
-    c := LirC(fg: fg, f: func, origins: make_fill(func.temps.len, ""), folded: folded, temps: temps, labels: labels.items, lazy: make_fill(func.temps.len, ?Lazy(null)), str_bytes: make_fill(T: ?[]const u8, func.temps.len, null), uses: temp_uses(func), run_gen: make_fill(func.temps.len, u32(0)), run_last: make_fill(func.temps.len, usize(0)), blob: make_fill(func.temps.len, u8(0)), pending: list(u32), nested_fns: has_nested(fg.g, fg.fid), open: list(OpenBlock), installing: list(Installing));
+    c := LirC(fg: fg, f: func, origins: make_fill(func.temps.len, ""), folded: folded, temps: temps, labels: labels.items, lazy: make_fill(func.temps.len, ?Lazy(null)), str_bytes: make_fill(T: ?[]const u8, func.temps.len, null), uses: lir.temp_uses(func), run_gen: make_fill(func.temps.len, u32(0)), run_last: make_fill(func.temps.len, usize(0)), blob: make_fill(func.temps.len, u8(0)), pending: list(u32), nested_fns: has_nested(fg.g, fg.fid), open: list(OpenBlock), installing: list(Installing));
     if fg.g.opts.safe {
         up := safe_upvar_addressed(fg.g);
         c.safe_scopes = lir.safe_scopes(fg.g.prog, fg.fid, func, fg.safe_addr, &up)
@@ -299,41 +285,6 @@ OpenBlock :: struct {
     depth: usize,
     /// `LirC.outline_level` where it is.
     level: u32 = 0,
-}
-
-/// The label in `gm_unw` of an exit to the end of LIR block `l` (`Br` across a `defer`),
-/// apart from the labels of TIR's loops and `with`s.
-exit_label :: fn(l: u32) -> u32 => 0x4000_0000 + l
-
-/// Whether `insts` (at any depth) has a `Defer` and a `Br` to `l`, or a `Br` to `l` in the
-/// body of a `with … on`: a branch to the end of block `l` that may cross a deferred
-/// statement or leave a C function, which needs a rung of the ladder.
-crosses_defer :: fn(insts: []const lir.Inst, l: u32) -> bool {
-    found := (defer_: false, br: false, out: false);
-    scan_defer_br(insts, l, false, &found);
-    (found.defer_ and found.br) or found.out
-}
-
-scan_defer_br :: fn(xs: []const lir.Inst, l: u32, on: bool, found: ^struct { defer_: bool, br: bool, out: bool }) {
-    for x in xs {
-        match x.op {
-            .Defer(_) => { found.defer_ = true }
-            .Br(t) => .BrIf(_, _, t) => if t is l {
-                found.br = true;
-                if on { found.out = true }
-            }
-            .Block(_, b) => .Loop(_, b) => .DebugOnly(b) => scan_defer_br(b, l, on, found),
-            .If(_, a, b) => {
-                scan_defer_br(a, l, on, found);
-                scan_defer_br(b, l, on, found)
-            }
-            .With(_, _, a, w, b) => {
-                scan_defer_br(a, l, on, found);
-                scan_defer_br(b, l, on or w is not null, found)
-            }
-            _ => {}
-        }
-    }
 }
 
 /// Whether the part `v` of an aggregate is an unspecified value made where it goes.
@@ -404,15 +355,6 @@ lc_arg :: fn(c: ^LirC, v: lir.Value) -> string needs sema.Load {
         }
     }
     c.lc_val(v)
-}
-
-/// Whether instruction `op` leaves memory as it is, so the loads not computed yet may
-/// wait past it.
-reads_only :: fn(op: ^const lir.Op) -> bool => match op^ {
-    .Move(_) => .Load(_) => .AddrOf(_) => .Bin(_) => .Un(_) => .Eq(_) => .Coerce(_) => .Aggregate(_) => .Str(_) => .Fill(_) => true,
-    .MakeSlice(_) => .Variant(_) => .Wrap(_) => .FnRef(_) => .Template(_) => .IsPresent(_) => .TagIs(_) => .Check(_) => .Br(_) => .BrIf(_) => true,
-    .In(_) => .BitsGet(_) => .BitsSet(_) => true,
-    _ => false,
 }
 
 /// The address the value `v` is at: in place if it is a load not computed yet.
@@ -617,7 +559,7 @@ lc_addr :: fn(c: ^LirC, p: ^const lir.Place, span: source.Span) -> Unsup!string 
 
 lc_inst :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
     keep := list(u32);
-    if not reads_only(&i.op) {
+    if not lir.reads_only(&i.op) {
         // A value stored or returned is read in place as it is written.
         match i.op {
             .Store(_, .Temp(t)) => .Return(.Temp(t)) => keep.push(t),
@@ -737,7 +679,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             if fg.g.ty.is_vector(t) {
                 c.temps[d] = try fg.vector_binary_value(span, t, op, x, y)
             } else if op in (.Lt, .Le, .Gt, .Ge) and not (fg.g.ty.repr(lt) in (.Int(_, _, _), .Float(_), .Bool, .Ptr)) {
-                // As `binary`: the ordering helper of the type.
+                // No C operator orders these: the ordering helper of the type does.
                 less := fg.g.helpers.less_fn(&fg.g.ty, lt);
                 eq := fg.g.helpers.eq_fn(&fg.g.ty, lt);
                 pa := if fg.g.opts.safe => fg.safe_sview(lt, x) else fg.addr_of(lt, x);
@@ -788,7 +730,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                     r := fg.tmp(fg.g.ty.bool_ty(), str.format("(uint8_t){}", cond));
                     fg.linef("if ({}) {{", r);
                     fg.indent += 1;
-                    pv := if fg.g.opts.safe => fg.safe_load_field(ov, t, str.format("{}", offs[1]), pt) else fg.load(pt, str.format("({} + {})", at, offs[1]));
+                    pv := fg.load_part(ov, t, at, offs[1], pt);
                     fg.linef("{} = (uint8_t){};", r, fg.equal(pt, pv, p));
                     fg.indent -= 1;
                     fg.line("}");
@@ -986,11 +928,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             off := fg.g.ty.offsets(t)[0];
             if fg.g.opts.safe {
                 sp := try c.lc_safe_place(&p, span);
-                sp_tag: SafePlace = if off is 0 => sp else match sp {
-                    .Val(b, cap, clen, cur) => .Val(b: b, c: cap, c_len: clen, off: if cur is "0" => str.format("{}", off) else str.format("({} + {})", cur, off)),
-                    .Mem(sptr, key) => .Mem(str.format("gm_safe_ptr_add({}, {})", sptr, off), key),
-                };
-                v := fg.safe_load(sp_tag, tag, span);
+                v := fg.safe_load(sp.part_at(off), tag, span);
                 c.lc_set(d, str.format("(uint8_t)({} == {})", v, fg.int_lit(tag, variants[variant].tag)));
                 return
             }
@@ -1085,7 +1023,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                     fg.index_check(true, bi, c.lc_val(n), loc)
                 }
                 .Range(lo, hi, len, inclusive) => if n? = len {
-                    // As `slice_expr`: an inclusive bound of `UINTPTR_MAX` stays past every length.
+                    // An inclusive bound of `UINTPTR_MAX` stays past every length.
                     l := fg.tmp(fg.g.ty.usize_ty(), fg.bound(lir.value_type(c.f, lo), c.lc_val(lo)));
                     h := fg.tmp(fg.g.ty.usize_ty(), fg.bound(lir.value_type(c.f, hi), c.lc_val(hi)));
                     if inclusive { fg.linef("{} += {} != UINTPTR_MAX;", h, h) }
@@ -1128,24 +1066,14 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             }
             c.open.push(OpenBlock(label: l, depth: fg.scopes.len, level: c.outline_level));
             // A branch to its end across a `defer` exits through the ladder to its rung.
-            target := crosses_defer(body, l);
-            if target { fg.scopes.push(fg.with_scope(exit_label(l), c.labels[l])) }
-            defers := has_defer(body);
+            target := lir.crosses_defer(body, l);
+            if target { fg.scopes.push(fg.with_scope(lir.exit_label(l), c.labels[l])) }
+            defers := lir.has_defer(body);
             if defers { fg.scopes.push(fg.block_scope(i)) }
             fg.line("{");
             r := c.lc_nested(body);
             fg.line("}");
-            if defers {
-                popped := fg.scopes.pop()?;
-                // Leaving normally runs the plain defers (not the errdefers), last first.
-                k := popped.defers.len;
-                while k > 0 {
-                    k -= 1;
-                    d := popped.defers[k];
-                    if not d.is_err { fg.defer_body(null, d, false) }
-                }
-                fg.end_scope(popped, true)
-            }
+            if defers { fg.end_defers() }
             if target {
                 popped := fg.scopes.pop()?;
                 fg.end_scope(popped, true)
@@ -1160,7 +1088,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
         }
         .With(l, tl, install, on, body) where on is not null => try c.lc_with_on(i, l, tl, install, on?, body),
         .With(l, tl, install, _, body) => {
-            // As `with_expr`: the handlers are nodes of the handler context, on the C stack
+            // The handlers are nodes of the handler context, on the C stack
             // while the body runs; a clause that leaves the `with` with a value writes it to
             // `F.wN` and exits to the rung of the `with`'s scope.
             result: ?u32 = null;
@@ -1206,26 +1134,17 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             c.open.push(OpenBlock(label: l, depth: fg.scopes.len, level: c.outline_level));
             // A branch out of the body across a `defer` exits to a rung of its own: the
             // `with`'s rung is for clauses, which leave the value in `F.wN`.
-            target := crosses_defer(body, l);
-            if target { fg.scopes.push(fg.with_scope(exit_label(l), c.labels[l])) }
+            target := lir.crosses_defer(body, l);
+            if target { fg.scopes.push(fg.with_scope(lir.exit_label(l), c.labels[l])) }
             rung := fg.with_scope(tl, end);
             rung.inst = i;
             fg.scopes.push(rung);
-            defers := has_defer(body);
+            defers := lir.has_defer(body);
             if defers { fg.scopes.push(fg.block_scope(i)) }
             r := c.lc_list(body);
             c.spec_call = saved_spec;
             c.with_handler = saved_wh;
-            if defers {
-                popped := fg.scopes.pop()?;
-                k := popped.defers.len;
-                while k > 0 {
-                    k -= 1;
-                    d := popped.defers[k];
-                    if not d.is_err { fg.defer_body(null, d, false) }
-                }
-                fg.end_scope(popped, true)
-            }
+            if defers { fg.end_defers() }
             scope := fg.scopes.pop()?;
             _ = c.open.pop();
             fg.cx = saved;

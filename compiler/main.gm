@@ -5,6 +5,7 @@
 //!     gamma modules ROOT...
 //!     gamma decls ROOT...
 //!     gamma tir ROOT...
+//!     gamma lir ROOT...
 //!     gamma check [--target=TRIPLE] ROOT...
 //!     gamma lint [--fix] [--rules] [--allow=RULES] [--warn=RULES] [--deny=RULES] [-D] ROOT
 //!     gamma fix ROOT
@@ -14,7 +15,7 @@
 //!     gamma bench [--filter=TEXT] [--all] [--show-output] [--timeout=SECONDS] [--mode=...] [--target=TRIPLE] ROOT
 //!     gamma new|init|fetch|update|add|remove|cache ...      (the package manager)
 //!     gamma fmt [--check] FILE|DIR...
-//!     gamma doc [--format=markdown|html] [-o PATH] [--all] [--missing] MODULE
+//!     gamma doc [--format=markdown|html] [-o PATH] [--all] [--brief] [--missing] MODULE
 //!     gamma repl [--quiet] [--mode=debug|checked|safe|fast] [FILE]
 //!     gamma lsp
 //!     gamma primer
@@ -24,9 +25,10 @@
 //! The commands that load a program also take `--offline`, `--locked` and
 //! `--profile=NAME`, and read the package's `gamma.toml` (`pkg/`).
 //!
-//! Every command takes `--diag-format=human|short|json` (default `human`), the formats of
-//! `gamma`; `doc` has its own options and diagnostics (`doc/doc.gm`). See `usage` for what
-//! each command does and `docs/self-hosting.md` for how the compiler is built. With
+//! The commands from `lex` to `bench` above, and `repl`, take
+//! `--diag-format=human|short|json` (default `human`); `doc` has its own options and
+//! diagnostics (`doc/doc.gm`). See `usage` for what each command does and every option,
+//! and `docs/self-hosting.md` for how the compiler is built. With
 //! several files, the output of each is preceded by a line `==> FILE <==` on both
 //! streams. The exit status is 1 if a file has errors, 2 for a usage error or a file that
 //! cannot be read; `run` ends with the program's status, and `test` and `bench` with 1 if
@@ -57,7 +59,7 @@ testing :: import "./testing"
 thread :: import "std/thread"
 fiber :: import "std/fiber"
 
-VERSION :: "0.7.0"
+VERSION :: "0.8.0"
 
 USAGE_HEAD ::
     \\usage: gamma <command> [options] <file>
@@ -80,9 +82,9 @@ USAGE_HEAD ::
     \\  test    run the test declarations of a module and of the modules of its package
     \\          that it imports, compiled into one executable
     \\  bench   run the bench declarations the same way and report the time per run
-    \\          (compiled in fast mode unless --mode is given)
+    \\          (in fast mode unless --mode or gamma.toml says otherwise)
     \\  new, init, fetch, update, add, remove, cache
-    \\          the package manager (gamma help)
+    \\          the package manager (gamma help packages)
     \\  fmt     format source files in place: gamma fmt [--check] <file or directory>... ("-" filters stdin to stdout)
     \\  repl    interactive read-eval-print loop on the interpreter: gamma repl [--quiet] [file]
     \\          (loads the file's declarations)
@@ -110,11 +112,13 @@ USAGE_ENVIRONMENT ::
     \\  GAMMA_STD      the standard library (default: lib/gamma/std next to bin/, or lib/std of the
     \\                 checkout a compiler built in target/<dir>/ is in)
     \\  GAMMA_CORE     the core library (default: core next to the standard library)
-    \\  GAMMA_RUNTIME  the runtime's C sources (default: runtime two levels above the standard library)
-    \\  CC             the C compiler (default: cc; clang for checked and fast builds if found), with its arguments
+    \\  GAMMA_RUNTIME  the runtime's C sources (default: runtime next to the standard library, or in
+    \\                 the checkout)
+    \\  CC             the C compiler with its arguments (default: cc; clang, if found, for builds other
+    \\                 than debug ones)
     \\  CFLAGS         flags for every C compile, LDFLAGS flags for the link (after those of gamma.toml)
     \\  GAMMA_CACHE_DIR
-    \\                 the package store (default: the user's cache directory; empty turns it off)
+    \\                 the cache of packages and builds (default: the user's cache directory; empty turns it off)
     \\  GAMMA_C_UNITS  the number of C units of a Debug build (default: by size and processors)
     \\  GAMMA_UNIT_OBJECTS
     \\                 a directory of objects compiled ahead for the C units of a build
@@ -175,8 +179,8 @@ compiler_main :: fn() needs Alloc + Clock + Env + Err + Fs + In + Out + Proc + R
 }
 
 /// Runs the commands that take no compiler options (`fmt`, `doc`, `lsp`, the package
-/// manager, `repl`, help and version) and asks for them. Returns whether it did the work
-/// of the command line, which then needs nothing more.
+/// manager, `repl`, `primer`, `spec`, help and version) and requests for a command's help.
+/// Returns whether it did the work of the command line, which then needs nothing more.
 run_standalone_command :: fn(args: []const string) -> bool needs Alloc + Clock + Env + Err + Fs + In + Out + Proc + Rand + Sys {
     command := args.get(1) or "";
     if command is "fmt" { Env.exit(fmt.command(args[2..])) }
@@ -245,7 +249,10 @@ command_named :: fn(name: string) -> driver.Command needs Alloc + Env + Err => m
     "run" => .Run,
     "test" => .Test,
     "bench" => .Bench,
-    "" => usage_error("missing command"),
+    "" => {
+        Err.write(usage());
+        Env.exit(2)
+    }
     _ => usage_error(str.format("unknown command `{}`", name)),
 }
 
@@ -403,8 +410,7 @@ help_topic :: fn(args: []const string) -> ?string {
 }
 
 usage_error :: fn(message: string) -> never needs Alloc + Env + Err {
-    eprint("gamma: {}\n\n", message);
-    Err.write(usage());
+    eprint("gamma: {}\nRun `gamma help` for the commands and options.\n", message);
     Env.exit(2)
 }
 

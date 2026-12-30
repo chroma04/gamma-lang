@@ -492,7 +492,12 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
             }
             if inner.kind is .ArrayType(_) { return s.vector_type(module, attrs, inner, e.span) }
             if inner.kind not in (.Struct(_), .Union(_)) {
-                s.error(e.span, "attributes here must precede a `struct`, an `enum`, a `union`, an array type or a `^fn` type");
+                // An untagged union is a `Union` with an attribute of its own.
+                if .Attributed(_, u) = inner.kind and u.kind is .Union(_) {
+                    for a in attrs { s.error(a.span, str.format("attribute `#{}` does not apply to a `union`", a.name.name)) }
+                    return tys.error()
+                }
+                s.error(e.span, "attributes here must precede a `struct`, an array type or a `^fn` type");
                 return tys.error()
             }
             // An anonymous type is shown by its keyword.
@@ -983,8 +988,8 @@ unknown_type :: fn(s: ^Sema, module: usize, name: string, span: source.Span) nee
 }
 
 /// An anonymous `struct { … }` (§5.10.1): the structural type of its fields, in order,
-/// which an anonymous struct literal `(a: x, …)` also has. It takes no parameters, conditional fields,
-/// `pub`, `using`, defaults or attributes.
+/// which an anonymous struct literal `(a: x, …)` also has. It takes no parameters,
+/// conditional fields, `pub`, `using`, defaults or attributes.
 anonymous_struct :: fn(s: ^Sema, module: usize, lit: ^const ast.StructLit, span: source.Span) -> Ty needs Load {
     tys := &s.tys;
     if lit.params is not null or lit.where_.len > 0 {
@@ -1043,7 +1048,7 @@ pub GenericAlias :: struct {
 
 /// Whether `f` is a type function (§16.4): its result type is `type` and its body is
 /// `=>` and an expression. The parser turns the ones whose body is a `struct`, `enum` or
-/// `enum` or `union` literal into generic types.
+/// `union` literal into generic types.
 is_type_function :: fn(f: ^const ast.FnLit) -> bool {
     ret := f.sig.ret or return false;
     .Ident(r) = ret.kind else return false;
@@ -1066,16 +1071,7 @@ declare_generic_alias :: fn(s: ^Sema, module: usize, name: string, f: ^const ast
             s.error(p.span, "the parameters of a type function are compile-time without `const`, as a generic type's are (§16.4)");
             return .Error
         }
-        kind := s.param_kind_of(module, &p);
-        for n in p.names {
-            pid := s.new_param(n.name, kind);
-            params.push(pid);
-            defaults.push(p.default);
-            match kind {
-                .Value(_) => s.value_scope.push(ValueScoped(name: n.name, param: pid)),
-                _ => s.type_params.push(Scoped(name: n.name, ty: s.tys.param(pid))),
-            }
-        }
+        s.scope_param(module, &p, &params, &defaults)
     }
     t := s.resolve_type(module, body);
     if s.tys.is_error(t) { return .Error }

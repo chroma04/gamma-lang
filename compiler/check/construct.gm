@@ -218,6 +218,19 @@ same_kind :: fn(tys: ^types.Types, a, b: Ty) -> bool => match (tys.kind(a), tys.
     _ => false,
 }
 
+/// Arguments written (as `written` lists their slots) out of the order of the slots are
+/// evaluated into temporaries first, so evaluation follows the written order (§7.1).
+keep_written_order :: fn(cx: ^FnCx, written: []const usize, slots: []?^Expr, stmts: ^List(tir.Stmt)) needs Load {
+    for k in 1..written.len.max(1) {
+        if written[k - 1] > written[k] {
+            for w in written {
+                if v? = slots[w] { slots[w] = cx.bind_temp(v, stmts) }
+            }
+            return
+        }
+    }
+}
+
 /// `S(field: value, …)`.
 construct_struct :: fn(cx: ^FnCx, ty: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     .Adt(id, _) = cx.s.tys.kind(ty) else return error_expr(cx.s, span);
@@ -299,17 +312,7 @@ construct_struct :: fn(cx: ^FnCx, ty: Ty, args: []const ast.Arg, span: source.Sp
             }
         }
     }
-    // Arguments written out of field order are evaluated into temporaries first, so
-    // evaluation follows the written order (§7.1).
-    out_of_order := false;
-    for k in 1..written.len.max(1) {
-        if written[k - 1] > written[k] { out_of_order = true }
-    }
-    if out_of_order {
-        for w in written {
-            if v? = slots[w] { slots[w] = cx.bind_temp(v, &stmts) }
-        }
-    }
+    cx.keep_written_order(written.items, slots.items, &stmts);
     values := list(Expr);
     for i in 0..n {
         if v? = slots[i] {
@@ -469,7 +472,7 @@ bind_temp :: fn(cx: ^FnCx, v: ^Expr, stmts: ^List(tir.Stmt)) -> ^Expr needs Load
     tir.mk(v.ty, .Local(t), v.span)
 }
 
-/// `T.min` and `T.max` of a fixed-width integer type `T` (spec §5.2): the type's limits as
+/// `T.min` and `T.max` of a fixed-width integer type `T` (§5.2): the type's limits as
 /// constants of `T`. Other spellings of them (`T.MAX`), and the limits of `usize`, `isize`
 /// and a type parameter, which have no members, are reported with the replacement §23.4
 /// names. Returns null if `name` is not a limit.

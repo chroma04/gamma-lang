@@ -8,24 +8,6 @@
 // interpreter (`interp/builtins.gm`) compute, value for value: 64-bit words mixed in
 // order. A pointer has no address at compile time, so only a null one is hashed.
 
-/// Mixes the word `x` into the hash `h`.
-hash_word :: fn(h: ^u64, x: u64) {
-    p := u128(h^ ~ x) *% 0x9E3779B97F4A7C15;
-    h^ = p.wrap(u64) ~ (p >> 64).wrap(u64)
-}
-
-/// Mixes `bytes` into `h` as little-endian words of eight, the last one of the bytes that
-/// are left.
-hash_byte_words :: fn(h: ^u64, bytes: []const u8) {
-    i: usize = 0;
-    while i < bytes.len {
-        w: u64 = 0;
-        for k in 0..(bytes.len - i).min(8) { w |= u64(bytes[i + k]) << u64(k * 8) }
-        hash_word(h, w);
-        i += 8
-    }
-}
-
 /// The bytes of `n` elements of type `u8` read by `elem`, or `null` if the elements are
 /// of another type.
 u8_elems :: fn(m: ^Machine, et: Ty, n: u64, elem: fn(k: u64) -> Value) -> ?[]u8 needs Alloc {
@@ -109,54 +91,54 @@ hash_value :: fn(m: ^Machine, v: Value, t: Ty, h: ^u64, span: source.Span) -> Fl
             // The value, sign-extended: the low word, and the high one of a wider type.
             x := raw & mask(info.bits);
             if info.signed and info.bits < 128 and (x >> u128(info.bits - 1)) & 1 is 1 { x |= ~mask(info.bits) }
-            hash_word(h, x.wrap(u64));
-            if info.bits > 64 { hash_word(h, (x >> 64).wrap(u64)) }
+            tir.hash_word(h, x.wrap(u64));
+            if info.bits > 64 { tir.hash_word(h, (x >> 64).wrap(u64)) }
         }
         .Float(_) => {
             .Float(f) = v else return !m.unsupported(span, "`@hash` of this value");
             x := if f is 0.0 => 0.0 else f;
-            hash_word(h, x.bits(u64))
+            tir.hash_word(h, x.bits(u64))
         }
         .Bool => {
             .Bool(b) = v else return !m.unsupported(span, "`@hash` of this value");
-            hash_word(h, if b => 1 else 0)
+            tir.hash_word(h, if b => 1 else 0)
         }
         .Never => return,
         .Optional(inner) => {
             if m.s.is_nullable_pointer(inner) {
                 if v is .Null {
-                    hash_word(h, 0);
+                    tir.hash_word(h, 0);
                     return
                 }
                 return !m.no_address(span, NO_POINTER_HASH)
             }
             match v {
                 .Some(x) => {
-                    hash_word(h, 1);
+                    tir.hash_word(h, 1);
                     m.hash_value(x^, inner, h, span)
                 }
                 .Null => {
-                    hash_word(h, 0)
+                    tir.hash_word(h, 0)
                 }
                 _ => !m.unsupported(span, "`@hash` of this value"),
             }
         }
         .Result(err, ok) => match v {
             .Ok(x) => {
-                hash_word(h, 0);
+                tir.hash_word(h, 0);
                 m.hash_value(x^, ok, h, span)
             }
             .Err(x) => {
-                hash_word(h, 1);
+                tir.hash_word(h, 1);
                 m.hash_value(x^, err, h, span)
             }
             _ => !m.unsupported(span, "`@hash` of this value"),
         }
         .Slice(_, et) => {
             .Slice(sl) = v else return !m.unsupported(span, "`@hash` of this value");
-            hash_word(h, sl.len);
+            tir.hash_word(h, sl.len);
             if bytes? = m.u8_elems(et, sl.len, fn(k) => m.load(offset(sl.start, k))) {
-                hash_byte_words(h, bytes);
+                tir.hash_bytes(h, bytes);
                 return
             }
             for k in 0..sl.len { try m.hash_value(m.load(offset(sl.start, k)), et, h, span) }
@@ -164,7 +146,7 @@ hash_value :: fn(m: ^Machine, v: Value, t: Ty, h: ^u64, span: source.Span) -> Fl
         .Array(_, et, _) => {
             .Agg(a) = v else return !m.unsupported(span, "`@hash` of this value");
             if bytes? = m.u8_elems(et, u64(a.elems.len), fn(k) => a.elems[k.wrap(usize)]) {
-                hash_byte_words(h, bytes);
+                tir.hash_bytes(h, bytes);
                 return
             }
             for x in a.elems { try m.hash_value(x, et, h, span) }
@@ -185,7 +167,7 @@ hash_value :: fn(m: ^Machine, v: Value, t: Ty, h: ^u64, span: source.Span) -> Fl
             }
             .Union(_, variants) => {
                 .Variant(index, payload) = v else return !m.unsupported(span, "`@hash` of this value");
-                hash_word(h, u64(index));
+                tir.hash_word(h, u64(index));
                 if pt? = variants[index].payload {
                     p := payload or return !m.unsupported(span, "`@hash` of this value");
                     return m.hash_value(p^, pt, h, span)
@@ -216,7 +198,7 @@ variant_tag :: fn(m: ^const Machine, t: Ty, i: u32) -> ?bigint.Int {
 // Comparisons
 // ---------------------------------------------------------------------------------
 
-/// Whether `a` and `b`, of type `t`, are equal (`is`, §7.7).
+/// Whether `a` and `b`, of type `t`, are equal (`is`, §7.6).
 equal :: fn(m: ^Machine, a, b: Value, t: Ty, span: source.Span) -> Flow!bool needs Load {
     tys := &m.s.tys;
     match a {

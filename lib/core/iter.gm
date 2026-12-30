@@ -1,6 +1,6 @@
 // Standard iterators (§13.3, §21.4).
 
-/// The integers `lo, lo + 1, …, hi - 1`.
+/// The integers `lo, lo + 1, …, hi - 1`; nothing if `lo >= hi`.
 pub range :: fn(T: type, lo, hi: T) needs Yield(T) where Int(T) {
     i := lo;
     while i < hi {

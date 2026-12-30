@@ -238,16 +238,23 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
         return !fail(str.format("{}:{}: {}", manifest_path, e.line, e.msg))
     };
     new_text := add_dependency(old_text, name, dep, has_flag(&p, "foreign")) or e => { return !fail(e) };
-    // The manifest is checked as it would be written, and put back if resolving fails.
+    // The manifest is checked as it would be written.
     _ = load.parse_manifest(new_text) or e => {
         return !fail(str.format("{}:{}: {}", manifest_path, e.line, e.msg))
     };
-    write_atomic(manifest_path, new_text) or e => { return !fail(e) };
-    _ = sync(root, Options(), Refresh.None, true) or e => {
-        write_atomic(manifest_path, old_text) or e2 => { return !fail(e2) };
-        return !fail(e)
-    };
+    try replace_manifest(root, old_text, new_text);
     eprint("      Adding {} to dependencies\n", name)
+}
+
+/// Writes `new_text` as the manifest of the package at `root` and resolves its dependencies;
+/// puts `old_text` back if that fails.
+replace_manifest :: fn(root, old_text, new_text: string) -> Failure!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+    path := join(root, "gamma.toml");
+    write_atomic(path, new_text) or e => { return !fail(e) };
+    _ = sync(root, Options(), Refresh.None, true) or e => {
+        write_atomic(path, old_text) or e2 => { return !fail(e2) };
+        return !fail(e)
+    }
 }
 
 /// The newest release tag of the repository, if it has version tags.
@@ -273,11 +280,7 @@ remove :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err
     manifest_path := join(root, "gamma.toml");
     old_text := read_text(manifest_path) or e => { return !fail(e) };
     new_text := remove_dependency(old_text, name) or e => { return !fail(e) };
-    write_atomic(manifest_path, new_text) or e => { return !fail(e) };
-    _ = sync(root, Options(), Refresh.None, true) or e => {
-        write_atomic(manifest_path, old_text) or e2 => { return !fail(e2) };
-        return !fail(e)
-    };
+    try replace_manifest(root, old_text, new_text);
     eprint("    Removing {} from dependencies\n", name)
 }
 

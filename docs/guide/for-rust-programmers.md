@@ -167,7 +167,7 @@ The table lists the Rust construct you would reach for and what Gamma uses. The 
 | `#[test]` | `test "name" { }` | `expect`, `expect_eq`, `ok` |
 | `cargo new/run/test/add` | `gamma new/run/test/add` | `gamma.toml`, `gamma.lock` |
 | `cargo fmt` | `gamma fmt` | |
-| cross-compiling with `--target` | `CC=... gamma build`, `--target=<triple>` | native code goes through C |
+| `cargo build --target` | `gamma build --target=<triple>` | `CC` can name the cross compiler |
 
 ## Bindings and mutability
 
@@ -195,7 +195,7 @@ The same `::` that binds a local also introduces functions, types, imports and c
 ```gamma error
 parse :: fn(text: string) -> usize {
     text := text.len;         // error: `text` is already a parameter
-    return text
+    text
 }
 ```
 
@@ -647,7 +647,7 @@ Everything below is by comparison with what a Rust program gets for free from th
 | integer overflow | panic or wrap | defined; never undefined |
 | uninitialized read | impossible in safe code | allowed for plain data; unspecified value |
 
-The full list of operations with undefined behavior is short and closed (§18.4). **Safe builds** (`--mode=safe`, implemented natively with invisible capabilities) check every memory access and trap on most of the memory errors above, so they are a testing tool and a way to run untrusted input with any standard C compiler, not a default. [Chapter 13](13-safety.md) has the details, and [chapter 9](09-memory.md) covers allocators.
+The full list of operations with undefined behavior is short and closed (§18.4). **Safe builds** (`--mode=safe`, which uses invisible capabilities and works with any standard C compiler) check every memory access and trap on most of the memory errors above. They are a testing tool and a way to run untrusted input, not a default. [Chapter 13](13-safety.md) has the details, and [chapter 9](09-memory.md) covers allocators.
 
 If this is a deal-breaker for the program you are writing, that is a reasonable conclusion: Rust's guarantee here is real and Gamma's checks are not a substitute. The case for Gamma's side of the trade is that the language has no lifetimes to annotate, no `Rc<RefCell<T>>` for graphs and doubly linked lists, no `Pin` for self-referential state, and a plain C memory model that existing C tooling (and existing C programmers) already understand.
 
@@ -827,7 +827,7 @@ main :: fn() needs Out {
 
 ```gamma error
 adder :: fn(n: i32) -> fn(i32) -> i32 {      // error: a second-class function cannot be returned
-    return fn(x) => x + n
+    fn(x) => x + n
 }
 ```
 
@@ -1242,7 +1242,7 @@ Other points:
 - **Exports** are `#export("sym")` on a top-level function, using the C ABI. Its effect set must be empty or `Sys`, since a C caller cannot supply handlers.
 - **Callbacks** are `^fn` values with C-compatible signatures and an empty (or `Sys`) effect set.
 - **Strings.** A `string` is not NUL-terminated and never converts implicitly to a `cstring`; `c"..."` literals are NUL-terminated.
-- **Programs compile through C, or straight to machine code.** `gamma build` generates C and compiles it with the compiler named by `CC`, and cross-compiling means pointing `CC` (or `--target`) at a cross compiler. Debug builds on x86-64 Linux generate machine code without C, as Cranelift does for `rustc`; `--backend=c` and `--backend=native` choose. `gamma run` compiles and runs the result; `gamma run --backend=interp` interprets instead, needs no C compiler, and cannot make foreign calls.
+- **Programs compile through C, or straight to machine code.** `gamma build` generates C and compiles it with the compiler named by `CC`, except that Debug builds on x86-64 Linux write machine code themselves (as the Cranelift back end can for `rustc`); `--backend=c` and `--backend=native` [choose](native-backend.md). Cross-compiling means naming the target with `--target`, or pointing `CC` at a cross compiler. `gamma run` compiles and runs the result. `gamma run --backend=interp` interprets instead and needs no C compiler, but it compiles a program that makes foreign calls.
 
 See [chapter 14](14-interop.md), which also covers `#global`, atomics (C11 memory model), volatile access, `#bits`, `#packed` and freestanding programs.
 
@@ -1290,7 +1290,7 @@ Differences you will notice:
 - **There is no registry.** A dependency is a path, a git repository or a `.tar.gz` archive. Version requirements use Cargo's syntax and match tags in a git repository.
 - **One revision per repository.** Gamma does not link two versions of one package side by side, so two packages that need incompatible versions of a third cannot be used together until one is updated. There is no `semver`-compatible duplicate in the dependency graph.
 - **A module is a directory**, and all `.gm` files in it share one namespace; subdirectories are separate modules. Files and declarations are unordered, and `import` is an expression bound with `::`: `geom :: import "./geom"`. The standard library is `import "std/..."`. There is no `use`.
-- **Profiles** hold `mode`, `debug-info`, `cflags`, `ldflags`, `c-sources` and the like. C sources in a package are compiled and linked automatically, which is the role of `build.rs` plus `cc` for most crates.
+- **`[build]` and `[profile.<name>]`** hold `mode`, `debug-info`, `cflags`, `ldflags`, `c-sources` and the like. C sources in a package are compiled and linked automatically, which is the role of `build.rs` plus `cc` for most crates.
 - **Layering.** The language defines the core library (`string`, `List`, `print`, ...); the rest of `std/` (hash maps and other collections, files, JSON, hashes, time, fibers, threads) is ordinary library code outside the specification.
 
 See [chapter 1](01-getting-started.md) and [chapter 15](15-packages.md).
@@ -1324,7 +1324,7 @@ test "no leaks" {
 }
 ```
 
-Tests are compiled through C and run in parallel with `-j`. Because the ambient effects are replaced during tests (captured output, in-memory file system, fixed clock and seed), tests are deterministic with no mocking code of your own. There is no `#[should_panic]`: a trap ends the process, so a test cannot expect one. Test a condition that would trap by checking it first, for example with `x.checked(u8)` instead of `x.to(u8)`.
+Tests are compiled into one executable, and `-j` runs them in parallel. Because the ambient effects are replaced during tests (captured output, in-memory file system, fixed clock and seed), tests are deterministic with no mocking code of your own. There is no `#[should_panic]`: a trap ends the process, so a test cannot expect one. Test a condition that would trap by checking it first, for example with `x.checked(u8)` instead of `x.to(u8)`.
 
 ## Rust habits to unlearn
 
@@ -1336,7 +1336,7 @@ Each item is something that compiles, or is idiomatic, in Rust and does not carr
 
 ```gamma error
 check :: fn(x: i32) -> bool {
-    return x == 0             // error: `==` is not an operator; use `is`
+    x == 0                    // error: `==` is not an operator; use `is`
 }
 ```
 
@@ -1345,13 +1345,13 @@ check :: fn(x: i32) -> bool {
 ```gamma error
 narrow :: fn(x: u32) -> u8 {
     a := x as u8;              // error: there is no `as`
-    return a
+    a
 }
 ```
 
 ```gamma error
 narrow :: fn(x: u32) -> u8 {
-    return u8(x)              // error: not every u32 fits a u8
+    u8(x)                     // error: not every u32 fits a u8
 }
 ```
 
@@ -1371,7 +1371,7 @@ log :: fn(msg: string) {
 
 ```gamma error
 check :: fn(s: string) -> ?u32 {
-    return null
+    null
 }
 
 run :: fn() {
@@ -1385,7 +1385,7 @@ run :: fn() {
 Point :: struct { x, y: i32 }
 
 make :: fn() -> Point {
-    return Point(1, 2)        // error: no positional arguments for a struct
+    Point(1, 2)               // error: no positional arguments for a struct
 }
 ```
 

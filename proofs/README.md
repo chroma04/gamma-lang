@@ -44,7 +44,7 @@ meaning that no check catches. It is stuck when a program
 `soundness` says that a well-typed program is never stuck, however long it runs, and that if
 it finishes, its value has its type.
 
-It leaves out structs, enums, arrays, slices and arithmetic on pointers; generics, traits and
+It leaves out structs, enums, arrays, slices and arithmetic on pointers; generics and
 compile-time evaluation; error types, `try` and `errdefer`; effects with type arguments; threads;
 `union`, foreign code and `@asm`. It has only one way to forge a value, a pointer cast. A default
 handler (§12.9) is a `with` around the program, and a handler declaration (§12.6) is a handler
@@ -88,7 +88,7 @@ access, free, end their locals, call foreign code, start and end. In no state ma
 that is no longer the object's, nor memory be given back while an access to it is not over.
 
 `reclaim/check.sh` checks 8 small cases, and that TLC finds a fault in each of 6 versions of
-the protocol that leave a part out: the wait for the other threads, the pins of calls, a fence, a release, a test. It
+the protocol that leave a part out: the wait for the other threads, the pins of calls, a fence, a release, a test, the mark of a shared local. It
 takes about a minute and a half on four cores.
 
 The model leaves out what the cases are too small to show or what is not part of the question: that

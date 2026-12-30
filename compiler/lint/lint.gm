@@ -144,10 +144,10 @@ find_root :: fn(start: string) -> ?string needs Alloc + Fs => load.find_package_
 /// The text of `span`.
 text_of :: fn(sm: ^const source.SourceMap, span: source.Span) -> string => sm.file(span.file).text[span.lo..span.hi]
 
-/// Lints the package of the program rooted at `root`, which `s` has checked (with its
-/// tests) and whose files the loader kept in `parsed`: adds the findings of the rules in
-/// files for which `in_scope` holds to `diags`, at the levels of `config`. Returns `null`
-/// if the program does not compile (the errors are in `diags`).
+/// Lints the program that `s` has checked (with its tests) and whose files the loader kept
+/// in `parsed`: adds the findings of the rules in the files `sc` holds to the diagnostics,
+/// at the levels of `cfg`. `program`: the root module is a package's and declares `main`.
+/// Returns `null` if the program does not compile (the errors are in the diagnostics).
 run :: fn(s: ^sema.Sema, parsed: []const load.Parsed, program: bool, sc: ^Scope, cfg: ^const Config) -> ?Outcome needs Alloc + Fs {
     sm := s.l.sm;
     diags := s.l.diags;

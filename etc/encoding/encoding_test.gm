@@ -65,5 +65,13 @@ test "varint" {
     expect_eq(varint.zigzag(1), 2);
     expect(varint.get_u64([_]u8(0x80, 0x80)[..]) is !.Truncated);
     eleven := [11]u8(..0xff);
-    expect(varint.get_u64(eleven[..]) is !.Overflow)
+    expect(varint.get_u64(eleven[..]) is !.Overflow);
+    // The tenth byte of a signed number holds its sign only.
+    ten := [10]u8(..0x80);
+    for last in (0x01u8, 0x40, 0x7e) {
+        ten[9] = last;
+        expect(varint.get_i64(ten[..]) is !.Overflow)
+    }
+    ten[9] = 0x7f;
+    expect_eq(varint.get_i64(ten[..])!.value, i64.min)
 }

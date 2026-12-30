@@ -1,9 +1,9 @@
 # Benchmarks
 
-Two kinds of benchmark: `benches.gm` holds `bench` declarations that time the same
-operations (`gamma bench bench/`, which CI runs on every pull request and compares with the
-base branch), and `programs/` holds small programs for counting instructions, which exercise the interpreter's call, effect and allocation paths.
-Each prints one number (a checksum), so a run is also a sanity check.
+`benches.gm` holds `bench` declarations that time single operations (`gamma bench bench/`,
+which CI runs on every pull request and compares with the base branch). `programs/` holds
+small programs for counting instructions, which exercise the interpreter's call, effect and
+allocation paths. Each prints what it computed, so a run is also a sanity check.
 
 `game/` holds the problems of the Computer Language Benchmarks Game, timed against the
 fastest C programs: see [`game/README.md`](game/README.md).

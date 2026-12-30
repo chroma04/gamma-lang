@@ -26,7 +26,7 @@ parse_type :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 }
 
 /// `?E!T` could mean an optional result or a result with an optional error, so the error
-/// side of `!` is not an unparenthesized optional (§5.8).
+/// side of `!` is not an unparenthesized optional (§5.13).
 check_optional_error :: fn(p: ^Parser, err: ^const ast.Expr, ok: ^const ast.Expr) needs Alloc {
     if err.kind is not .OptionalType(_) { return }
     d := diag.error(err.span.to(ok.span), "an optional error type needs parentheses: `?(E!T)` is an optional result, `(?E)!T` a result whose error is optional");

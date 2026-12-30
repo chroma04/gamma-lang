@@ -45,7 +45,7 @@ static int gm_snprintf(char *dst, size_t cap, const char *fmt, ...);
  * but no threads, child processes, sockets or signals; the runtime's functions for those
  * report IoError.Unsupported. There is one thread of execution, and fibers switch stacks
  * through Binaryen's Asyncify transformation, which the compiler applies to the module
- * (see "context switching" in gm_rt.c). */
+ * (see "context switching" in rt_ctx_switch.c). */
 #define GM_WASI 1
 #define GM_TLS
 #else
@@ -161,15 +161,17 @@ static int gm_snprintf(char *dst, size_t cap, const char *fmt, ...);
  * versions before 16 find a thread-local variable by a call into their library. These are in the
  * system's own thread-local storage instead, as the variables of other compilers are: in the
  * section .tls$, whose copy for the thread the array at gs:0x58 has. Each has a macro of its
- * name. */
+ * name. Where a variable is in the section is the difference of its address and that of the
+ * section's start (`_tls_start`, of MinGW's startup code). @SECREL32 would say it directly, but
+ * with GNU ld (2.41 for one) the system then adds to it how far it has moved the program. */
 #if defined(_WIN32) && defined(__x86_64__) && !defined(__clang__)
-#define GM_TLS_NEAR 1
 #define GM_TLS_VAR(type, name) type name##_tls __asm__(#name) __attribute__((section(".tls$"), used))
 #define GM_TLS_AT(type, name) (*(type *)__extension__({ \
     char *gm_tls_p; \
     void **gm_tls_all; \
-    __asm__("movl _tls_index(%%rip), %k0\n\tmovq %%gs:0x58, %1\n\tmovq (%1,%0,8), %0\n\tleaq " name "@SECREL32(%0), %0" \
-            : "=&r"(gm_tls_p), "=&r"(gm_tls_all)); \
+    __asm__("movl _tls_index(%%rip), %k0\n\tmovq %%gs:0x58, %1\n\tmovq (%1,%0,8), %0\n\t" \
+            "leaq _tls_start(%%rip), %1\n\tsubq %1, %0\n\tleaq " name "(%%rip), %1\n\taddq %1, %0" \
+            : "=&r"(gm_tls_p), "=&r"(gm_tls_all) : : "cc"); \
     gm_tls_p; }))
 #define gm_bt_top GM_TLS_AT(gm_bt *, "gm_bt_top")
 #define gm_unw GM_TLS_AT(gm_unwind, "gm_unw")
@@ -1399,7 +1401,7 @@ GM_API_VAR GM_TLS_VAR(gm_unwind, gm_unw);
  * returns its exit status. */
 GM_API int gm_run_main(int (*f)(gm_node *), gm_node *cx);
 /* The same for a program that switches fibers: on WASI, that takes the fiber driver at the
- * bottom of the stack (which brings in the code of the switch, see gm_rt.c). */
+ * bottom of the stack (which brings in the code of the switch, see rt_ctx_switch.c). */
 GM_API int gm_run_main_fibers(int (*f)(gm_node *), gm_node *cx);
 /* On WASI, run an exported function (called by `f`, which ignores its argument): the
  * _fibers variant under the fiber driver, unless one is already running below. */

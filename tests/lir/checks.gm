@@ -1,4 +1,4 @@
-// Bounds checks that a comparison before them proves are removed (spec D.7); the others
+// Bounds checks that a comparison before them proves are removed (§D.7); the others
 // stay.
 
 // No checks: the loop's range, the loop's condition, and constants prove the indices.

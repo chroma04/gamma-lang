@@ -45,6 +45,10 @@ test "typing and moving" {
     expect_eq(ed.line(), "Xhello");
     _ = type_keys(&ed, "\x02\x14");                     // left, Ctrl-T
     expect_eq(ed.line(), "Xhelol");
+    _ = type_keys(&ed, "é€\x14");
+    expect_eq(ed.line(), "Xhelol€é");
+    _ = type_keys(&ed, "\x02\x02\x14");
+    expect_eq(ed.line(), "Xhelo€lé");
     expect_eq(type_keys(&ed, "\r"), Outcome.Done)
 }
 
@@ -98,7 +102,11 @@ test "history" {
     expect_eq(type_keys(&ed, "\x1b[A"), Outcome.Bell);
     _ = type_keys(&ed, "\x1b[B\x1b[B");
     expect_eq(ed.line(), "draft");
-    expect_eq(type_keys(&ed, "\x0e"), Outcome.Bell)
+    expect_eq(type_keys(&ed, "\x0e"), Outcome.Bell);
+    ed.clear_history();
+    expect_eq(ed.history().len, 0);
+    ed.reset();
+    expect_eq(type_keys(&ed, "\x10"), Outcome.Bell)
 }
 
 test "completion cycles" {

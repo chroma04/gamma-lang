@@ -1,7 +1,7 @@
 /* What programs translated by the native back end (compiler/native/) need of the runtime
  * besides gm_rt.c, which this file is compiled after: operations that take too many
- * instructions to write out at each use, and the start and the end of the program. The
- * functions share the prefix of `gm_nt_main`.
+ * instructions to write out at each use, and the start and the end of the program. Their
+ * names share the prefix of `gm_nt_main`.
  *
  * The generated code knows the layouts of the structs below; these assertions are what
  * holds the two together. The constants are in compiler/native/layout.gm, and the tables are

@@ -1,6 +1,5 @@
-// Character-level helpers of the formatter. The source text is valid UTF-8, and where the
-// reference formatter counts characters or tests for white space it means Unicode
-// scalar values and the Unicode `White_Space` property, so these do too.
+// Character-level helpers of the formatter. The source text is valid UTF-8. Characters are
+// counted as Unicode scalar values, and white space is the Unicode `White_Space` property.
 
 source :: import "../source"
 utext :: import "std/text"
@@ -16,7 +15,7 @@ only_spaces :: fn(s: string) -> bool {
 /// Unicode's `White_Space` property.
 is_white :: fn(c: u32) -> bool => utext.is_space(c)
 
-/// Whether `s` is empty or only white space (`s.trim().is_empty()`).
+/// Whether `s` is empty or only white space.
 all_white :: fn(s: string) -> bool => utext.trim_start(s).len is 0
 
 /// `s` without trailing white space.

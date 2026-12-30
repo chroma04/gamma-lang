@@ -142,13 +142,22 @@ dv_deliver :: fn(w: ^DvWalk, st0: DvState, depth: usize, how: DvExit, leaves: []
     st := st0;
     if not st.live { return st }
     base := st.facts.len;
-    for x in leaves { dv_hold(&st, x.anchors) }
+    // A value without anchors has nothing that could change.
+    held := list([]const DvAnchor);
+    for x in leaves {
+        if x.anchors.len > 0 { held.push(x.anchors) }
+    }
+    dv_hold(&st, held.items);
     st = w.dv_leave(st, depth, how);
     if not st.live { return st }
+    at := base;
     for i in 0..leaves.len {
-        f := st.facts[base + i];
-        leaves[i].anchors = f.anchors;
-        if f.dead and leaves[i].why is null { leaves[i].why = f.why }
+        x := &leaves[i];
+        if x.anchors.len is 0 { continue }
+        f := st.facts[at];
+        at += 1;
+        x.anchors = f.anchors;
+        if f.dead and x.why is null { x.why = f.why }
     }
     st.facts = st.facts[..base];
     st
@@ -328,7 +337,7 @@ dv_then :: fn(w: ^DvWalk, a: []const DvAnchor, e: ^Expr, st: ^DvState) -> []cons
         st^ = w.dv_expr(e, st^, null);
         return a
     }
-    dv_hold(st, a);
+    dv_hold(st, [_][]const DvAnchor(a));
     st^ = w.dv_expr(e, st^, null);
     dv_release(st)
 }
@@ -480,7 +489,7 @@ dv_expr :: fn(w: ^DvWalk, e: ^Expr, st0: DvState, out: ?^List(DvLeaf)) -> DvStat
             a: []const DvAnchor = empty_slice(DvAnchor);
             for i in 0..xs.len {
                 if a.len > 0 and not dv_inert(&xs[i]) {
-                    dv_hold(&st, a);
+                    dv_hold(&st, [_][]const DvAnchor(a));
                     v := w.dv_value(&xs[i], &st);
                     a = dv_union(dv_release(&st), dv_inexact(v))
                 } else {
@@ -575,7 +584,7 @@ dv_expr :: fn(w: ^DvWalk, e: ^Expr, st0: DvState, out: ?^List(DvLeaf)) -> DvStat
             if o? = x.on { st = w.dv_expr(o, st, null) }
             if r? = region {
                 w.regions.push(if r.len > 0 and st.live => st.facts.len else null);
-                if r.len > 0 { dv_hold(&st, r) }
+                if r.len > 0 { dv_hold(&st, [_][]const DvAnchor(r)) }
             }
             w.loops.push(DvLoop(label: x.label, depth: w.scopes.len, is_loop: false, width: st.facts.len, cont: w.dead_end, brk: w.dead_end, leaves: list(DvLeaf)));
             b := w.dv_expr(x.body, st, out);

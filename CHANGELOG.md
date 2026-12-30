@@ -4,381 +4,259 @@ All notable changes to the Gamma language, its standard library and the `gamma` 
 Versions and what each kind of change means are described in
 [`docs/versioning.md`](docs/versioning.md).
 
-## Unreleased
+## 0.8.0 - 2026-12-29
 
-### Testing
+`gamma` now has a back end of its own: Debug builds on x86-64 Linux are translated straight to
+machine code, and a small program builds in about 0.2 s. `--backend=native` does the same for
+every mode, on x86-64 and AArch64 Linux, macOS and Windows and for WASI. Safe builds no longer
+need Fil-C: any GCC or Clang makes them, for every target, and they detect uses of dead memory,
+also of locals. The `etc` libraries (SQLite, TLS, YAML and many more) moved into this repository
+and are released with Gamma. Sorting, small allocations, hash maps and checked loops are several
+times faster. `std/testing` runs tests on random inputs and with failing allocations, and a
+machine-checked proof covers the core of the type system.
+
+### Breaking
+
+`gamma fix` rewrites most uses of the first two.
+
+- **A pattern that can fail is matched with `=`, not `:=`** (§4.5, §8.2): `if v? = x`,
+  `while .Some(t) = next()`, `v? = x else return` and `.Circle(r) = s else return null`. The names
+  were never variables and never took a type annotation, as `:=` suggested. Names, field paths
+  and lists of them before `=` are still assigned to (`(x, y) = (y, x)`), so test a constant
+  with `if v is m.MAX`, not `if m.MAX := v`.
+- **Raw strings of several lines start each line with `\\`** (§2.5.4), and a raw string in
+  backticks ends on its line. The string is indented with the code, and a missing backtick no
+  longer swallows the rest of the file. Every line ends in a newline, the last one included, and
+  a `;`, `,` or `)` after the string goes on the next line. `gamma fix` converts a string whose
+  last line ends in a newline; otherwise write a regular string, or remove the last newline where
+  the string is used.
+- **Block comments are gone** (§2.2). Write `//` on each line.
+- **A dependency needs permission to run C code** (§3.1). Add `foreign = true` to its entry in
+  `gamma.toml` (`gamma add … --foreign`) if it, or a dependency of its own, has `foreign`
+  blocks, the effect `Sys`, `system_io()`, `system_output()`, or C files and libraries in its
+  `[build]`. Without it these are errors that name the entry to change, so a package without the key
+  does only what the types of its functions say.
+- **A private field keeps a struct from being plain data in other modules** (§5.19). `---`,
+  `make`, `x.bits(T)`, the conversions and operators of `#bits` structs and `Plain(T)` now need every
+  field to be visible, at any depth, as construction does; the error names the field. For an array
+  to fill later, write `[4]?thread.Thread(..null)`.
+- **`make` of a `#soa []S` needs plain data** (§5.6.4), as `make` does. Use the new
+  `T.make_fill(n, x)` for other elements, or say `where Plain(S)` in generic code. A container
+  that keeps unassigned elements to itself uses `T.make_unchecked(n)`.
+- **A second-class function can no longer outlive what it captures** (§11.6), as the result of an
+  effect operation, the operand of a `break`, the value of a `with` or of a block, the argument
+  of a `ctl` operation, or through an effect instantiated with a function type
+  (`Yield(fn() -> i32)`). Use a function pointer `^fn(…)`, or declare the captured local outside the
+  block.
+- **`cast` keeps the effects of a function pointer** (§6.6). `^fn() needs Log` casts to
+  `^fn() needs Log + Out` but not to `^fn()`, whose callers would not know to handle `Log`.
+- **Constants cannot depend on addresses** (§6.6, §17.1). `p.addr()` and `@hash` of a value that
+  holds a pointer are errors at compile time. Use the new `s.index_of_ptr(p)`, the index of the
+  element of `s` that `p` points to, which works at compile time too, and
+  `p.align_offset(align)`, the distance to the next multiple of `align`.
+- **An exit out of a deferred statement traps** (§8.8). The clause of an `fn` operation or a
+  callback could exit from inside a `defer`, and another exit was then lost without a word.
+- **Safe builds do not check C code any more**, as they no longer use Fil-C. Build C libraries with
+  AddressSanitizer to check them. A fiber of a Safe build runs on memory of the runtime's rather than on
+  the buffer it is given.
+- **The order of `HashMap.entries`**, which is unspecified, is another one.
+- **A `_` arm that no value can reach** because the rest of the type is `never` is now reported
+  (see "What `never` rules out" below). Remove it.
+- **Attributes before a `test`, a `bench` or a handler declaration** other than `#allow`, which the
+  compiler ignored, are errors.
+
+### Native back end
+
+- **Debug builds on x86-64 Linux** make machine code without generating C
+  ([guide](docs/guide/native-backend.md)). The compiler itself builds in 7 s of processor time
+  instead of 285 s. The C compiler still compiles the runtime, once, and links. What the back end
+  does not have (freestanding programs, `#callconv(.Win64)`) and builds with `CFLAGS` go through C
+  as before; `--backend=c` asks for C.
+- **With `--backend=native`** it makes builds in every mode for x86-64 and AArch64 Linux, macOS
+  and Windows and for WASI. Without the option these builds go through C.
+- **Checked and Fast builds are optimized**: loops use vector registers, function values such as
+  the argument of `sort_by` are inlined, and tail calls are loops. The programs of the Benchmarks
+  Game and of `bench/kernels.gm` run about as fast as with Clang at `-O3`.
+- **With `-g`**, gdb and lldb show each local of a Debug build under its own name and type, also
+  those of the functions around a closure. On macOS `dsymutil` gathers the information in
+  `<program>.dSYM`.
+
+### Safe builds
+
+- **Any GCC or Clang makes a Safe build** (`--mode=safe`, §18.7), for every target, freestanding and
+  WASI included, and ordinary C libraries link into it. The runtime checks each access of Gamma
+  code itself: a use after free, a use of a local whose block has ended, a double free and an
+  access outside an object trap, with their place in the Gamma source.
+- **The specification states what they guarantee**: without foreign code and `@asm`, a program
+  does what the language defines, traps, or runs forever.
+- **Blocks that C allocates have bounds and a lifetime** on Linux and macOS and, for C code
+  linked into the program, on Windows: a pointer that a C library returns traps past the end of its
+  block and after the library has freed it.
+- **Your own allocators are checked** (§18.7, §20.3). With `@heap_part`, `@heap_part_end` and
+  `@heap_parts_end`, which `std/arena` uses, an arena or a pool tells Safe builds about each object
+  it hands out.
+
+### Language
+
+- **Errors and results convert** (§6.5, §10.6). `LoadError(e)` lifts an `e: ParseError` where `try`
+  would, by payload or by spread, and `E2!T2(x)` converts an `x: E1!T1` when `E1` converts to `E2`
+  and `T1` to `T2`: `u16!u16(x)` with `x: u8!u8`.
+- **More conversions that lose nothing** (§6.5). `?u16(x)` converts an `x: ?u8`; `?f64(n)` and
+  `E!f64(n)` convert an `n: i32` and wrap it; `f64(flag)` converts a `bool`; and a `#bits(u8)`
+  struct converts to wider integers than `u8`.
+- **`const` is gained behind `const`** (§5.5): a `[][]u8` may be passed for a `[]const string`,
+  and a `^^T` for a `^const ^const T`.
+- **What `never` rules out needs no code** (§5.17): `match r { x! => … }` is exhaustive on a
+  `never!T` and `match o { null => … }` on a `?never`, `x! := r` needs no `else` on a `never!T`, and
+  `never!T` lifts into `F!T` for every `F`, so `try` works on it in any function that returns a
+  result.
+- **A binding takes any pattern that cannot fail** (§4.5): `(a, (b, c)) := t`,
+  `Pt(x: px, y: _) := p` and `.V(x) := e` for an enum of one variant.
+- **`---` is a literal for an unspecified value** (§4.4), accepted wherever a value of a known
+  plain-data type is expected and not only as an initializer: `u8(---)`, `x = ---`, a function's
+  result, a branch of an `if` or `match`, and `[4]u8(..---)`.
+- **`#bits` structs at compile time** (§5.10.5, §17): conversions to and from the underlying
+  integer, bitwise operators and `.bits(T)` evaluate there.
+- **`#allow` before a `test`, a `bench` or a handler declaration** is part of the grammar.
+
+### Standard library
 
 - **`std/testing` tests many inputs at once.** `testing.property(200, fn() => { … })` runs a
   body on random cases drawn through `Rand`, and reports the smallest case that fails.
   `testing.fail_each_allocation(fn() => { … })` makes each allocation of a body fail in turn
   and checks that what was allocated before it is released. A `Tracker` counts allocations.
-  Testing is the standard library's tenth domain (§22.2), with `examples/runlength.gm`.
-- **A failed test shows the source line** of the `expect`, `expect_eq` or `ok` that failed,
-  below its location.
-- **`unnecessary-parens`** leaves an `if` expression in the head of a `match` or an `if` alone,
-  which must have its parentheses.
-- **New lint `test-without-check`**: a test that passes whatever the code it runs returns.
-- **`#allow` before a `test`, a `bench` or a handler declaration** is part of the grammar, and
-  any other attribute there, which the compiler ignored, is an error.
-- **Facts that one file states about another are checked.** A new `invariants` suite fails
-  when the compiler's list of the runtime's reserved names, the stack sizes it shares with
-  the runtime, the version in the language server, editor packages and install
-  instructions, or the keywords of the editor grammars stop matching. The self-host test
-  fails if any function of the compiler (not only the interpreter's loop) would be compiled
-  without optimization by Clang 19 and later, or if the compiler's C stops splitting into
-  a unit per source file. A layout that speed depends on (the interpreter's 16-byte
-  instructions) is a `@static_assert`, and the harness warns about every
-  program that takes more than half its time limit. `docs/contributing.md` lists every such
-  invariant with its check.
+- **A hash map can have a seed of its own.** All maps start from the same one (`hm.SEED`), so
+  keys that an attacker chooses can collide. Where keys come from outside, pass one drawn from
+  `Rand`: `hm.hash_map(string, u32, seed: random.next_u64())`.
+- **The library releases what it allocated when memory runs out.** `collect`, `str.format`,
+  `std/big`, `std/json`, `std/toml`, `std/regex`, `std/io`, `std/fs`, `std/process` (which also
+  left its child process running), `ordered_map` and time zones leaked if `Alloc.exhausted` left
+  them half way.
 
-### Performance
+### Targets and `etc`
 
-- **Small allocations are about three times faster.** The heap allocator serves blocks of up
-  to 256 bytes itself in Checked and Fast builds, from spans of 64 KiB that each thread owns, without a
-  header, as `free` is given the size. A thread takes and returns its own blocks without a
-  lock, also after they were freed by another one. Freeing such a block twice still traps in
-  the usual cases. Building and freeing a tree of 48-byte nodes takes 22 ms instead of 64,
-  and with four threads 55 ms instead of 133.
-- **`HashMap` compares 16 slots at a time.** A byte of each key's hash lies beside the slots, so
-  that a lookup reads few slots of other keys. With a million `u64` keys, insertion is
-  about 40% faster, looking up a key that is there 20%, and one that is not four times. The order of
-  `entries`, which is unspecified, changes.
-- **Checked builds run counting loops without checks where a test before the loop proves them.**
-  A loop such as `for j in 0..n { c[i * n + j] += x * b[k * n + j] }` checked two products,
-  two sums and two indices in every round, which also kept the C compiler from using vector
-  instructions. A Checked build through C now tests the first and the last round before the loop, and runs
-  a copy of it without the checks if they pass; otherwise the loop runs as before, and traps in
-  the same place. Multiplying matrices takes 17 ms instead of 61, no longer than in a Fast build.
-- **`sort` is about five times faster on random integers**, and more on slices that are nearly in
-  order or have many equal elements: 500,000 random `u64`s take 9.5 ms instead of 48, with 16
-  distinct values 1.9 instead of 24, and 200,000 strings 16 instead of 41. It compares without a call
-  and partitions and merges without branches that depend on the elements, as Rust's `sort_unstable`
-  does. It still allocates nothing, and leaves a permutation of the elements also where `<`
-  does not order them (NaN). `sort_by`, `sort_by_key` and the stable sorts are as they were.
-- **CRC-32 is about 25 times faster and SHA-256 about 6 times** on processors with instructions for them
-  (x86-64 with PCLMULQDQ and SHA, AArch64 with CRC and SHA2), which a program finds out as
-  it runs. Elsewhere `std/hash/crc32` takes eight bytes at a time.
-- **Integers are formatted two digits at a time**, `u128` values without a division of 128
-  bits for each digit: writing `u64`s into a list takes 30% less time.
-
-### Added
-
-- **A native back end for x86-64 Linux, the default for Debug builds there.** It makes machine
-  code itself instead of generating C: a small program builds in about 0.2 s, and the compiler
-  in 7 s of processor time instead of 285 s. `--backend=native` uses it for Checked and Fast
-  builds too: those of the ten Benchmarks Game programs run as fast as Clang's `-O3`
-  on average. The C compiler is still what compiles the runtime, once, and links. Pointers
-  with `#callconv(.Win64)`, other targets, and builds with `CFLAGS` go through C, as do
-  Checked, Safe and Fast builds by default; `--backend=c` asks for it. With `-g`, a native Debug build
-  shows each local under its own name and type in gdb and lldb (`print total`, where it is
-  `print F.total` through C), also those of the functions around a closure
-  ([guide](docs/guide/native-backend.md)).
-- **Checked and Fast builds by the native back end run faster.** Loops over arrays use vector
-  registers, also ones that store only some elements, count, add up, look for the smallest, the
-  largest or the first of something, and in Checked builds ones with checked arithmetic, which traps
-  where it did; what does not
-  change in a loop is computed before it; chains of comparisons become jump tables; a function that
-  calls itself last is a loop; and a function that is given a function value, such as `sort_by`, is
-  compiled for that value, with its call inlined. The 25 programs of `bench/kernels.gm` take as
-  long as with Clang at `-O3` on average, where they took 1.5 times as long, and 8% less time than
-  with it in Checked builds; `sort` and `sort_by_key` are faster than it. The compiler checks itself in 15% less time, and
-  builds by the native back end take 5% longer.
-- **The native back end makes Safe builds for x86-64 Linux** with `--mode=safe
-  --backend=native`: every check of a Safe build through C, with the same messages, in programs that
-  build in a fraction of the time (a program of 2,000 lines in 0.7 s of processor time instead of
-  31 s).
-- **The native back end builds for AArch64 Linux** with `--backend=native`, on such a machine or
-  with a cross compiler as `CC`. Debug builds there still go through C unless they ask for it.
-- **The native back end builds for x86-64 Windows** with `--backend=native`, on Windows or with
-  MinGW-w64 elsewhere: Debug, Checked, Fast and Safe builds, with `-g` and with the unwind
-  information that Windows needs to walk the stack. Without the option builds for Windows still go
-  through C.
-- **`-g` through C on Windows** names source files with `/`, as everywhere else, not with `\`.
-- **The native back end builds for macOS** on Apple silicon and Intel with `--backend=native`:
-  Debug, Checked, Safe and Fast builds. With `-g`, `dsymutil` gathers the debug
-  information in `<program>.dSYM`. Without the option builds for macOS still go through C.
-- **The native back end makes Safe builds for AArch64** Linux, macOS and Windows and for WASI too.
-- **The native back end builds for WASI** (`--target=wasm32-wasi --backend=native`): Debug, Checked,
-  Safe and Fast builds, with fibers, exports and `-g`. Loops over arrays use the 128-bit
-  vectors of WebAssembly, which current browsers and Wasmtime have: the programs of
-  `bench/kernels.gm` take 0.88 times as long as with Clang at `-O3`, which uses no vectors unless told to,
-  and 0.96 times as long as with Clang and `-msimd128`. Clang compiles only the runtime and links. Without the
-  option these builds still go through C.
-- **The native back end builds for ARM64 Windows** with `--backend=native`: Debug, Checked and Fast
-  builds, with `-g` and the unwind information, on such a machine with MSYS2's Clang or elsewhere with
-  `tools/zig-cc-windows-arm64.sh` as `CC`. Without the option these builds still go through C.
-- **The `etc` libraries ship in this repository.** The package `etc` (SQLite, TLS and
+- **The `etc` libraries ship in this repository.** The package `etc` has SQLite, TLS and
   HTTPS, xz and bzip2, YAML, PCRE2 regular expressions, POSIX terminal handling, a line
-  editor, SDL windows, and pure-Gamma cryptography, encodings, MessagePack, XML, templates,
-  INI, dotenv, semantic versions, string utilities, collections and graphs) moved here from
-  its own repository, with its history, as `etc/`. Depend on it with
-  `etc = { git = "https://github.com/chroma04/gamma-lang", subdir = "etc", foreign = true }`; it is
-  released with Gamma and has its version. CI tests it, with its C libraries, on every
-  change.
-
-- **32-bit Arm and RISC-V Linux.** Programs build for them with clang (or `zig cc`), and the
-  conformance tests run in CI for both. This fixed indirect calls of functions with
-  effects on 32-bit Arm, files that 32-bit glibc refused to open (`EOVERFLOW`), waits
-  with a time limit, and rounding (`round`, `{:.2}`) with musl.
+  editor, SDL windows, and in Gamma alone cryptography, encodings, MessagePack, XML, templates,
+  INI, dotenv, semantic versions, string utilities, collections and graphs. Depend on it with
+  `etc = { git = "https://github.com/chroma04/gamma-lang", subdir = "etc", foreign = true }`. Its
+  changes are in [`etc/CHANGELOG.md`](etc/CHANGELOG.md).
+- **32-bit Arm and RISC-V Linux.** Programs build for them with clang (or `zig cc`), and CI runs
+  the conformance tests for both.
 - **Fibers on 32-bit Arm and RISC-V**, from Cortex-M0 to 64-bit RISC-V, in freestanding
   programs and on Linux.
 - **64-bit atomics on Cortex-M and 32-bit RISC-V.** Freestanding objects bring the routines
   that bare-metal toolchains lack; they turn interrupts off for a few instructions. Cores
   without atomic instructions (Cortex-M0) get the smaller ones as well.
-- **Safe builds check users' allocators** (§18.7, §20.3). `@heap_part`, `@heap_part_end` and
-  `@heap_parts_end`, which `std/arena` uses, are public: with them an arena or a pool tells
-  Safe builds about each object it hands out, so an overrun into the next object and a use
-  after its release trap.
-- **Safe builds know the bounds of memory that C allocates** with musl, on macOS and, for C
-  code linked into the program, on Windows, as they did with glibc.
 
-- **Errors and results convert** (§6.5, §10.6). `LoadError(e)` lifts an `e: ParseError` where `try`
-  would, by payload or by spread, and `E2!T2(x)` converts an `x: E1!T1` when `E1` converts to `E2`
-  and `T1` to `T2`: `u16!u16(x)` with `x: u8!u8`. As after the other type operators, the call
-  applies to the whole type (§A.7 rule 12).
-- **More conversions that lose nothing** (§6.5). `?u16(x)` converts an `x: ?u8`; `?f64(n)` and
-  `E!f64(n)` convert an `n: i32` and wrap it, as `?LoadError(e)` lifts an error and wraps it;
-  `f64(flag)` converts a `bool`; and a `#bits(u8)` struct converts to wider integers than `u8`.
-- **`const` is gained behind `const`** (§5.5): a `[][]u8` may be passed for a `[]const string`,
-  and a `^^T` for a `^const ^const T`.
+### Tooling
 
-### Changed
-
-- **Block comments are gone** (breaking, §2.2): `/*` is an error that says to write `//`.
-  With this and the next change every line of a program can be read without the lines above
-  it.
-- **Raw strings of several lines start each line with `\\`** (breaking, §2.5.4), and a raw
-  string in backticks ends on its line. Every line shows that it is text, the string is
-  indented with the code (`gamma fmt` lines it up), and a missing backtick no longer
-  swallows the rest of the file. Every line ends in a newline, the last one included, and a
-  `;`, `,` or `)` after the string goes on the next line. To convert a string, put `\\`
-  before each of its lines; if its last line had no newline, write a regular string or
-  remove the newline where the string is used.
-- **Compile-time `#bits` conversions and bitwise operators** (§5.10.5, §6.6, §17): converting
-  between a `#bits` struct and its underlying integer (`u8(flags)`, `Flags(..raw)`), bitwise
-  operators on `#bits` structs, and `.bits(T)` reinterpretation now evaluate at compile time.
-- **Fixed: `#soa` errors in generic instantiations** were reported a second time at an
-  earlier, unrelated generic call; `#soa` type checking now reports errors directly at the
-  active instantiation site without a side-channel error queue.
-- **What `never` rules out needs no code** (§5.17). A type that cannot be made without a value
-  of type `never` has no values, and the rules on patterns and errors now take that into
-  account: `match r { x! => … }` is exhaustive on a `never!T` and `match o { null => … }` on a
-  `?never` (before, `match` asked for an arm that it then reported as impossible); `x! := r`
-  needs no `else` on a `never!T`; and `never!T` lifts into `F!T` for every `F`, so `try` works
-  on it in any function that returns a result. A `_` arm written to get past the old error is
-  now reported, since earlier arms cover every value.
-- **A binding takes any pattern that cannot fail**, as §4.5 said: `(a, (b, c)) := t`,
-  `Pt(x: px, y: _) := p` and `.V(x) := e` for an enum of one variant were syntax errors.
-- **Vector code built with gcc is faster**: `spectralnorm` 3 times in Safe builds, and `nbody`
-  2.3 times in Checked and 1.6 times in Fast ones. gcc kept a `#simd` value as separate
-  numbers and moved it through memory between instructions.
-- **Fixed: Safe builds trapped on pointers kept in byte buffers** (`[N]u8` locals and globals,
-  such as the storage of a `fixed_buffer`) that the C compiler had put at an address that is
-  no multiple of a pointer's size.
-- **Fixed: Safe builds linked statically with glibc trapped on valid programs** when C code used
-  `calloc` or `posix_memalign`.
-- **A private field keeps a struct from being plain data in other modules** (breaking, §5.19).
-  `---`, `make`, `x.bits(T)`, the conversions and operators of `#bits` structs and `Plain(T)`
-  could make a value of another module's struct, or read one, whatever its private fields
-  promised. They now need every field to be visible, at any depth, as construction does; the
-  error names the field. Inside the type's module nothing changes. An array of threads to
-  fill later is now `[4]?thread.Thread(..null)`, joined with `t?.join()`.
-- **Fixed:** a `#bits` struct with padding fields `_` could not be constructed or matched
-  outside its module, and generic code could write `---` for a `#soa [N]T` without `Plain(T)`.
-- **`make` of a `#soa []S` needs plain data** (breaking, §5.6.4), as `make` does. It gave
-  uninitialized elements of any `S`, also one with a `bool`, a pointer or another module's
-  private fields. For those there is `T.make_fill(n, x)`, new, which gives every element the
-  value `x`; generic code can also say `where Plain(S)`. A container that keeps unassigned
-  elements to itself, as `SoaList` does, uses `T.make_unchecked(n)`.
-- **A dependency needs permission to run C code** (breaking, §3.1). `foreign = true` in its
-  `gamma.toml` entry (`gamma add … --foreign`) allows a package `foreign` blocks, the effect
-  `Sys`, `system_io()` and `system_output()`, and C files and libraries in its `[build]`;
-  without it they are errors that name the entry to change. The key also covers what the
-  dependency allows its own dependencies. A package without it does only what the types of
-  its functions say.
-- **The standard library releases what it allocated when memory runs out.** `collect`,
-  `str.format`, `std/big`, `std/json`, `std/toml`, `std/regex`, `std/io`, `std/fs`,
-  `std/process` (which also left its child process running), `ordered_map` and time zones
-  leaked if `Alloc.exhausted` left them half way.
-- **Fixed: a child that ended while a large write to its input waited for room ended the
-  program too**, with SIGPIPE (Linux): `process.output_within(["sleep", "0.1"], …, input: big)`.
-- **A hash map can have a seed of its own.** `std/collections/hash_map` said that each map
-  chooses a seed; all start from the same one (`hm.SEED`), so keys an attacker chooses can
-  collide. `hash_map` and `hash_map_with` now take an optional `seed`, which the program
-  draws from `Rand` where keys come from outside: `hm.hash_map(string, u32, seed:
-  random.next_u64())`. A custom `hash` receives it. Maps without one still behave the same
-  on every run.
-- **A second-class function can no longer outlive what it captures** (breaking, §11.6). It
-  could leave its frame as the result of an effect operation, the operand of a `break`, the
-  value of a `with` or of a block, the argument of a `ctl` operation, or through an effect
-  instantiated with a function type (`Yield(fn() -> i32)`), and then read and wrote dead
-  stack memory in every mode, Safe included. These are now compile errors; use a function
-  pointer `^fn(…)`, or declare the captured local outside the block.
-- **`cast` keeps the effects of a function pointer** (breaking, §6.6): `^fn() needs Log`
-  casts to `^fn() needs Log + Out` but no longer to `^fn()`, whose callers would not know to
-  handle `Log`.
-- **The specification states what Safe builds guarantee** (§18.7): without foreign code and
-  `@asm`, a program does what the language defines, traps, or runs forever.
-- **An exit out of a deferred statement traps** (§8.8), in every mode. The checker rejects a
-  `defer` that performs an `esc` or `ctl` operation, but the clause of an `fn` operation or
-  a callback could still exit from inside one. Compiled programs then ran the rest of the
-  statement and, during another exit, lost the second one silently; the interpreter reported
-  an internal error. The specification no longer claims that a function with only `fn`
-  operations is never unwound: a clause may perform an exit of its own (§12.2, §12.11).
-- **The core of the type system is proved sound.** `proofs/` has a machine-checked proof (Lean
-  4) that a well-typed program of a core of Gamma, with second-class functions, function
-  pointers, effects, loops, `defer`, continuations and pointers, never uses a dead local, performs
-  an effect without a handler, or exits to a `with` that has ended. CI checks it, and
-  compares the proof's model with the compiler on random programs.
-- **More of Gamma is proved** (`proofs/README.md`): a program that finishes has run each
-  deferred expression once and left no fiber suspended; a callback's unlisted effects reach the
-  handler from where it was written, never one inside the function that calls it; a function
-  with an empty effect set depends on and changes only what its arguments lead to; removing the
-  bounds checks that comparisons prove changes nothing; and what the dead-value check reports is
-  a dead value on every run that gets there. A TLA+ model checks how Safe builds reclaim memory,
-  over every interleaving of a few threads. CI checks all of it.
-- **Constants cannot depend on addresses** (breaking, §6.6, §17.1). `p.addr()` in a compile-time
-  evaluation gave an address of the compiler's own memory, different in each build, and so
-  did `@hash` of a value that holds a pointer. Both are compile errors now. `s.index_of_ptr(p)`, the index
-  of the element of `s` that `p` points to, and `p.align_offset(align)`, the distance to the next
-  multiple of `align`, answer the usual questions without the address; the first works at compile
-  time too.
-- **The dead-value check rejected good programs** (§15.6, §15.7). It now accepts a use after a
-  `with` or a loop that a handler's clause left before the `free`; a value taken from a place
-  whose pointers were then replaced in a part of it, in an array in it, through a pointer into it,
-  through a function value, or in a nested function; what `#tied` gave after another block of
-  the same place was freed; and memory from an allocator installed inside another's `with`. It
-  now also reports a returned value that a deferred call invalidates when another `defer` with a block
-  is registered after it.
-- **Fixed: two races in Safe builds.** An access could pass its check while another thread freed the
-  object, between the check of its generation and that of its bounds, and a thread that came back
-  from a system call could be missed by one waiting to reclaim memory that the call had used.
-- **Fixed: Safe builds missed locals that an exit had left behind.** When a clause's `break`
-  or a cancelled continuation left a `with` body, a loop or a block, pointers to its locals
-  could still be read: by the rest of the clause after `k.cancel()`, by the deferred
-  statements that the exit runs, and after the `with`. They trap now (§18.7).
-- **Fixed: Safe builds trapped on valid deferred statements** with a loop whose body takes the
-  address of one of its variables.
-- **Fixed: Safe builds missed some dead locals.** A local of a block ended with its scope only
-  if a branch or a loop bounded the block, so `p = { x := 7; f(&x) }` left a pointer that
-  could still be read, as did a local or a pattern's variable whose address a nested function
-  took. All of them trap now (§18.7).
-- **Fixed:** a handler literal inside a function literal, a handler's clause or the body of a
-  `for`, whose clause performs an effect handled outside both, was rejected with "performs the effect …, which the function does not
-  declare"; and so was a `break` or `return` that uses a local of its block, in a branch
-  where a second-class function is expected. A local function declared with its type, `f: fn(i64) -> i64 : fn(x) { … }`, and a
-  `with … on` in a `defer` whose block has several ways out did not compile with the C back
-  end.
-- **Safe builds (`--mode=safe`, §18.7) no longer need Fil-C.** The C back end and the
-  runtime check every access of Gamma code themselves, so any GCC or Clang makes a Safe
-  build, for every target (also with `--target=<triple>`, freestanding and WASI), and
-  ordinary C libraries link into it. Memory errors report their place in the Gamma source.
-  What changes for programs that used Safe builds: C code is no longer checked (but C
-  libraries built with AddressSanitizer link into a Safe build, and it checks them), and a
-  fiber runs on memory of the runtime's rather than on the buffer it is given.
-- **Blocks that C allocates have bounds and a lifetime in Safe builds** on Linux with glibc:
-  a pointer that a C library returns traps past the end of its block and after the library
-  has freed it. Other memory of C's, and all of it on other systems, has neither.
-- **Safe builds are faster.** Repeated accesses to one object look up its bounds once
-  (`spectral-norm` takes 1.8 times a Checked build instead of 2.7), and arenas give each
-  allocation bounds within their own blocks instead of a block each (`binary-trees`: about 17
-  times instead of 60). A pointer to an unnamed temporary made in a loop traps after the
-  iteration, no longer only after the function.
-- **A `ctl` operation no longer reads past its continuation in Safe builds.** The clause got
-  stack bytes as the hidden part of the continuation. The `asan` test lane now also runs the
-  tests of Safe builds, and found this.
-- **A pattern that can fail is matched with `=`, not `:=`** (breaking): `if v? = x`,
-  `while .Some(t) = next()`, `v? = x else return` and `.Circle(r) = s else return null`
-  (§4.5, §8.2). The names were never variables and never took a type annotation, as `:=`
-  suggested. Names, field paths and lists of them before `=` are still assigned to
-  (`(x, y) = (y, x)`), so a constant is tested with `if v is m.MAX`, no longer with
-  `if m.MAX := v`. `gamma fix` rewrites the old forms. In the tree-sitter grammar the form
-  with `else` is a `pattern_binding` node instead of a `short_declaration`.
-- **A package in a subdirectory of a repository is hashed without the rest of the
-  repository.** The checksum in `gamma.lock` of a git or archive package with `subdir`
-  covers its own directory and those of its path dependencies in the same repository, so a
-  library that lives inside a large repository no longer costs a read of the whole
-  checkout on every build (`gamma check` of a program using a 400 KB library inside a
-  174 MB repository went from 0.96 s to 0.02 s). A symbolic link in such a package must
-  point inside those directories. A lock written by an earlier `gamma` is still accepted
-  and is rewritten with the new checksum, so `--locked` asks for it to be updated once.
+- **A failed test shows the source line** of the `expect`, `expect_eq` or `ok` that failed.
+- **New lint `test-without-check`**: a test that passes whatever the code it runs returns.
+- **`unnecessary-parens`** leaves an `if` expression in the head of a `match` or an `if` alone,
+  which must have its parentheses.
+- **A package in a subdirectory of a repository is hashed without the rest of the repository.**
+  Its checksum in `gamma.lock` covers its own directory and those of its path dependencies there:
+  `gamma check` of a program using a 400 KB library inside a 174 MB repository takes 0.02 s instead of
+  0.96 s. A symbolic link in such a package must point inside those directories. A lock written by
+  an earlier `gamma` is accepted and rewritten, so `--locked` asks for it to be updated once.
+- **A mistake in the arguments of `gamma` gives one line** and points to `gamma help`, instead of
+  printing all of the help below the message.
+- **`-g` through C on Windows** names source files with `/`, as everywhere else.
 - **The editor grammars no longer accept two forms that are not Gamma**: imaginary literals
-  (`4j`) and names in a tuple type (`(q: u32, r: u32)`; write `struct { q, r: u32 }`). The
-  tree-sitter grammar parses them as errors and has no `imaginary_literal` node any more;
-  the VS Code grammar does not highlight `4j` as a number.
+  (`4j`) and names in a tuple type (`(q: u32, r: u32)`). The tree-sitter grammar has no
+  `imaginary_literal` node any more, and a binding with `else` is a `pattern_binding` node instead of a
+  `short_declaration`.
+
+### Speed
+
+- **`sort` is about five times faster on random integers**, and more on slices that are nearly in
+  order or have many equal elements: 500,000 random `u64`s take 9.5 ms instead of 48, and 200,000
+  strings 16 instead of 41. It still allocates nothing.
+- **Small allocations are about three times faster** in Checked and Fast builds: building and
+  freeing a tree of 48-byte nodes takes 22 ms instead of 64, and with four threads 55 ms instead
+  of 133.
+- **`HashMap` compares 16 slots at a time.** With a million `u64` keys, insertion is about 40%
+  faster, looking up a key that is there 20%, and one that is not four times.
+- **Checked builds through C run counting loops without checks where a test before the loop proves
+  them.** Multiplying matrices takes 17 ms instead of 61, no longer than in a Fast build.
+- **CRC-32 is about 25 times faster and SHA-256 about 6 times** on processors with instructions
+  for them (x86-64 and AArch64).
+- **Writing integers takes 30% less time.**
+- **Vector code built with gcc is faster**: `nbody` 2.3 times in Checked and 1.6 times in Fast
+  builds.
+- **Checking whether a `match` is exhaustive releases its memory as it goes.** A `match` of 82
+  arms on a tuple of 30 `bool`s took 2 GB; it takes under 100 MB, and a quarter of the time.
+
+### Proofs and testing
+
+- **The core of the type system is proved sound** ([`proofs/`](proofs/README.md)). A
+  machine-checked proof (Lean 4) shows that a well-typed program of a core of Gamma, with
+  second-class functions, effects, loops, `defer`, continuations and pointers, never uses a dead local,
+  performs an effect without a handler, or exits to a `with` that has ended. It also covers the removal
+  of bounds checks and the dead-value check, and a TLA+ model covers how Safe builds reclaim
+  memory. CI checks all of it and compares the model with the compiler on random programs.
+- **Facts that one file states about another are checked** by tests, such as the numbers that the
+  compiler and the runtime share. `docs/contributing.md` lists them.
 
 ### Fixed
 
+- **The dead-value check rejected good programs** (§15.6, §15.7): a use after a `with` or a loop
+  that a handler's clause left before the `free`; a value taken from a place whose pointers were
+  then replaced in a part of it; what `#tied` gave after another block of the same place was
+  freed; and memory from an allocator installed inside another's `with`. It missed uses after a
+  `with` that a handler can leave (`t[0] = x` in its body counted as assigning `t`), and a returned
+  value that a deferred call invalidates.
+- **Loops that compute a CRC bit by bit hung or gave 0 in Checked builds with gcc 15**, which
+  translates such loops wrongly at `-O2`. Gamma, and `bootstrap/build.sh`, turn off the pass of gcc
+  that does it.
 - **A `?^[N]T` given to a `?[]T`** made a slice of a wrong address and length in compiled programs.
-  The interpreter was right.
+- **Calling a compile-time function parameter called a top-level function of the same name
+  instead**, if the module had one. The parameter hides it now (§4.6).
+- **Variables and parts of arrays and structs left unspecified by `---`** could read as two
+  different values in optimized builds.
+- **A vector with every lane `-0.0`** made from one value (`V(..x)`) had lanes of `0.0` in compiled
+  programs.
+- **A child process that ended while a large write to its input waited for room ended the program
+  too**, with SIGPIPE.
+- **Files, timed waits and rounding on 32-bit systems**: 32-bit glibc refused to open some files
+  (`EOVERFLOW`), waits with a time limit failed, and `round` and `{:.2}` were wrong with musl.
+- `std/regex` finds what RE2 and Go find in two more cases: `x*` where `x` prefers to match
+  the empty string (`(|a)*` in `aa` is now an empty match), and `matches` and `replace_all` after an
+  empty match next to the previous one.
+- `std/big` leaves a number as it was when an operation on it runs out of memory, as its
+  documentation says. `mul_i64`, `pow`, `pow_mod`, `gcd`, `bit_not` and `shr` left it half done.
 - **Coercions that did not work where the specification has them** (§6.4, §6.5): followed by
   wrapping (an array for a `?[]const T`, a `^Outer` for a `?^S`), inside an optional (`?^Outer` for
   a `?^S`), and written as conversions (`(^S)(&outer)`, `([]const u8)(array)`).
-- **An error type written as a value** (`x := u8!u8`) is reported as a type where a value was
-  expected, not as something `gamma` cannot check yet, and the message names whatever type is
-  written there. `f!(x)`, which calls the function that the result `f` holds, works
-  whatever `x` is (it failed when `x` could be read as a type), and so does a local alias
-  `R :: u8!u8`.
-- **`@write` to a function by its name** (`@write(keep, "{}", 12)`) or through a function pointer
-  stopped the compiler; it works now, as the sink may be any `fn(bytes: []const u8)`.
-- **Loops that compute a CRC bit by bit hung or gave 0 in Checked and Safe builds with gcc 15**,
-  which translates such loops wrongly at `-O2`. Gamma turns the pass of gcc off that does it.
-- **The native back end stopped at some loops whose body never goes on**, such as
-  `for x in f() { trap("one") }`, in Checked and Fast builds.
-- **The interpreter's backtrace of a trap in a `defer` of a cancelled fiber** names the calls that
-  led to the fiber, as compiled programs do, not the clause that cancelled it.
-- **The native back end could take forever on a long chain of conditions** joined with `&`, `|`
-  or `~`, gave a wrong result for some masks of masks (`x & 1 & 255` was `x` where `x` has 8
-  bits), and on x86-64 stopped at some comparisons with 64-bit constants.
-- **Safe builds on Windows could hang, or stop with "stack overflow", when a DLL had freed blocks
-  of C unseen.** The runtime asked Windows for the size of a block whose place another block had
-  since taken, and that question can fault where the block is gone. The runtime now forgets a
-  block when a new one covers any of its place, and takes a fault as the answer that the block
-  is gone. Freeing a block could also search the address space for its end, or take the end of
-  another block away.
-- **Calling a compile-time function parameter called a top-level function of the same name
-  instead**, if the module had one: in `f :: fn(const g: ^fn(x: i32) -> i32) …`, `g(1)` ran the
-  module's `g`. The parameter hides it now (§4.6).
 - **A compile-time argument may name an instance of a generic function for the parameters of
   the body it is in** (§16.5): `app(add(N), x)` passed `gamma check` but did not compile, and
   `Inner(size(T))`, field defaults, `@static_assert` and `when` conditions with such calls gave an
-  internal message. The type of the argument may mention a type parameter too
-  (`apply(same(T: T), x)`), and one that would have to determine a type parameter is reported as such.
-- **Checking whether a `match` is exhaustive releases its memory as it goes.** A `match` of 82
-  arms on a tuple of 30 `bool`s took 2 GB, and one of 133 arms more than 13 GB; they take
-  under 100 MB, and a quarter of the time.
-- In Safe builds, indexing an enum-indexed array with an enum value forged by `cast` or a
-  `union` could access memory outside the array. It now traps.
-- `---` was accepted only as the initializer of a variable, a field or an argument. It is now
-  what the specification says, a literal for an unspecified value, accepted wherever a value
-  of a known plain-data type is expected: `u8(---)`, `x = ---`, a function's result, a branch
-  of an `if` or `match`, and an immutable binding (`x: u8 : ---`). In a fill,
-  `[4]u8(..---)`, it is one unspecified `u8` for every element. §4.4 is rewritten around the
-  value rather than around uninitialized storage.
-- Reading an integer or float variable declared with `---` compiled to a read of an
-  uninitialized C variable in optimized builds, which C leaves undefined. Such a variable is
-  now zero there.
-- The parts of an array or struct left unspecified by `---` could read as two different
-  values in optimized builds made with Clang (`buf: [8]u32 = ---; x := buf[0]` with
-  `x is x` false through a call), since C leaves uninitialized memory undefined. Such
-  parts are now zero, or for large values memory the C compiler must treat as holding
-  some value; measured programs run no slower.
-- The check that values are not used after the memory they refer to has ended (§15.6)
-  missed uses after a `with` that a handler can leave: writing an element of a slice in
-  its body (`t[0] = x`, `&t[0]`) counted as assigning the slice, so a later
-  `free(t); t[1]` went unreported.
-- A vector with every lane `-0.0` made from one value (`V(..x)`) had lanes of `0.0` in
-  compiled programs. The interpreter was right.
-- The Zed extension failed to load its highlighting ("Invalid node type `enum_type`"):
-  it built the tree-sitter grammar at a commit older than its queries. It now builds the
-  current grammar, and `editors/zed/check-queries.sh` (run in CI) fails when the grammar
-  at the pinned commit is not the repository's.
-- Six names of the runtime were missing from the names that foreign members and exports
-  may not use (§23.5), so a program could declare one and clash with the runtime when
-  linked.
-- Building a program with a `#thread_local` variable failed in the C compiler ("`gm_gi…`
-  undeclared") when the build was split into several C files, as larger Debug builds and
-  `gamma test` are: the variable's accessor came before the variable.
+  internal message.
+- **Handler literals inside function literals, clauses and `for` bodies** were rejected if a clause
+  performs an effect that is handled outside both, as was a `break` or `return` that uses a local
+  of its block in a branch where a second-class function is expected.
+- **Programs that did not compile**: a local function declared with its type
+  (`f: fn(i64) -> i64 : fn(x) { … }`), a `with … on` in a `defer` whose block has several ways out,
+  `@write` to a function by its name or through a function pointer, a `#thread_local` variable in a
+  build split into several C files, and `gamma build DIR` without `-o`, which now writes `DIR/DIR`.
+- A `#bits` struct with padding fields `_` could not be constructed or matched outside its module,
+  and generic code could write `---` for a `#soa [N]T` without `Plain(T)`.
+- An error type written as a value (`x := u8!u8`) is reported as a type where a value was
+  expected, and `f!(x)`, which calls the function that the result `f` holds, works whatever `x` is.
+- Errors about plain data name the field that keeps a type from being so, errors about `#soa` in
+  generic code are reported once, at the right place, and an attribute that does not apply to a
+  `union` is named.
+- The interpreter's backtrace of a trap in a `defer` of a cancelled fiber names the calls that led
+  to the fiber, as compiled programs do.
+- A `break` or `continue` out of a `with` and of a block with a `defer` around it could crash the
+  interpreter, or leave the wrong handlers installed, depending on the deferred code's locals.
+- A large `#global` array of zeros costs nothing. It was written out in the C of a program and
+  copied when it started.
+- Foreign members and exports may not take six more names, which the runtime uses (§23.5).
+- `gamma repl`: `main()` ran without end, and an error in an expression came with a second one
+  about its value.
+- The Zed extension failed to load its highlighting ("Invalid node type `enum_type`").
 
 ## 0.7.0 - 2026-12-19
 

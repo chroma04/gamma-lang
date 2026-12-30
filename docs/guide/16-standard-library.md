@@ -4,7 +4,7 @@
 
 The earlier chapters used the library as they went. This one is a tour of all of it: what lives where, what each part is for, and a short, complete example of each. The exact functions of every module are in the [library reference](../std.md); the rule for what may be in the library at all is [§22 of the specification](../../gamma-spec.md#22-the-standard-library-scope-and-admission).
 
-Every example here is a whole program. Save one as `tour.gm` and run it with `gamma run tour.gm`, or interpret it with `gamma run --backend=interp tour.gm`: the output is the same.
+Almost every example here is a whole program. Save one as `tour.gm` and run it with `gamma run tour.gm`, or interpret it with `gamma run --backend=interp tour.gm`: the output is the same.
 
 ## Two tiers
 
@@ -396,7 +396,7 @@ Offsets are byte offsets into the text, and `m.text(text)` slices it. The exampl
 
 ## Files, paths and standard input
 
-File access goes through the `Fs` effect, so a test can swap in an in-memory file system. The helpers in `std/fs` cover whole files and directory walks; the raw operations are the operations of the `Fs` effect itself, reached through it (`Fs.open(path, opts)`, `Fs.stat(path)`, `Fs.lstat(path)`, `Fs.canonical(path, buf)`, `Fs.read_link(path, buf)`, `Fs.symlink(target, path)`, `Fs.set_mode(path, mode)`, `Fs.set_modified(path, ns)`, ...), and the files they return are `fs.File` values with the methods `f.read(buf)`, `f.write(bytes)` and `f.seek(offset, from)`. The file types (`File`, `Dir`, `OpenOptions`, `FileInfo`, ...) come from `std/fs`:
+File access goes through the `Fs` effect, so a test can swap in an in-memory file system. The helpers in `std/fs` cover whole files and directory walks; the raw operations belong to the `Fs` effect and are called through it (`Fs.open(path, opts)`, `Fs.stat(path)`, `Fs.lstat(path)`, `Fs.canonical(path, buf)`, `Fs.read_link(path, buf)`, `Fs.symlink(target, path)`, `Fs.set_mode(path, mode)`, `Fs.set_modified(path, ns)`, ...), and the files they return are `fs.File` values with the methods `f.read(buf)`, `f.write(bytes)` and `f.seek(offset, from)`. The file types (`File`, `Dir`, `OpenOptions`, `FileInfo`, ...) come from `std/fs`:
 
 ```gamma
 fs :: import "std/fs"
@@ -739,11 +739,13 @@ consume :: fn(c: ^chan.Channel(u32)) needs fiber.Sched(Out) + Out {
 }
 ```
 
-Both tasks run under `fiber.scheduler(Out)`, so both name its `Sched(Out)`; only `consume` prints. The channel operations take the scheduler's effects from the task that calls them, and `close` performs none, so a `defer` can close the channel. `examples/fibers.gm` is a complete pipeline.
+Both tasks run under `fiber.scheduler(Out)`, so both name its `Sched(Out)`; only `consume` prints. The channel operations take the scheduler's effects from the task that calls them, and `close` performs none, so a `defer` can close the channel. [`fibers.gm`](../../examples/fibers.gm) is a complete pipeline.
+
+`std/fiber/generator` runs an iterator on a fiber, so that you can pull its values one at a time with `next()` and advance two iterators alternately ([chapter 12](12-fibers.md#pull-style-generators)).
 
 ## Collections
 
-`List` is core. The other containers are modules of their own, because their functions are methods and a module has one namespace. The hash map is `std/collections/hash_map` (`hm.hash_map(K, V)`, [chapter 9](09-memory.md)); four more are below:
+`List` is core. The other containers are modules of their own, because their functions are methods and a module has one namespace. The hash map is `std/collections/hash_map` (`hm.hash_map(K, V)`, [chapter 9](09-memory.md)); five more follow:
 
 ```gamma
 dq :: import "std/collections/deque"
@@ -1120,7 +1122,7 @@ hello :: fn(req: http.Request, res: ^http.Response) needs Alloc {
 
 serve :: fn() -> IoError!() needs Alloc + Net + Clock {
     l := try Net.listen("127.0.0.1", 8080);
-    return http.serve(l, hello)                 // checked, not run here; Clock dates replies
+    http.serve(l, hello)                        // checked, not run here; Clock dates replies
 }
 
 main :: fn() needs Alloc + Env + Out {
@@ -1245,7 +1247,7 @@ test "a list that has room does not allocate" {
 | `std/cli` | command-line options as an iterator: short and long flags, values, positional arguments, generated help, subcommands (`Command`, `find_command`, `commands_help`) |
 | `std/math` | `sin`, `cos`, `exp`, `log`, `pow`, `sqrt`, ... on `f64`, written in Gamma so every back end gives identical results; also `asinh`/`acosh`/`atanh`, `erf`/`erfc`, `lgamma`/`tgamma`, `frexp`/`ldexp`/`nextafter`, and integer `gcd`, `lcm`, `isqrt`, `ilog2`, `ilog10`, `div_floor` and `mod_floor` for every integer type |
 | `std/complex` | the type `Complex(T)` with its arithmetic (`add`, `mul`, `div`, `conj`, `abs`, …), and `exp`, `log`, `sqrt`, `pow`, the trigonometric and hyperbolic functions and their inverses, `arg` and `from_polar` on `Complex(f64)`, with the branch cuts of C99, also in pure Gamma |
-| `std/net` | the types `Socket`, `Listener` and `Shutdown` (`net.Socket`), and `send_all` and `recv_exact` over the `Net` effect, whose operations are reached through it (`Net.connect(host, port)`); tests get an in-memory network. IP addresses are values too: `net.parse_ip("2001:db8::1")` gives an `IpAddr`, and `format_ip` writes the canonical text of RFC 5952 |
+| `std/net` | the types `Socket`, `Listener` and `Shutdown` (`net.Socket`), and `send_all` and `recv_exact` over the `Net` effect, whose own operations are called through it (`Net.connect(host, port)`); tests get an in-memory network. IP addresses are values too: `net.parse_ip("2001:db8::1")` gives an `IpAddr`, and `format_ip` writes the canonical text of RFC 5952 |
 | `std/uuid` | RFC 9562 identifiers: `uuid.v4()` (random), `uuid.v7()` (time-ordered), `parse` and `format` of the canonical text |
 | `std/process` | running other programs: `output`, `status` and `success` over the `Proc` effect (above); tests cannot start processes |
 | `std/bytes`, `std/encoding/*`, `std/hash`, `std/json` | binary data and formats (above) |

@@ -1,8 +1,7 @@
-// Expressions, places and coercions.
+// Helpers of the translation of LIR (`lirc.gm`): values and their pieces, literals, formatted
+// output, places, coercions and the `in` operator.
 //
-// `expr` emits the statements an expression needs and returns a C expression for its
-// value (usually a temporary). Operands are evaluated into temporaries in order, so
-// evaluation order is the program's.
+// A value is a C expression (usually a temporary) with its type (`ValTy`).
 
 ratio :: import "../ratio"
 
@@ -289,7 +288,7 @@ spread_value :: fn(fg: ^FnGen, e: Ty, f: Ty, v: string) -> string needs sema.Loa
         fg.indent += 1;
         payload: ?string = null;
         if pt? = var.payload {
-            payload = if fg.g.opts.safe => fg.safe_load_field(v, e, str.format("{}", offs[1]), pt) else fg.load(pt, str.format("({} + {})", a, offs[1]))
+            payload = fg.load_part(v, e, a, offs[1], pt)
         }
         b := fg.make_variant(f, usize(fg.g.ty.s.spread_variant(e, f, i)), payload);
         fg.linef("{} = {};", res, b);
@@ -351,7 +350,8 @@ WriteTo :: enum {
     Fn(ValTy),
 }
 
-/// Formatted output of the template `pieces`/`specs` with the values at the addresses
+/// For a sink that is an operation: the helper that performs it with a string (`out_stub`).
+/// `null` for any other sink.
 write_out_stub :: fn(fg: ^FnGen, sink: WriteTo, str_ty: Ty) -> ?string needs sema.Load {
     .Perform(effect_, op) = sink else return null;
     id := fg.g.effect_id(&effect_);
@@ -369,6 +369,7 @@ write_str_call :: fn(fg: ^FnGen, val: string, ptr_cast: string, call_prefix: str
     str.format("(GM_LD(uintptr_t, {}{} + {}) != 0 && {}GM_LD(void *, {}), GM_LD(uintptr_t, {}{} + {}){})", ptr_cast, val, p, call_prefix, val, ptr_cast, val, p, call_suffix)
 }
 
+/// Formatted output of the template `pieces`/`specs` with the values at the addresses
 /// `vals` (of types `tys`) to `sink`; traps report `span`.
 write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const []const u8, specs: []const tir.FmtSpec, tys: []const Ty, vals: []const string) -> Unsup!string needs sema.Load {
     str_ty := fg.g.ty.string_ty();
@@ -653,6 +654,31 @@ bound :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs Alloc {
 
 // --- coercions ------------------------------------------------------------------------------
 
+/// The part of type `pt` at offset `off` of the value `v` of type `t`, which is at address `a`.
+load_part :: fn(fg: ^FnGen, v: string, t: Ty, a: string, off: u64, pt: Ty) -> string needs sema.Load =>
+    if fg.g.opts.safe => fg.safe_load_field(v, t, str.format("{}", off), pt) else fg.load(pt, str.format("({} + {})", a, off))
+
+/// The result `v` of type `xt` as one of type `t`, whose error type is wider: `lift` gives
+/// the new error for the old one (types `e1` and `e2`).
+lift_err :: fn(fg: ^FnGen, span: source.Span, t, xt: Ty, v: string, lift: fn(e1, e2: Ty, ev: string) -> string needs sema.Load) -> Unsup!string needs sema.Load {
+    .Result(e1, ok) = fg.g.ty.kind(xt) else return !unsupported(span, "this error lifting");
+    .Result(e2, _) = fg.g.ty.kind(t) else return !unsupported(span, "this error lifting");
+    a := fg.addr_of(xt, v);
+    res := fg.tmp_uninit(t);
+    off := fg.g.ty.offsets(xt)[1];
+    fg.linef("if ({}) {{", fg.res_is_err(xt, a));
+    fg.indent += 1;
+    err := lift(e1, e2, fg.load_part(v, xt, a, off, e1));
+    fg.linef("{} = {};", res, fg.make_res(t, true, e2, err));
+    fg.indent -= 1;
+    fg.line("} else {");
+    fg.indent += 1;
+    fg.linef("{} = {};", res, fg.make_res(t, false, ok, fg.load_part(v, xt, a, off, ok)));
+    fg.indent -= 1;
+    fg.line("}");
+    res
+}
+
 /// The coercion `kind` of `v`, of type `xt`, to type `t`.
 coerce_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, kind: tir.Coercion, xt: Ty, v: string) -> Unsup!string needs sema.Load => match kind {
     .IntWiden => .FloatWiden => {
@@ -661,57 +687,14 @@ coerce_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, kind: tir.Coercion, xt:
     }
     .WrapOptional => fg.make_some(t, v),
     .WrapOk => fg.make_res(t, false, xt, v),
-    .LiftErr(variant) => {
-        a := fg.addr_of(xt, v);
-        .Result(e1, ok) = fg.g.ty.kind(xt) else return !unsupported(span, "this error lifting");
-        .Result(e2, _) = fg.g.ty.kind(t) else return !unsupported(span, "this error lifting");
-        res := fg.tmp_uninit(t);
-        bad := fg.res_is_err(xt, a);
-        off := fg.g.ty.offsets(xt)[1];
-        fg.linef("if ({}) {{", bad);
-        fg.indent += 1;
-        ev := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), e1) else fg.load(e1, str.format("({} + {})", a, off));
-        wrapped := fg.make_variant(e2, usize(variant), ev);
-        r := fg.make_res(t, true, e2, wrapped);
-        fg.linef("{} = {};", res, r);
-        fg.indent -= 1;
-        fg.line("} else {");
-        fg.indent += 1;
-        ov := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), ok) else fg.load(ok, str.format("({} + {})", a, off));
-        r2 := fg.make_res(t, false, ok, ov);
-        fg.linef("{} = {};", res, r2);
-        fg.indent -= 1;
-        fg.line("}");
-        res
-    }
+    .LiftErr(variant) => fg.lift_err(span, t, xt, v, fn(e1, e2: Ty, ev: string) -> string => fg.make_variant(e2, usize(variant), ev)),
     .Spread => fg.spread_value(xt, t, v),
-    .SpreadErr => {
-        a := fg.addr_of(xt, v);
-        .Result(e1, ok) = fg.g.ty.kind(xt) else return !unsupported(span, "this error lifting");
-        .Result(e2, _) = fg.g.ty.kind(t) else return !unsupported(span, "this error lifting");
-        res := fg.tmp_uninit(t);
-        bad := fg.res_is_err(xt, a);
-        off := fg.g.ty.offsets(xt)[1];
-        fg.linef("if ({}) {{", bad);
-        fg.indent += 1;
-        ev := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), e1) else fg.load(e1, str.format("({} + {})", a, off));
-        r := fg.make_res(t, true, e2, fg.spread_value(e1, e2, ev));
-        fg.linef("{} = {};", res, r);
-        fg.indent -= 1;
-        fg.line("} else {");
-        fg.indent += 1;
-        ov := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), ok) else fg.load(ok, str.format("({} + {})", a, off));
-        r2 := fg.make_res(t, false, ok, ov);
-        fg.linef("{} = {};", res, r2);
-        fg.indent -= 1;
-        fg.line("}");
-        res
-    }
+    .SpreadErr => fg.lift_err(span, t, xt, v, fn(e1, e2: Ty, ev: string) -> string => fg.spread_value(e1, e2, ev)),
     .NeverErr => {
         .Result(_, ok) = fg.g.ty.kind(xt) else return !unsupported(span, "this error lifting");
         a := fg.addr_of(xt, v);
         off := fg.g.ty.offsets(xt)[1];
-        ov := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), ok) else fg.load(ok, str.format("({} + {})", a, off));
+        ov := fg.load_part(v, xt, a, off, ok);
         fg.make_res(t, false, ok, ov)
     }
     .FromNever => fg.zero(t),

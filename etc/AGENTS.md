@@ -4,7 +4,7 @@
 of Gamma's standard library. Each library is a module directory imported as `etc/<name>`.
 It lives in the Gamma repository and is released with it (`etc/gamma.toml` has Gamma's
 version). Before writing Gamma, read the language primer: `gamma primer` (or
-`docs/primer.md`). Gamma uses its 0.7.0 syntax. These rules add to the repository's
+`docs/primer.md`). Gamma uses its 0.8.0 syntax. These rules add to the repository's
 `AGENTS.md`; paths and commands below are relative to `etc/`.
 
 ## Commands

@@ -18,7 +18,7 @@ test "an ordered map" {
     for e in m.entries() { keys.push(e.key) }    // apple, fig, pear
     expect_eq(keys.items, [_]string("apple", "fig", "pear")[..]);
     n: usize = 0;
-    for e in m.range("b", null) { n += 1 }        // keys from "b" on
+    for _ in m.range("b", null) { n += 1 }        // keys from "b" on
     expect_eq(n, 2);
     expect_eq(m.first()?.value, 5)                // (key: "apple", value: 5)
 }

@@ -37,7 +37,7 @@ main :: fn() needs Alloc {
     _ = Arrays(P(x: 1, y: 1)); //~ ERROR `#soa [2]P` needs exactly 2 elements, but 1 is given
     _ = Arrays.make(1); //~ ERROR `.make(n)` makes a `#soa` slice; `#soa [2]P` is an array
     _ = Arrays.make_fill(1, P(x: 1, y: 1)); //~ ERROR `.make_fill(n, x)` makes a `#soa` slice; `#soa [2]P` is an array
-    _ = Flags.make(1); //~ ERROR requires a plain-data type, but `Flag` is not (§5.6.4); `.make_fill(n, x)` gives every element
+    _ = Flags.make(1); //~ ERROR requires a plain-data type, but `Flag` is not (§5.6.4): not every bit pattern is a value of the field `on` of `Flag`, of type `bool` (§5.19); `.make_fill(n, x)` gives every element
     _ = Flags.make_fill(1); //~ ERROR `make_fill` takes 2 arguments
     _ = Flags.make_fill(1, P(x: 1, y: 1)); //~ ERROR expected `Flag`, found `P`
     Flags.make_fill(1, Flag(n: 1, on: true)).free();

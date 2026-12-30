@@ -1,5 +1,5 @@
-// The checks of a division: of its first operand, computed before a call and kept in memory
-// meanwhile, with the smallest number, a constant that needs 64 bits.
+// The overflow check of a division compares its first operand, kept in memory across the call
+// that computes the second, with the smallest `i64`, a constant that needs 64 bits.
 #noinline
 seen :: fn(x: i64) -> i64 => x ~ 1
 

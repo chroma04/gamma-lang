@@ -413,7 +413,7 @@ a_subdirectory_package_is_hashed_without_the_rest_of_its_repository :: fn(t: ^ki
     try w.new_repo("changed", mono_items(30, 1), null);
     try t.check(try subdir_checksum(t, &w, "changed") is not sum, "a changed path dependency kept the checksum");
 
-    // A lock that holds the checksum of the whole checkout, as gamma once wrote for a
+    // A lock that holds the checksum of the whole checkout, as earlier releases wrote for a
     // package in a subdirectory, is accepted and brought up to date.
     w.rm("app/gamma.lock");
     try w.sum_app(str.format("whole = {{ git = \"{}\" }}\n", w.url_of("mono")), empty_slice(string));

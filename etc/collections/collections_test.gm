@@ -65,7 +65,11 @@ test "trie" {
     expect_eq(t.longest_prefix("zzz")?.key, "");
     expect_eq(t.remove("ab"), 2);
     expect_eq(t.longest_prefix("abx")?.key, "a");
-    expect_eq(t.len(), 5)
+    expect_eq(t.len(), 5);
+    _ = t.remove("abc");
+    _ = t.remove("abd");
+    expect(not t.has_prefix("ab"));                     // its nodes are still there
+    expect(t.has_prefix("a"))
 }
 
 test "interner" {

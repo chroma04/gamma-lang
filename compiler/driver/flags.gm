@@ -96,7 +96,7 @@ OPTIONS :: [_]OptionSpec(
         id: .Recover,
         names: "--recover",
         commands: "lex parse",
-        help: "lex with the layout recovery tools use after errors",
+        help: "go on after errors as the formatter and the language server do",
     ),
     OptionSpec(id: .Dump, names: "--dump", commands: "parse", help: "print the syntax tree"),
     OptionSpec(
@@ -120,7 +120,7 @@ OPTIONS :: [_]OptionSpec(
     OptionSpec(
         id: .DebugInfo,
         names: "-g",
-        commands: "build run",
+        commands: "build run test bench",
         help: "add debug information that maps the executable back to the\nGamma source (build also writes the lldb formatters, gamma_lldb.py,\nnext to the executable)",
     ),
     OptionSpec(
@@ -130,7 +130,7 @@ OPTIONS :: [_]OptionSpec(
         arg: "file",
         needs: "a file name",
         commands: "build",
-        help: "the executable to write (default: the input's name)",
+        help: "the executable to write (default: the input's\nname, in the input if that is a directory)",
     ),
     OptionSpec(id: .EmitC, names: "--emit-c", commands: "build", help: "stop after writing the C file (<exe>.c)"),
     OptionSpec(
@@ -145,7 +145,7 @@ OPTIONS :: [_]OptionSpec(
         id: .All,
         names: "--all",
         commands: "test bench",
-        help: "also run those of the modules of the package\nthat nothing imports (every directory with .gm files)",
+        help: "include the modules of the package that nothing\nimports (every directory with .gm files)",
     ),
     OptionSpec(
         id: .Package,
@@ -153,7 +153,7 @@ OPTIONS :: [_]OptionSpec(
         form: .Attached,
         arg: "name",
         commands: "test bench",
-        help: "run those of the dependency <name> of the input's\npackage (or of one of its dependencies) instead, with the\ndependency versions this package locks",
+        help: "test the dependency <name> of the input's package\n(or of one of its dependencies) instead, with the dependency\nversions this package locks",
     ),
     OptionSpec(
         id: .ShowOutput,
@@ -200,7 +200,7 @@ OPTIONS :: [_]OptionSpec(
         refuse: "cranelift",
         refuse_message: "`--backend=cranelift` is not supported: gamma has the C back end, the native one and, for `run`, `test`, and `bench`, the interpreter",
         commands: "build run test bench",
-        help: "compile via C or straight to machine code (native:\nx86-64 and AArch64 Linux), or run in the interpreter\n(default: native for debug builds on x86-64 Linux where\nit can, else c)",
+        help: "compile via C or straight to machine code (native: x86-64\nand AArch64 Linux, macOS and Windows, and WASI), or run in\nthe interpreter (default: native for debug builds for x86-64\nLinux where it can and without CFLAGS, else c)",
     ),
     OptionSpec(
         id: .RunTest,
@@ -263,7 +263,7 @@ OPTIONS :: [_]OptionSpec(
         id: .Lint,
         names: "-D --deny-warnings",
         commands: "lint",
-        help: "report every rule that would warn as an error",
+        help: "report as an error what would be a warning",
     ),
 )
 

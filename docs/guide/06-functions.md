@@ -108,8 +108,6 @@ require :: fn(ok: bool, msg: string = "requirement failed",
 }
 ```
 
-(Newlines inside the parentheses are ignored, so a long parameter list can wrap freely.)
-
 ### Rest parameters
 
 C's variadic functions take any number of arguments of unchecked types. Gamma's equivalent is a **rest parameter**, declared `name: ..T`: it takes the remaining positional arguments as one tuple, so they keep their types and their count is known at compile time. With a type parameter for `T`, the tuple's type is inferred from the arguments:

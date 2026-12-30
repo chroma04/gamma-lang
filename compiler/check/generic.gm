@@ -21,8 +21,6 @@ LiteralArg :: struct {
     span: source.Span,
 }
 
-/// A call of generic function `f`; `receiver`, if given, is the method receiver bound to
-/// the first run-time parameter (§7.10).
 /// The index of the first run-time parameter of `sig`, if `has_receiver` is set.
 first_runtime_param :: fn(sig: ^const sema.FnSig, has_receiver: bool) -> ?usize {
     if not has_receiver { return null }
@@ -32,6 +30,8 @@ first_runtime_param :: fn(sig: ^const sema.FnSig, has_receiver: bool) -> ?usize 
     null
 }
 
+/// A call of generic function `f`; `receiver`, if given, is the method receiver bound to
+/// the first run-time parameter (§7.10).
 generic_call :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     sig := cx.s.fns[f];
     written := args;
@@ -413,7 +413,7 @@ unbound_param :: fn(s: ^Sema, sig: ^const sema.FnSig, ty: Ty, binds: []const Sub
 report_cannot_infer :: fn(cx: ^FnCx, sig: ^const sema.FnSig, pid: u32, values: []const ?^Expr, span: source.Span) needs Load {
     tys := &cx.s.tys;
     // An array where a slice is expected says nothing about the slice's element type:
-    // arrays do not convert to slices (§6.7).
+    // inference does not turn an array into a slice (§16.2).
     array_for_slice := false;
     pointer_for_slice := false;
     for i, p in enumerate(sig.params) {
@@ -718,15 +718,7 @@ generic_fn_from_expected :: fn(cx: ^FnCx, f: u32, expect: ?Ty, span: source.Span
         if cx.s.param_kind(pid) is .Value(_) { return null }
         targs.push(sema.bound_to(binds.items, pid) or return null)
     }
-    for k, pid in enumerate(sig.generics) {
-        t := targs[k];
-        if part? = cx.s.second_class_part(t) { cx.error(span, cx.s.not_first_class(t, part)) }
-        for c in cx.s.param_constraints(pid) {
-            if not cx.s.satisfies(t, c, cx.module) {
-                cx.error(span, str.format("`{}` does not satisfy `{}({})` required by this function{}", cx.show(t), sema.constraint_name(c), cx.s.tys.param_name(pid), cx.s.unsatisfied_reason(t, c, cx.module)))
-            }
-        }
-    }
+    _ = cx.check_generic_constraints(&sig, targs.items, span);
     cx.fn_ref(cx.s.instantiate(f, targs.items, span), span)
 }
 

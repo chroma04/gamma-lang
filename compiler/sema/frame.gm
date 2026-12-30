@@ -1,4 +1,4 @@
-// The stack bytes a call of a function is charged (§18.6): the same count for the C back
+// The stack bytes a call of a function is charged (§18.2): the same count for the C back
 // end, the interpreter and the static stack-size analysis, so that they agree on which
 // calls overflow.
 

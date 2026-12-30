@@ -596,8 +596,8 @@ pub resolve_import :: fn(l: ^Loader, id: usize) needs Alloc + Fs {
     if l.decls[id].state is not .Unresolved { return }
     d := l.decls[id];
     .Binding(b) = d.item.kind else return;
-    // Loading the module adds declarations, which may move `l.decls`: the state is
-    // computed before the place it goes to is (§4.7).
+    // Loading the module adds declarations, which may move `l.decls`, and an assignment
+    // evaluates its place first (§4.7): so the state goes into a local before it is stored.
     state := l.import_decl(d.module, &d, &b);
     l.decls[id].state = state
 }

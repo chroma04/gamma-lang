@@ -166,7 +166,8 @@ test_log2 :: fn() needs Out {
     p1("log2", -1.0, math.log2(-1.0));
     p1("log2", math.inf, math.log2(math.inf));
     p1("log2", -math.inf, math.log2(-math.inf));
-    p1("log2", math.nan, math.log2(math.nan))
+    p1("log2", math.nan, math.log2(math.nan));
+    p1("log2", -math.nan, math.log2(-math.nan))
 }
 
 test_log10 :: fn() needs Out {
@@ -185,7 +186,8 @@ test_log10 :: fn() needs Out {
     p1("log10", -1.0, math.log10(-1.0));
     p1("log10", math.inf, math.log10(math.inf));
     p1("log10", -math.inf, math.log10(-math.inf));
-    p1("log10", math.nan, math.log10(math.nan))
+    p1("log10", math.nan, math.log10(math.nan));
+    p1("log10", -math.nan, math.log10(-math.nan))
 }
 
 test_log1p :: fn() needs Out {

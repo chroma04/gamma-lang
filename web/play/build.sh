@@ -10,8 +10,8 @@
 #
 # Needs gamma (GAMMA, or `gamma` on PATH), a C compiler for wasm32-wasi (clang with
 # the WASI C library: WASI_SDK_PATH, or CC="clang --target=wasm32-wasi") and Binaryen's
-# wasm-opt (WASM_OPT), because the interpreter switches fibers. See "Targets, modes and
-# caches" in docs/self-hosting.md. GAMMA_STD and GAMMA_RUNTIME default to this checkout's.
+# wasm-opt (WASM_OPT), because the interpreter switches fibers. See "WebAssembly (WASI)"
+# in docs/guide/01-getting-started.md. GAMMA_STD and GAMMA_RUNTIME default to this checkout's.
 #
 # MODE (default checked) is the build mode of the interpreter itself; the programs
 # it runs are interpreted the same way in every mode.

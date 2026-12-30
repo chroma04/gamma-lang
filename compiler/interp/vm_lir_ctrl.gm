@@ -148,6 +148,9 @@ lc_br_needs :: fn(c: ^const Lc, l: u32) -> bool {
 /// `Br(l)`: runs the `defer`s of the blocks it leaves and uninstalls the handlers of the
 /// `with`s it leaves, then jumps to the end of block `l`. Out of a sub-code it is a flow
 /// to the loop or `with` of TIR whose label `l` is.
+///
+/// It goes from the innermost block out: the code of a `defer` may write any register
+/// allocated after it, such as the context (`CxSave`) of a `with` in the same block.
 lc_br :: fn(c: ^Lc, l: u32, span: source.Span) needs Alloc {
     defers: u32 = NO_REG;
     cx: u32 = NO_REG;
@@ -163,8 +166,17 @@ lc_br :: fn(c: ^Lc, l: u32, span: source.Span) needs Alloc {
             c.pending.push((ins: at, label: l));
             return
         }
-        if s.defers is not NO_REG { defers = s.defers }
-        if s.cx is not NO_REG { cx = s.cx }
+        // Neighbours of one kind need only the outermost.
+        if s.defers is not NO_REG {
+            if cx is not NO_REG { c.lc_emit(.CxRestore(cx)) }
+            cx = NO_REG;
+            defers = s.defers
+        }
+        if s.cx is not NO_REG {
+            if defers is not NO_REG { c.lc_emit(.Unwind(defers)) }
+            defers = NO_REG;
+            cx = s.cx
+        }
     }
     for x in c.f.loops {
         if x.brk is l or x.cont is l {

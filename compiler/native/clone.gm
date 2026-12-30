@@ -173,13 +173,7 @@ drop_pred :: fn(f: ^Fn, b: u32, p: u32) {
             k += 1;
             continue
         }
-        _ = ps.remove(k);
-        for v in f.blocks[b].ins {
-            i := &f.ins[v];
-            if i.op is not .Phi { break }
-            for j in i.x + k.to(u32)..i.x + i.n - 1 { f.pool[j] = f.pool[j + 1] }
-            i.n -= 1
-        }
+        remove_pred(f, b, k)
     }
 }
 

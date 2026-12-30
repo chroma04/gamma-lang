@@ -156,7 +156,7 @@ pub is_identifier :: fn(s: string) -> bool {
     true
 }
 
-/// The contextual keywords of §2.4, which no package may be named either.
+/// The contextual keywords (§2.4) that no package may be named either.
 CONTEXTUAL_KEYWORDS :: [3]string("foreign", "handler", "needs")
 
 /// Why `s` cannot name a package or a dependency, if it cannot: it is the first
@@ -200,7 +200,7 @@ byte_text :: fn(c: u8) -> string needs Alloc {
     b
 }
 
-/// `s` as `str::escape_debug` writes it.
+/// `s` with quotes, backslashes and control characters escaped.
 debug_escape :: fn(s: string) -> string needs Alloc {
     out := list(u8);
     for c in s {

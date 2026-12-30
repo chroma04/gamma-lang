@@ -1,5 +1,5 @@
-//! The native back end: translates a checked program to machine code for x86-64 or AArch64,
-//! without a C compiler.
+//! The native back end: translates a checked program to machine code for x86-64, AArch64 or
+//! WebAssembly, without a C compiler.
 //!
 //! A function goes from LIR to the back end's own form (this file), a control-flow graph of
 //! basic blocks over values that are each written once; `lower*.gm` make it, with every
@@ -8,8 +8,9 @@
 //! result for the machine (addressing modes, immediate operands, compare-and-branch),
 //! `regalloc.gm` assigns registers (a linear scan that splits live intervals),
 //! and `emit.gm` encodes the instructions (`emit_x64.gm` and `asm_x64.gm`, or `emit_a64.gm` and
-//! `asm_a64.gm`; `cpu.gm` says what each processor has). `object.gm` lays out an object file, which
-//! is linked with the runtime.
+//! `asm_a64.gm`; `cpu.gm` says what each processor has). WebAssembly has no registers to assign:
+//! `emit_wasm.gm` encodes it. `object.gm` lays out an object file, which is linked with the
+//! runtime.
 
 /// No value, where an operand or an index is optional.
 NONE: u32 : 0xffff_ffff
@@ -386,8 +387,8 @@ PSRLW: u32 : 0x66d1
 PSRAW: u32 : 0x66e1
 PMULLW: u32 : 0x66d5
 PMULUDQ: u32 : 0x66f4
-/// The low halves of the products of lanes of 4 bytes: only on AArch64, as SSE2 has no such
-/// instruction.
+/// The low halves of the products of lanes of 4 bytes: only on AArch64 and WebAssembly, as SSE2
+/// has no such instruction.
 PMULLD: u32 : 0x6640
 PCMPEQB: u32 : 0x6674
 PCMPGTB: u32 : 0x6664

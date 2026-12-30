@@ -19,7 +19,7 @@ body_of :: fn(packet: []const u8) -> Short![]const u8 {
     kind := r.byte() or return !.Short;
     len := r.int(u16, .Little) or return !.Short;
     _ = kind;
-    return r.take(usize(len)) or return !.Short
+    r.take(usize(len)) or return !.Short
 }
 
 test "reading binary data" {

@@ -1,4 +1,4 @@
-// std/fiber: tasks that interleave, join, spawn tasks and run their defers. Tasks may
+// std/fiber: tasks that interleave, join, spawn tasks and run their defers. These tasks
 // perform only `Sched`, so they record what they do in a shared log that `main` prints.
 fiber :: import "std/fiber"
 

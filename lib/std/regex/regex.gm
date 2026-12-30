@@ -169,14 +169,13 @@ pub Regex :: struct {
     // character: the search skips to it while no thread is alive.
     first: ?u8,
     alloc: Allocator,
-    // The lazy DFAs (see "The lazy DFA"): whether they are used, the reversed program,
-    // the byte classes, and whether the pattern matches the empty string.
+    // The lazy DFAs (see "The lazy DFA"): whether they are used, the reversed program
+    // and the byte classes.
     use_dfa: bool,
     rprog: List(Inst),
     classes: [256]u8,
     stride: usize,
     high_gives_up: bool,
-    nullable: bool,
     fwd: Dfa,
     rev: Dfa,
 }

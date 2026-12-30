@@ -67,14 +67,7 @@ computed_arg :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, ex: ^Expr, ty: T
 eval_computed :: fn(s: ^Sema, id: u32, ty: Ty, args: []const Ty) -> Ty needs Alloc + Fs {
     if known? = s.computed_values.get((id, args)) { return known }
     rec := s.computed[id];
-    map := list(sema.Subst);
-    for i, p in enumerate(rec.params) {
-        if i < args.len { map.push(sema.Subst(param: p, ty: args[i])) }
-    }
-    locals := list(tir.LocalDecl);
-    mc := mono_cx(map.items, rec.ex.span, &locals);
-    v := tir.clone_expr(rec.ex);
-    mono_expr(s, &mc, v);
+    v := computed_expr(s, id, args, rec.ex.span);
     result := s.tys.error();
     if not s.tys.mentions_error(v.ty) and prepare(s, v) {
         match eval.run(s, v, s.fuel) {

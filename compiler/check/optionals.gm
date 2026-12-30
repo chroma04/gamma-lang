@@ -253,7 +253,8 @@ try_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, span: source.Span) -> ^Expr 
             if err is not f {
                 match cx.lift_variant(err, f) {
                     .Ok(i) => { lift = i }
-                    // An enum that includes others by spread takes the error variant by variant: convert the result.
+                    // An enum that includes others by spread takes the error variant by variant:
+                    // convert the result.
                     .Spread => { v = tir.mk(tys.result(f, ok), .Coerce(.SpreadErr, v), v.span) }
                     .Never => { v = tir.mk(tys.result(f, ok), .Coerce(.NeverErr, v), v.span) }
                     .NotUnion => {

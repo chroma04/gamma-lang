@@ -42,7 +42,7 @@ generic_demo :: fn(scores: []const i32) -> i32 {
     q: i32 = 2;
     swap_values(&p, &q);                   // T = i32, inferred from ^i32
     swap_values(T: i32, &p, &q);           // or written, by name
-    return largest(scores) or 0          // T = i32, from the slice
+    largest(scores) or 0                 // T = i32, from the slice
 }
 ```
 
@@ -51,7 +51,7 @@ generic_demo :: fn(scores: []const i32) -> i32 {
 The rules are short and strict (§16.2, §11.3):
 
 - A compile-time parameter is **inferable** if the type of another parameter mentions it: `T` in `swap_values` and `largest` is inferable, because `a: ^T` and `xs: []const T` mention it. An inferable parameter is **never bound positionally**. Either the arguments determine it, or you write it by name: `largest(scores)` or `largest(T: i32, scores)`. Writing `largest(i32, scores)` is an error: `i32` would be taken for the slice.
-- A parameter that no other parameter's type mentions cannot be inferred, so it is an ordinary positional parameter. That is why you write `list(string)`, `make(u8, 64)` and `parse_int(u8, s)`: the type appears only in the result, or nowhere.
+- A parameter that no other parameter's type mentions cannot be inferred, so it is an ordinary positional parameter. That is why you write `list(string)`, `make(u8, 64)` and `str.parse_int(u8, s)`: the type appears only in the result, or nowhere.
 - Inference matches each argument's type against its parameter's type structurally. A type parameter must be determined by at least one argument, and all determinations must agree **exactly**. No widening is applied.
 - Untyped literals do not determine a type parameter; they take the type that the other arguments infer. If nothing but literals could determine it, it takes the literals' fallback type (`i32` for integers, `f64` for floats), and to get another type you write the parameter by name: `make_fill(T: u8, 64, 0)`.
 - A function literal argument is checked after the others, so its parameter types can come from them. In `count_if(scores, fn(s) => s >= cutoff)` below, `s` has the element type of `scores`.
@@ -178,12 +178,12 @@ Observe three things.
 - `const N: usize` is a **compile-time value parameter**. It is declared like any parameter, with `const` in front, its argument must be a constant expression, and each distinct value produces its own instantiation. Inside the body it is a constant, so it can size arrays. When it appears in the type of another parameter (as `N` does in `s: ^Stack(T, N)`), it is inferable like a type parameter.
 - Because the body is checked once, without knowing `N`, an array length in it is either the parameter itself or plain `usize` arithmetic on such parameters and constants: `[N]T`, `[N + 1]T` and `[R * C]T` are fine, `[@size_of(T)]u8` is an error. Lengths are compared as written (`[A + B]T` and `[B + A]T` are different types, as are `[N + N]T` and `[2 * N]T`; only constant subexpressions are folded), and each instantiation computes them, so `[N - 1]T` with `N = 0` is a compile error where it is instantiated. Such an array is built with `[N]T(..x)` or `---`, since a list of elements cannot be counted against an unknown length. A compile-time argument may likewise be computed from the parameters, of any type: a body or a field type can name `Inner(N + 1)`, `Inner(@size_of(T))` or `Scaled(k * 3)`, or call `sum(N - 1)`. Each instantiation evaluates it, and a failure (overflow, say) is a compile error at the argument.
 
-```
+```gamma
 concat :: fn(const A, B: usize, x: [A]u8, y: [B]u8) -> [A + B]u8 {
-    out: [A + B]u8 = ---
+    out: [A + B]u8 = ---;
     for i in 0..A { out[i] = x[i] }
     for i in 0..B { out[A + i] = y[i] }
-    return out
+    out
 }
 ```
 
@@ -192,12 +192,12 @@ concat :: fn(const A, B: usize, x: [A]u8, y: [B]u8) -> [A + B]u8 {
 
 A value parameter is not limited to `usize`. It may have any integer, float, `bool` or simple enum type, an array, tuple or struct of those, a plain `#bits` struct, `string`, or a function pointer type. A type can carry its bounds, for instance:
 
-```
+```gamma
 Clamped :: struct(lo, hi: f32) { n: f32 }
 
 clamp :: fn(const lo, hi: f32, n: f32) -> ?Clamped(lo, hi) {
     if n < lo or n > hi { return null }
-    return Clamped(lo, hi)(n: n)
+    Clamped(lo, hi)(n: n)
 }
 
 unit :: fn(n: f32) -> ?Clamped(0.0, 1.0) => clamp(0.0, 1.0, n)
@@ -247,7 +247,7 @@ case_insensitive_demo :: fn() needs Alloc {
 }
 ```
 
-A function passed as a type parameter of a generic type must be a *named* function with an empty effect set. It is baked into that instantiation, so calls through it are direct.
+A function passed as a compile-time parameter of a generic type must be a *named* function with an empty effect set. It is baked into that instantiation, so calls through it are direct.
 
 ## Generic effects
 
@@ -261,7 +261,7 @@ repeat_each :: fn(T: type, xs: []const T, times: u32) needs Yield(T) {
 }
 ```
 
-The outer loop handles the `Yield(u32)` of `0..times`, but only for that source call: a `yield` in a loop's body always goes to the handlers outside the loop, so `yield(x)` reaches the caller's `Yield(T)` handler.
+The loop `for _ in 0..times` handles a `Yield(u32)`, but only the values that the range `0..times` yields. A `yield` written in a loop's body always goes to the handlers outside that loop, so `yield(x)` reaches the caller's `Yield(T)` handler.
 
 Because generic bodies are checked once, which handler a `yield` reaches must not depend on what `T` turns out to be. The rule: two instantiations of the same effect that meet (in one effect set, or one performed inside a `with` handling the other) must be identical or *provably* different. `Yield(i32)` and `Yield(u8)` are provably different; `Yield(T)` and `Yield(u32)` are not, since `T` might be `u32`. So this is a compile error:
 
@@ -271,7 +271,7 @@ bad_sum :: fn(T: type, xs: []const T) -> u32 needs Yield(T) {
     with (handler Yield(u32) { yield(v) => { total += v } }) {
         for x in xs { yield(x) }     // error: the `with` handles Yield(u32), and T might be u32
     }
-    return total
+    total
 }
 ```
 
@@ -330,7 +330,7 @@ The same once-checked rule applies: performing `E` inside a `with` that handles 
 ## Restrictions
 
 - A `when` condition may not depend on a type parameter or compile-time value parameter of an enclosing generic function ([chapter 11](11-compile-time.md)). Use separate functions.
-- A generic function is not a value by itself, but one instantiation is: give every compile-time argument and leave out the run-time ones (`p: ^fn(s: string) -> ?u8 = parse_int(u8)`, or `q: ^fn(x: u8) -> u8 = double(T: u8)` where `T` is inferable and so written by name), or assign the bare name where a function pointer type is expected, and the type arguments are taken from that type (`r: ^fn(x: u8) -> u8 = double` for `double :: fn(T: type, x: T) -> T`). There is no other partial application of type arguments; write a non-generic wrapper: `largest_i32 :: fn(xs: []const i32) -> ?i32 => largest(xs)`.
+- A generic function is not a value by itself, but one instantiation is: give every compile-time argument and leave out the run-time ones (`p: ^fn(s: string) -> str.ParseError!u8 = str.parse_int(u8)`, or `q: ^fn(x: u8) -> u8 = double(T: u8)` where `T` is inferable and so written by name), or assign the bare name where a function pointer type is expected, and the type arguments are taken from that type (`r: ^fn(x: u8) -> u8 = double` for `double :: fn(T: type, x: T) -> T`). There is no other partial application of type arguments; write a non-generic wrapper: `largest_i32 :: fn(xs: []const i32) -> ?i32 => largest(xs)`.
 - Type arguments must be first-class, run-time types. A second-class `fn(...)` type cannot be a type argument, so you cannot store a closure in `Box(fn() -> i32)`.
 - Recursion between instantiations must terminate: an instantiation that keeps requiring a strictly larger type argument is a compile error after an implementation-defined depth.
 

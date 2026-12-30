@@ -18,7 +18,7 @@ hmac :: import "../hmac"
 
 /// Fills `out` with a key derived from `password` and `salt` by PBKDF2 with `iterations`
 /// rounds (use a random salt of 16 bytes or more, and as many rounds as you can afford:
-/// hundreds of thousands for SHA-256).
+/// hundreds of thousands for SHA-256). 0 iterations count as 1.
 pub pbkdf2 :: fn(S: type, const N: usize, const B: usize, h: hmac.Hash(S, N, B), password: []const u8, salt: []const u8, iterations: u32, out: []u8) {
     keyed := hmac.init(h, password);
     block: u32 = 1;

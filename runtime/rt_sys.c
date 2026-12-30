@@ -138,6 +138,40 @@ GM_API void gm_set_args(int argc, char **argv) {
     gm_rt_argc = (size_t)argc;
 }
 
+/* The value of an environment variable, NUL-terminated and for the rest of the process, and its
+ * length; NULL if it is not set. */
+static const uint8_t *gm_env_find(const uint8_t *name, size_t len, size_t *value_len) {
+#ifdef _WIN32
+    if (len > 0x7fffffff || (len > 0 && memchr(name, 0, len) != NULL)) return NULL;
+    int wn = len ? MultiByteToWideChar(CP_UTF8, 0, (const char *)name, (int)len, NULL, 0) : 0;
+    wchar_t *wk = (wchar_t *)malloc(((size_t)wn + 1) * sizeof(wchar_t));
+    if (wk == NULL) gm_trap("out of memory", NULL, 0, 0);
+    if (wn) MultiByteToWideChar(CP_UTF8, 0, (const char *)name, (int)len, wk, wn);
+    wk[wn] = 0;
+    DWORD need = GetEnvironmentVariableW(wk, NULL, 0);
+    if (need == 0) {
+        free(wk);
+        return NULL;
+    }
+    wchar_t *wv = (wchar_t *)malloc((size_t)need * sizeof(wchar_t));
+    if (wv == NULL) gm_trap("out of memory", NULL, 0, 0);
+    DWORD got = GetEnvironmentVariableW(wk, wv, need);
+    free(wk);
+    const uint8_t *v = got >= need ? NULL : (const uint8_t *)gm_utf8_arg(wv, value_len);
+    free(wv);
+    return v;
+#else
+    char *key = (char *)malloc(len + 1);
+    if (key == NULL) gm_trap("out of memory", NULL, 0, 0);
+    if (len > 0) memcpy(key, name, len);
+    key[len] = '\0';
+    const char *v = getenv(key);
+    free(key);
+    if (v != NULL) *value_len = strlen(v);
+    return (const uint8_t *)v;
+#endif
+}
+
 #ifdef GM_SAFE
 GM_API gm_sptr gm_args(size_t *count) {
     *count = gm_rt_argc;
@@ -167,37 +201,9 @@ GM_API gm_sptr gm_args(size_t *count) {
 }
 
 GM_API bool gm_env_var(const uint8_t *name, size_t len, gm_sptr *value, size_t *value_len) {
-    const uint8_t *raw = NULL;
-    size_t vl = 0;
-#ifdef _WIN32
-    if (len > 0x7fffffff || (len > 0 && memchr(name, 0, len) != NULL)) return false;
-    int wn = len ? MultiByteToWideChar(CP_UTF8, 0, (const char *)name, (int)len, NULL, 0) : 0;
-    wchar_t *wk = (wchar_t *)malloc(((size_t)wn + 1) * sizeof(wchar_t));
-    if (wk == NULL) gm_trap("out of memory", NULL, 0, 0);
-    if (wn) MultiByteToWideChar(CP_UTF8, 0, (const char *)name, (int)len, wk, wn);
-    wk[wn] = 0;
-    DWORD need = GetEnvironmentVariableW(wk, NULL, 0);
-    if (need == 0) { free(wk); return false; }
-    wchar_t *wv = (wchar_t *)malloc((size_t)need * sizeof(wchar_t));
-    if (wv == NULL) gm_trap("out of memory", NULL, 0, 0);
-    DWORD got = GetEnvironmentVariableW(wk, wv, need);
-    free(wk);
-    if (got >= need) { free(wv); return false; }
-    raw = (const uint8_t *)gm_utf8_arg(wv, &vl);
-    free(wv);
-#else
-    char *key = (char *)malloc(len + 1);
-    if (key == NULL) gm_trap("out of memory", NULL, 0, 0);
-    if (len > 0) memcpy(key, name, len);
-    key[len] = '\0';
-    const char *v = getenv(key);
-    free(key);
+    const uint8_t *v = gm_env_find(name, len, value_len);
     if (v == NULL) return false;
-    raw = (const uint8_t *)v;
-    vl = strlen(v);
-#endif
-    *value = gm_safe_static_view(raw, vl + 1);
-    *value_len = vl;
+    *value = gm_safe_static_view(v, *value_len + 1);
     return true;
 }
 #else
@@ -207,43 +213,8 @@ GM_API const void *gm_args(size_t *count) {
 }
 
 GM_API bool gm_env_var(const uint8_t *name, size_t len, const uint8_t **value, size_t *value_len) {
-#ifdef _WIN32
-    if (len > 0x7fffffff || (len > 0 && memchr(name, 0, len) != NULL)) return false;
-    int wn = len ? MultiByteToWideChar(CP_UTF8, 0, (const char *)name, (int)len, NULL, 0) : 0;
-    wchar_t *wk = (wchar_t *)malloc(((size_t)wn + 1) * sizeof(wchar_t));
-    if (wk == NULL) gm_trap("out of memory", NULL, 0, 0);
-    if (wn) MultiByteToWideChar(CP_UTF8, 0, (const char *)name, (int)len, wk, wn);
-    wk[wn] = 0;
-    DWORD need = GetEnvironmentVariableW(wk, NULL, 0);
-    if (need == 0) {
-        free(wk);
-        return false;
-    }
-    wchar_t *wv = (wchar_t *)malloc((size_t)need * sizeof(wchar_t));
-    if (wv == NULL) gm_trap("out of memory", NULL, 0, 0);
-    DWORD got = GetEnvironmentVariableW(wk, wv, need);
-    free(wk);
-    if (got >= need) {
-        free(wv);
-        return false;
-    }
-    size_t vl;
-    *value = (const uint8_t *)gm_utf8_arg(wv, &vl);   /* lives for the rest of the process */
-    *value_len = vl;
-    free(wv);
-    return true;
-#else
-    char *key = (char *)malloc(len + 1);
-    if (key == NULL) gm_trap("out of memory", NULL, 0, 0);
-    if (len > 0) memcpy(key, name, len);
-    key[len] = '\0';
-    const char *v = getenv(key);
-    free(key);
-    if (v == NULL) return false;
-    *value = (const uint8_t *)v;
-    *value_len = strlen(v);
-    return true;
-#endif
+    *value = gm_env_find(name, len, value_len);
+    return *value != NULL;
 }
 #endif
 

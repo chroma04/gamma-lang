@@ -82,6 +82,9 @@ jobs:
   windows:
     name: "Build: windows-x86_64 (cross)"
     needs: build
+    # It takes the Linux build only: a macOS build that got no runner does not stop it.
+    # (Publishing needs every job.)
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
@@ -106,6 +109,7 @@ jobs:
   windows-smoke:
     name: "Test: windows-x86_64"
     needs: windows
+    if: ${{ !cancelled() && needs.windows.result == 'success' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -119,7 +123,7 @@ jobs:
         with:
           msystem: UCRT64
           update: false
-          install: mingw-w64-ucrt-x86_64-gcc
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gdb
       - name: Smoke test the installed layout
         shell: bash
         env:
@@ -133,6 +137,15 @@ jobs:
           mv lib lib.hidden
           mv runtime runtime.hidden
           tools/smoke-release.sh "$(echo "$RUNNER_TEMP"/smoke/gamma-*/bin/gamma.exe)"
+      - name: Show where gamma.exe stops, if it does not start
+        if: failure()
+        shell: bash
+        env:
+          MSYS_LOCATION: ${{ steps.msys.outputs.msys2-location }}
+        run: |
+          export PATH="$(cygpath "$MSYS_LOCATION")/ucrt64/bin:$PATH"
+          gdb -batch -ex run -ex bt -ex 'info registers' -ex 'x/12i $pc-24' -ex 'info sharedlibrary' \
+            --args "$(echo "$RUNNER_TEMP"/smoke/gamma-*/bin/gamma.exe)" version
 
   asan:
     # AddressSanitizer over the generated C and the runtime, whose fiber switches tell the

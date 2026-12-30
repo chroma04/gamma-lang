@@ -1,7 +1,7 @@
 // The `bench` declarations of the repository: `gamma bench bench/` (compiled via C in
-// Fast mode by default). The same operations as the programs in programs/, which count
-// instructions instead; the numbers here are the time of one pass of the body, so
-// each body does 1,000 of the operation it is about.
+// Fast mode by default). Mostly the operations of the programs in programs/, which count
+// instructions instead. The numbers here are the time of one pass of the body, so each
+// body does 1,000 or 2,000 of the operation it is about.
 hm :: import "std/collections/hash_map"
 
 plain_bump :: fn(n: i64) -> i64 => n + 1

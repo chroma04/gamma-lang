@@ -6,8 +6,9 @@
 # It starts gamma through PATH from an unrelated directory, without GAMMA_STD,
 # GAMMA_CORE or GAMMA_RUNTIME, so that everything it needs must be found from its own
 # location: the libraries, the runtime and the documents in lib/gamma next to bin. It checks
-# the version and that the specification and the primer are found, runs a program that imports `std/...` on the interpreter and through C, and builds an
-# executable. The last two need a C compiler (cc, gcc or clang; MinGW-w64 on Windows).
+# the version and that the specification and the primer are found, runs a program that
+# imports `std/...` on the interpreter and through C, and builds an executable. The last two
+# need a C compiler (cc, gcc or clang; MinGW-w64 on Windows).
 set -eu
 
 if [ $# -ne 1 ]; then

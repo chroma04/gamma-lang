@@ -1,5 +1,5 @@
-// Calls, effects, `with`, `try` and equality (the second half of the expressions of
-// `expr.gm`; conditions and patterns are in `patterns.gm`).
+// Calls (direct, through function values and pointers), performing operations, the
+// runtime's handlers of the ambient effects, and equality.
 
 // ---------------------------------------------------------------------------------
 // Calls
@@ -117,7 +117,7 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string, arg_tys: []const
             chosen_spec = s;
             name = fg.g.queue_spec(f, s)
         } else {
-            name = fg.g.callee_name(f)
+            name = fg.g.fn_name(f)
         }
     }
     tys := list(Ty);

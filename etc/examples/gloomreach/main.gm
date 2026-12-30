@@ -6,6 +6,7 @@
 //                                   play SECONDS of a level without a window, then save
 //                                   the frame as a PPM image
 //   gloomreach --bench FRAMES       time the renderer without a window
+//   gloomreach --quit-after SECONDS skip the title and stop after this long (for testing)
 
 sdl :: import "etc/sdl"
 cli :: import "std/cli"

@@ -1,6 +1,6 @@
 # Editor support
 
-Gamma has three kinds of editor support, plus extensions that package them for VS Code and Zed. The three are independent, so you can use any of them alone.
+Gamma has three kinds of editor support: highlighting with a TextMate grammar, highlighting and more with a tree-sitter grammar, and a language server. They are independent, so you can use any of them alone. Extensions for VS Code and Zed and a mode for Emacs package them.
 
 | Piece | What it gives you | Where it is |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Gamma has three kinds of editor support, plus extensions that package them for V
 | Zed extension | The tree-sitter grammar's highlighting, outline and indentation in Zed, and the language server. | `editors/zed/` |
 | Language server | Diagnostics, hover, go to definition, find references, rename, completion, signature help, document symbols and formatting, for any editor with an LSP client. | `gamma lsp` |
 
-Source files use the extension `.gm`. The grammars follow the syntax of spec Appendix A.7.
+Source files use the extension `.gm`. The grammars follow the syntax of spec Appendix A.
 
 The Neovim setup below has been checked with Neovim 0.11.4 (tree-sitter highlighting,
 and diagnostics, hover and go to definition from the language server), and the Helix
@@ -38,7 +38,7 @@ The extension lives in `editors/vscode`. It is not on the Marketplace, so instal
 cd editors/vscode
 npm install
 npx @vscode/vsce package --skip-license
-code --install-extension gamma-lang-0.7.0.vsix
+code --install-extension gamma-lang-0.8.0.vsix
 ```
 
 Restart VS Code. Files ending in `.gm` open as Gamma. `gamma` code blocks in Markdown files are highlighted too.

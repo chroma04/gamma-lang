@@ -11,6 +11,7 @@ A **package** is a directory tree with a `gamma.toml` manifest at its root. This
 ```text
 $ gamma new hello
      Created package `hello` in hello
+     Initialized a git repository
 
 Next steps:
     gamma run hello
@@ -23,7 +24,7 @@ You get `gamma.toml`, a `main.gm` that prints a greeting and has a small functio
 
 The package name is the directory name with every character that is not a letter, digit or `_` replaced by `_` (`my-app` becomes `my_app`; `gamma new` and `gamma init` print a note when the name differs from the directory's). Give another with `--name=<name>`. A package name must be an identifier: letters, digits and `_`, not starting with a digit, because it is the first segment of an import path. It also cannot be a keyword, `_`, a builtin type name (`i32`, `bool`, `string`, ...), or `std` or `core`; if the directory name gives such a name, pass `--name`.
 
-Every package command finds its package by walking up from the directory you name (or the current one) to the nearest `gamma.toml`.
+`fetch`, `update`, `add` and `remove` find their package by walking up from the directory you name (or the current one) to the nearest `gamma.toml`.
 
 ## The manifest
 
@@ -40,7 +41,9 @@ blob = { url = "https://example.com/blob-1.2.0.tar.gz", sha256 = "9f86…" }
 sqlite = { path = "../sqlite", foreign = true }
 ```
 
-`[package]` holds the `name` and a semantic `version`. Both are optional. `[dependencies]` maps a name to a source. The name is what you write in `import "json"`, so it must be a valid name as well (the same rules as for a package name); it does not have to match the dependency's own package name. A `gamma.toml` that does not follow these rules is reported with its line, as in `gamma.toml:6: dependency `x` has an unknown key `colour``. Keys that are not listed here are errors inside a dependency, and ignored elsewhere, except in the `[build]` and `[profile.*]` tables (see [Build settings](#build-settings)), where an unknown key is an error too.
+`[package]` holds the `name` and a semantic `version`. Both are optional. `[dependencies]` maps a name to a source. The name is what you write in `import "json"`, so it must be a valid name as well (the same rules as for a package name); it does not have to match the dependency's own package name. A `gamma.toml` that does not follow these rules is reported with its line, as in `gamma.toml:6: dependency `x` has an unknown key `colour``. Keys that are not listed here are errors inside a dependency and in the `[build]` and `[profile.*]` tables (see [Build settings](#build-settings)); elsewhere they are ignored. An unknown rule in `[lint]` is an error too ([Lint levels](#lint-levels)).
+
+A `git` or `url` address must not start with `-` or contain spaces or control characters.
 
 ### Path dependencies
 
@@ -73,7 +76,7 @@ A git package is a package like any other: it needs its own `gamma.toml`, and it
 | `sha256 = "9f86…"` | The expected SHA-256 of the archive file (64 hexadecimal digits, as `sha256sum` prints it). If present, a download that hashes differently is refused |
 | `subdir = "path"` | The directory of the package inside the archive, if it is not the top |
 
-Gamma downloads the file with the `curl` command-line tool (so proxy settings and the system's certificate authorities apply, and `file://` URLs work), unpacks it into the cache, and locks the URL together with the hash of the file and a checksum of the unpacked tree. If the archive holds a single top-level directory (`blob-1.2.0/`), that directory is the package root. An archive whose paths would leave its directory, or that contains hard links or special files, is rejected, and so is a symbolic link that points outside the package (see below). A download that stalls for a minute fails, and an archive larger than 1 GiB, or one that unpacks to more than 4 GiB or a million entries, is rejected.
+Gamma downloads the file with the `curl` command-line tool (so proxy settings and the system's certificate authorities apply, and `file://` URLs work), unpacks it into the cache, and locks the URL together with the hash of the file and a checksum of the unpacked tree. If the archive holds a single top-level directory (`blob-1.2.0/`), that directory is the package root. An archive whose paths would leave its directory, or that contains hard links or special files, is rejected, and so is a symbolic link that points outside the package (see below). A download that stalls for a minute fails, and an archive larger than 1 GiB, or one with more than a million entries, is rejected.
 
 Nothing is downloaded again while the lock covers the URL and the cache has the files. `gamma update` re-downloads only if you changed the URL; a file that changes at the same URL is not noticed, which is why the lock stores its hash: a fresh cache that downloads different bytes fails with `the archive of dependency `blob` (…) has the SHA-256 …, but gamma.lock says …`. Put a new version at a new URL. Two packages that name one URL share it, and a `sha256` in one manifest must agree with the file.
 
@@ -149,7 +152,9 @@ Each git entry records the exact commit (`rev`), what the manifest asked for (`r
 
 **Commit `gamma.lock`** for programs, so that everyone who builds the program gets the same code. While the lock satisfies the manifest, a new tag or a moved branch in a repository changes nothing: the build keeps using the locked commit. When you edit a requirement, only the dependencies whose entry no longer satisfies it are resolved again; the rest stay put. `gamma update` is the way to move on.
 
-The checksum is SHA-256 over the package's files: the whole checkout or unpacked archive, or, for a package with a `subdir`, that directory and the directories of its path dependencies in the same repository (or archive), with paths still relative to the top of the repository. It is taken in order of path (with `/` separators, `.git` left out). A regular file contributes its path, a zero byte, its length as eight little-endian bytes, and its contents. A symbolic link contributes its path, a zero byte, eight `0xFF` bytes (a length no file has, so a link can never look like a file), the length of its target as eight little-endian bytes, and the target. A link must be relative and stay inside the package (`a/b -> ../c` is fine if `a/..` is still inside), also when it is resolved through other links of the package; for a package with a `subdir`, inside means inside the directories that are checksummed. One that points elsewhere makes the package unusable, because its contents would depend on the machine: ``the package contains the symbolic link `leak.txt` -> `/etc/passwd`, which points outside the package``. When Gamma has to create a checkout it compares the result with the lock, and refuses to use it on a mismatch: `checksum mismatch for package http (expected sha256:…, found sha256:…)`. The commit already fixes the content; the checksum also catches a lockfile that was edited and a cache that was tampered with. A checkout or unpacked archive that is already in the cache is hashed again, against the lock, each time the dependency is used (the cost is that of reading the package once). A lock written by a `gamma` that checksummed a package with a `subdir` over the whole repository still works: the old checksum is accepted, and the lock is rewritten with the new one (so `--locked` asks for an update once). The recorded `version` follows from the tag, so it is checked against the tag name: a plain run rewrites an edited `version`, and `--locked` fails with `gamma.lock needs to be updated`. An empty `gamma.lock` is treated as a missing one.
+The checksum is SHA-256 over the package's files: the whole checkout or unpacked archive, or, for a package with a `subdir`, that directory and the directories of its path dependencies in the same repository (or archive), with paths still relative to the top of the repository. It is taken in order of path (with `/` separators, `.git` left out). A regular file contributes its path, a zero byte, its length as eight little-endian bytes, and its contents. A symbolic link contributes its path, a zero byte, eight `0xFF` bytes (a length no file has, so a link can never look like a file), the length of its target as eight little-endian bytes, and the target. A link must be relative and stay inside the package (`a/b -> ../c` is fine if `a/..` is still inside), also when it is resolved through other links of the package; for a package with a `subdir`, inside means inside the directories that are checksummed. One that points elsewhere makes the package unusable, because its contents would depend on the machine: ``the package contains the symbolic link `leak.txt` -> `/etc/passwd`, which points outside the package``.
+
+When Gamma has to create a checkout it compares the result with the lock, and refuses to use it on a mismatch: `checksum mismatch for package http (expected sha256:…, found sha256:…)`. The commit already fixes the content; the checksum also catches a lockfile that was edited and a cache that was tampered with. A checkout or unpacked archive that is already in the cache is hashed again, against the lock, each time the dependency is used (the cost is that of reading the package once). For a package with a `subdir`, a lock whose checksum covers the whole repository is accepted too, and rewritten with the narrower one (so `--locked` asks for an update once). The recorded `version` follows from the tag, so it is checked against the tag name: a plain run rewrites an edited `version`, and `--locked` fails with `gamma.lock needs to be updated`. An empty `gamma.lock` is treated as a missing one.
 
 If a locked commit has disappeared from the repository (history was rewritten), Gamma says so and suggests `gamma update`.
 
@@ -189,7 +194,7 @@ Two options apply to `fetch` and to the commands that load a program, `check`, `
 Everything a build needs beyond the sources can be written in `gamma.toml`, so that building takes no long command line and a dependency that wraps a C library just works. All keys are optional:
 
 ```toml
-[build]                         # defaults for run, build, test and check
+[build]                         # defaults for run, build, test, bench and check
 mode = "checked"                # debug | checked | safe | fast
 debug-info = true               # as -g
 cflags = ["-O2"]                # extra C compiler options
@@ -203,9 +208,9 @@ lib-dirs = ["vendor/lib"]       # -L<dir>, relative to the package
 mode = "fast"
 ```
 
-**Profiles.** `[profile.<name>]` has the same keys as `[build]`. `--profile=<name>` (on `check`, `run`, `build` and `test`) applies the profile over `[build]`: a key the profile writes *replaces* the one in `[build]` (lists are replaced, not extended), and a key it leaves out keeps the `[build]` value. There are no built-in profiles and profiles do not inherit from each other; `release` and `dev` are only names. An unknown profile is an error that names the known ones.
+**Profiles.** `[profile.<name>]` has the same keys as `[build]`. `--profile=<name>` (on `check`, `run`, `build`, `test`, `bench`, `lint` and `fix`) applies the profile over `[build]`: a key the profile writes *replaces* the one in `[build]` (lists are replaced, not extended), and a key it leaves out keeps the `[build]` value. There are no built-in profiles and profiles do not inherit from each other; `release` and `dev` are only names. An unknown profile is an error that names the known ones.
 
-**Precedence**, from strongest to weakest: the command line (`--mode=…`, `-g`), the selected profile, `[build]`, the built-in defaults (Debug mode, no debug information). `mode` and `debug-info` affect `check` too, since programs can branch on `@target.mode` at compile time.
+**Precedence**, from strongest to weakest: the command line (`--mode=…`, `-g`), the selected profile, `[build]`, the built-in defaults (Debug mode, no debug information; `bench` defaults to Fast, but a `mode` in the manifest applies to it too). `mode` and `debug-info` affect `check` too, since programs can branch on `@target.mode` at compile time.
 
 **Flags.** `cflags` go to every C compiler invocation and `ldflags` to the link, before the environment's `CFLAGS` and `LDFLAGS`, so the user's environment can override a manifest. A Safe build or a cross build uses the same flags with its own compiler.
 
@@ -220,8 +225,8 @@ shim :: foreign "c" {
 }
 ```
 
-- A build (`build`, `run`, `test`, `bench`) compiles each C file with `-O2` (`-Og` in Debug mode, `-O0 -g` with debug information), `-fPIC`, `-pthread`, the package's `-I` directories and then the `cflags`, and links the objects with the program. `libs` become `-l` options and `lib-dirs` become `-L` options, with a run-time search path (`-Wl,-rpath`) for the same directories so the executable finds shared libraries there.
-- The interpreter (`gamma run --backend=interp`) cannot call C, so a package with C sources runs only through C.
+- A build (`build`, `run`, `test`, `bench`) compiles each C file with `-O2` (`-Og` in Debug mode; with debug information, `-g` is added and Debug mode uses `-O0`), `-fPIC`, `-pthread`, the package's `-I` directories and then the `cflags`, and links the objects with the program. `libs` become `-l` options and `lib-dirs` become `-L` options, with a run-time search path (`-Wl,-rpath`) for the same directories so the executable finds shared libraries there.
+- The interpreter cannot call C, so with `--backend=interp` a program that calls C is compiled and run instead.
 - Each C file is compiled once and its object kept in the cache (`native/`), named after the file's text, the compiler and the flags; the files it includes are recorded with it, so editing the file or one of its headers compiles it again. Without a cache directory (`GAMMA_CACHE_DIR=`) the C files are compiled again by every build. A program with C sources of its own is not kept in the cache of built programs.
 
 ## Lint levels
@@ -236,7 +241,7 @@ naming = "deny"
 
 ## The cache
 
-Fetched packages live in the same cache directory as compiled runtime objects: `$GAMMA_CACHE_DIR`, else `$XDG_CACHE_HOME/gamma`, else `~/Library/Caches/gamma` on macOS and `~/.cache/gamma` elsewhere (`gamma cache dir` prints it). When a build creates it, it is made private to you (mode 0700; on Windows `%LOCALAPPDATA%` is private already), since builds link and run what it holds. Under it:
+Fetched packages live in the same cache directory as compiled runtime objects: `$GAMMA_CACHE_DIR`, else `$XDG_CACHE_HOME/gamma`, else `%LOCALAPPDATA%\gamma` on Windows, `~/Library/Caches/gamma` on macOS and `~/.cache/gamma` elsewhere (`gamma cache dir` prints it). When a build creates it, it is made private to you (mode 0700; on Windows `%LOCALAPPDATA%` is private already), since builds link and run what it holds. Under it:
 
 | Path | Contents |
 | --- | --- |
@@ -303,9 +308,7 @@ The diagnostics are those of declarations: an unknown type in a signature, a cyc
 
 ```text
 $ cat square.gm
-square :: fn(x: i32) -> i32 {
-    return x * x
-}
+square :: fn(x: i32) -> i32 => x * x
 
 main :: fn() needs Out {
     print("{}\n", square(7))
@@ -314,13 +317,10 @@ $ gamma tir square.gm
 fn square@square.gm:1:1 named
   param 0 x: i32
   ret i32
-  block : never
-    expr
-      return 0 : never
-        binary Mul(Checked) : i32
-          local 0 x : i32
-          local 0 x : i32
-fn main@square.gm:5:1 named
+  binary Mul(Checked) : i32
+    local 0 x : i32
+    local 0 x : i32
+fn main@square.gm:3:1 named
   ret ()
   needs Out
   block : ()
@@ -346,7 +346,7 @@ fn square@square.gm:1:1 escapes 0
   %1 = load l0
   %2 = Mul(Checked) %0, %1
   return %2
-fn main@square.gm:5:1 escapes 0
+fn main@square.gm:3:1 escapes 0
   temp 0: i32
   ret ()
   %0 = call fn square (7:i32)
@@ -366,7 +366,6 @@ fn main@square.gm:5:1 escapes 0
 ## Summary
 
 - A package is a directory tree with a `gamma.toml`; `gamma new` and `gamma init` create one.
-- A URL (`git` or `url`) must not start with `-` or contain spaces or control characters.
 - A dependency is a `path`, a `git` repository with at most one of `version`, `tag`, `branch`, `rev`, or a `url` to a `.tar.gz` (optionally with its `sha256`).
 - `gamma.lock` records the commit (or archive hash) and checksum of every git and archive package; commit it.
 - `[lint]` sets the levels of `gamma lint`'s rules.

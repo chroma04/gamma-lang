@@ -33,7 +33,7 @@ pub Version :: struct {
     pub build: string = "",
 }
 
-/// Why text is not a version or requirement, with the byte offset of the problem.
+/// Why text is not a version or requirement, most with the byte offset of the problem.
 pub Error :: enum {
     Empty,
     BadNumber(usize),
@@ -203,7 +203,7 @@ pub MAX_COMPARATORS :: 8
 
 /// A version requirement: a list of comparators that must all hold.
 pub Req :: struct {
-    items: [8]Comparator,
+    items: [MAX_COMPARATORS]Comparator,
     count: usize,
 }
 
@@ -215,11 +215,11 @@ skip_space :: fn(s: string, i: usize) -> usize {
 
 /// Parses a requirement such as `>=1.2, <1.5` (see the module documentation).
 pub parse_req :: fn(text: string) -> Error!Req {
-    r := Req(items: [8]Comparator(..Comparator(op: .Wild, major: null, minor: null, patch: null, pre: "")), count: 0);
+    r := Req(items: [MAX_COMPARATORS]Comparator(..Comparator(op: .Wild, major: null, minor: null, patch: null, pre: "")), count: 0);
     i := skip_space(text, 0);
     if i is text.len { return !.Empty }
     while true {
-        if r.count is 8 { return !.TooManyComparators }
+        if r.count is MAX_COMPARATORS { return !.TooManyComparators }
         c := try comparator(text, &i);
         r.items[r.count] = c;
         r.count += 1;

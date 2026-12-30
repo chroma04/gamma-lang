@@ -184,7 +184,7 @@ arrow_if :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) needs Alloc {
 
 // --- prefer-or-and ---
 
-/// `text`, the source of `e`, parenthesized if it is an `and` or `or`, which would mix with
+/// `t`, the source of `e`, parenthesized if it is an `and` or `or`, which would mix with
 /// the one around it (§7.8).
 chain_operand :: fn(e: ^const ast.Expr, t: string) -> string needs Alloc {
     wrap := match e.kind {

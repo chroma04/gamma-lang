@@ -45,8 +45,8 @@ Mark :: struct {
     column: usize,
 }
 
-// The start of yaml_parser_t (libyaml 0.2), then room for the rest of it (480 bytes on 64-bit
-// systems).
+// The start of yaml_parser_t (libyaml 0.2), then room for more than the rest of it (the C
+// struct is 480 bytes on 64-bit systems).
 Parser :: struct {
     error: c.c_int,
     problem: ?cstring,
@@ -273,10 +273,13 @@ pub as_int :: fn(n: Node) -> ?i64 {
 /// A plain float (or integer), including `.inf`, `-.inf` and `.nan`, or `null` if not one.
 pub as_float :: fn(n: Node) -> ?f64 {
     t := plain(n) or return null;
-    if t is ".inf" or t is ".Inf" or t is ".INF" or t is "+.inf" { return math.inf }
-    if t is "-.inf" or t is "-.Inf" or t is "-.INF" { return -math.inf }
+    body := if t.len > 0 and t[0] in ('-', '+') => t[1..] else t;
+    if body in (".inf", ".Inf", ".INF") { return if t[0] is '-' => -math.inf else math.inf }
     if t is ".nan" or t is ".NaN" or t is ".NAN" { return math.nan }
     if i? = as_int(n) { return i.to(f64) }
+    // Without the dot, `inf` and `nan` are strings.
+    first := body.get(0) or return null;
+    if first is not '.' and first not in '0'..='9' { return null }
     str.parse_float(f64, t) or null
 }
 

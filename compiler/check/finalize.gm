@@ -75,7 +75,8 @@ check_obligation :: fn(cx: ^FnCx, o: Obligation) needs Load {
                 [1]string("to")
             };
             hint := " (§6.5)";
-            // Between a `#bits` struct and its integer, a private field may be what forbids it.
+            // Between a `#bits` struct and its integer, a field is what forbids it: a private
+            // one, or for a struct made from the integer, one with invalid bit patterns.
             hidden: string = if cx.s.bits_struct_ty(to) is from {
                 cx.s.hidden_reason(to, cx.module)
             } else if cx.s.bits_struct_ty(from) is to {
@@ -84,9 +85,7 @@ check_obligation :: fn(cx: ^FnCx, o: Obligation) needs Load {
                 ""
             };
             if hidden is not "" {
-                hint = hidden
-            } else if cx.s.bits_struct_ty(to) is from {
-                hint = str.format(": not every `{}` is a valid `{}`, since a field has a type with invalid bit patterns; build it with `{}(field: …)` (§5.10.5)", cx.show(from), cx.show(to), cx.show(to))
+                hint = if cx.s.any_bits_valid(to) => hidden else str.format("{}; build it with `{}(field: …)`", hidden, cx.show(to))
             } else if uv? = cx.s.union_variants(from) and tys.is_integer(to) {
                 hint = str.format(": the tag type of `{}` is `{}`, which `{}` does not hold every value of (§6.5)", cx.show(from), cx.show(uv.tag), cx.show(to))
             } else if .Result(e1, ok1) = tys.kind(from) and .Result(e2, ok2) = tys.kind(to) {
@@ -167,7 +166,7 @@ fin_expr :: fn(cx: ^FnCx, e: ^Expr) needs Load {
                 // The type may come from a conversion of a variable the literal flows into.
                 if span? = fixed_by {
                     t := cx.show(e.ty);
-                    d.add_label(span, str.format("this conversion gives the literal's variable the type `{}` (§6.5); `.trunc({})` or `.checked({})` would convert from its own type", t, t, t))
+                    d.add_label(span, str.format("this conversion gives the literal's variable the type `{}` (§6.5); `.wrap({})` or `.checked({})` would convert from its own type", t, t, t))
                 }
                 cx.s.emit(d)
             } else if cx.wide_chars.len > 0 and .Int(_, 8) = tys.kind(e.ty) and e.span in cx.wide_chars {

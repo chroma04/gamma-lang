@@ -420,7 +420,7 @@ jobs:
     # its own mode, has less of: Checked, where it optimizes, and Safe. The programs run under Wine.
     name: "Native: windows-x86_64 (emulated)"
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - name: Install MinGW-w64 and Wine
@@ -434,6 +434,11 @@ jobs:
         env:
           GAMMA_TEST_COMPILER: ${{ github.workspace }}/target/bootstrap/gamma
           GAMMA_TEST_LANE: windows-native
+        run: tools/test.sh lanes/
+      - name: Run tests in their own modes
+        env:
+          GAMMA_TEST_COMPILER: ${{ github.workspace }}/target/bootstrap/gamma
+          GAMMA_TEST_LANE: windows-native-debug
         run: tools/test.sh lanes/
       - name: Run tests as Safe builds
         env:
@@ -600,9 +605,10 @@ jobs:
 
   difftest:
     # Differential testing (tools/difftest): random well-typed programs must behave the same
-    # on the interpreter and on the C back end compiled by gcc and by clang. The first batch
-    # of seeds is fixed, so a failure there reproduces anywhere; the second moves with the run
-    # number, so successive runs cover new programs. A failing seed is printed with the three
+    # on the interpreter, on the C back end compiled by gcc and by clang, and on the native
+    # back end. The first batch
+    # of seeds is fixed, so a failure there reproduces anywhere; the later ones move with the
+    # run number, so successive runs cover new programs. A failing seed is printed with the
     # outputs and can be inspected with `difftest --print SEED`.
     name: "Fuzz: back ends"
     runs-on: ubuntu-latest
@@ -706,10 +712,10 @@ jobs:
           ./tools/bench-compare.sh "$RUNNER_TEMP/head-gamma" "$base" bench
 
   editors:
-    # The TextMate grammar's scope tests, and the tree-sitter grammar: its generated
-    # parser must be up to date, its corpus tests must pass, and it must parse every file
-    # of the standard library, the compiler, the tools, the examples and every
-    # conformance test the compiler accepts.
+    # The TextMate grammar's scope tests, the Emacs mode's tests, the Zed extension, and
+    # the tree-sitter grammar: its generated parser must be up to date, its corpus tests
+    # must pass, and it must parse every file of the standard library, the compiler, the
+    # tools, the examples and every conformance test the compiler accepts.
     name: "Check: editor grammars"
     runs-on: ubuntu-latest
     timeout-minutes: 20

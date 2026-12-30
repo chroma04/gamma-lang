@@ -74,6 +74,8 @@ pub get_i64 :: fn(b: []const u8) -> Error!Decoded(i64) {
     shift: u32 = 0;
     for i, byte in enumerate(b) {
         if shift > 63 { return !.Overflow }
+        // Of the tenth byte, bit 0 is the sign, and the others repeat it.
+        if shift is 63 and byte & 0x7f not in (0, 0x7f) { return !.Overflow }
         v |= i64(byte & 0x7f) <<% shift;
         shift += 7;
         if byte & 0x80 is 0 {

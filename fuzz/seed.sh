@@ -1,7 +1,7 @@
 #!/bin/sh
 # Fills fuzz/corpus/TARGET for every target: the repository's Gamma sources and manifests
-# (seed-sources.sh), and a few package archives for the archive target (a valid one and the kinds of
-# archive the unpacker must refuse).
+# (seed-sources.sh), and a few package archives for the archive target (valid ones and the
+# kinds of archive the unpacker must refuse).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)

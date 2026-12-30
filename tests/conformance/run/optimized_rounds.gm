@@ -140,8 +140,8 @@ all_of :: fn(T: type) needs Out where Int(T) {
     print("{} {}\n", @type_name(T), h)
 }
 
-/// Every place where a search can start and stop, on a stretch longer than the pages that memory
-/// has.
+/// Every place where a search can start and stop, on a stretch longer than a page of
+/// memory.
 searches :: fn(T: type) needs Out + Alloc where Int(T) {
     a := list(T);
     defer a.deinit();
