@@ -4,6 +4,8 @@ on:
   push:
     branches: [main, dev]
   pull_request:
+  # By hand, for a commit whose push started nothing: a release needs a run that passed.
+  workflow_dispatch:
 
 env:
   # Every job has a C compiler: its absence must fail the C lanes, not skip them.
