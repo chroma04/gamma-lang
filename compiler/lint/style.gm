@@ -245,7 +245,7 @@ prefer_or_and :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) -> bool 
 /// type (§6.3).
 typed_constant :: fn(w: ^Walk, b: ^const ast.Binding) needs Alloc {
     if b.kind is not .Const or b.ty is not null or b.names.len is not 1 { return }
-    .Call(callee, args, _) = b.init.kind else return;
+    .Call(callee, args) = b.init.kind else return;
     .Ident(ty) = callee.kind else return;
     if not is_scalar_type(ty.name) or args.len is not 1 { return }
     .Positional(arg) = args[0].kind else return;

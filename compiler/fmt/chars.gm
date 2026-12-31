@@ -4,14 +4,6 @@
 source :: import "../source"
 utext :: import "std/text"
 
-/// Whether `s` consists of spaces only (it may be empty).
-only_spaces :: fn(s: string) -> bool {
-    for b in s {
-        if b is not ' ' { return false }
-    }
-    true
-}
-
 /// Unicode's `White_Space` property.
 is_white :: fn(c: u32) -> bool => utext.is_space(c)
 
@@ -20,9 +12,6 @@ all_white :: fn(s: string) -> bool => utext.trim_start(s).len is 0
 
 /// `s` without trailing white space.
 trim_end :: fn(s: string) -> string => utext.trim_end(s)
-
-/// Whether `s` starts with a character that is not white space.
-starts_with_non_white :: fn(s: string) -> bool => s.len > 0 and utext.trim_start(s).len is s.len
 
 /// The number of leading characters of `line` that are white space.
 indent_of :: fn(line: string) -> usize => source.char_count(line[0..line.len - utext.trim_start(line).len])
@@ -33,9 +22,6 @@ last_line :: fn(s: string) -> string {
     while i > 0 and s[i - 1] is not '\n' { i -= 1 }
     s[i..s.len]
 }
-
-/// The column of byte offset `pos` in `text`, counting characters from the line start.
-column :: fn(text: string, pos: usize) -> usize => source.char_count(last_line(text[0..pos]))
 
 /// The byte offset where the line containing `pos` starts.
 line_start :: fn(text: string, pos: usize) -> usize {
@@ -68,6 +54,5 @@ test "characters and white space" {
     assert(source.char_offset("aé€", 2) is 3);
     assert(source.char_offset("ab", 9) is 2);
     assert(indent_of(" \t x") is 3);
-    assert(column("ab\nécd", 6) is 2);
     assert(last_line("a\nbc") is "bc")
 }

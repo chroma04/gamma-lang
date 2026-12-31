@@ -1,0 +1,650 @@
+// Expressions, types and patterns, which share one grammar here: the text has been parsed
+// already, so the walk only has to find the structure that lines are broken by.
+
+source :: import "../source"
+
+/// What an expression looks like, which decides how what holds it is laid out.
+Shape :: enum {
+    /// A name, a literal or the like, without a list to break.
+    Atom,
+    /// It ends in the brackets of a call or a list.
+    Call,
+    /// It ends in braces that keep their first line: a `match`, an `if` with blocks, a type.
+    Braces,
+    /// The same, with a block of statements or clauses that is on one line if it can be.
+    Body,
+    /// Operators of one level between operands.
+    Chain,
+    /// `if c => a else b`.
+    Choice,
+    /// Several expressions separated by `;`.
+    Sequence,
+    Other,
+}
+
+/// How tightly a binary operator binds, or 0.
+binding_power :: fn(k: TokenKind) -> u8 => match k {
+    .Keyword(.Is) => .Keyword(.In) => .Punct(.IsNot) => .Punct(.NotIn) => 1,
+    .Punct(.Lt) => .Punct(.Le) => .Punct(.Gt) => .Punct(.Ge) => 1,
+    .Punct(.DotDot) => .Punct(.DotDotEq) => 2,
+    .Punct(.Amp) => .Punct(.Pipe) => .Punct(.Tilde) => 3,
+    .Punct(.Shl) => .Punct(.Shr) => .Punct(.ShlWrap) => .Punct(.ShlSat) => .Punct(.ShlOpt) => 4,
+    .Punct(.Plus) => .Punct(.PlusWrap) => .Punct(.PlusSat) => .Punct(.PlusOpt) => 5,
+    .Punct(.Minus) => .Punct(.MinusWrap) => .Punct(.MinusSat) => .Punct(.MinusOpt) => 5,
+    .Punct(.Star) => .Punct(.StarWrap) => .Punct(.StarSat) => .Punct(.StarOpt) => 6,
+    .Punct(.Slash) => .Punct(.Percent) => 6,
+    _ => 0,
+}
+
+COMPARISON: u8 : 1
+RANGE: u8 : 2
+
+/// Whether a token ends every expression before it.
+ends_expr :: fn(k: TokenKind) -> bool => match k {
+    .Eof => .Keyword(.Else) => .Keyword(.And) => .Keyword(.Or) => true,
+    .Punct(x) => x in (.Semi, .Comma, .RParen, .RBracket, .RBrace, .FatArrow),
+    _ => false,
+}
+
+/// An expression that is the head of a construct whose body begins at the first `{` or `=>`.
+head :: fn(p: ^Fmt) -> Shape needs Alloc {
+    old := p.no_brace;
+    p.no_brace = true;
+    defer p.no_brace = old;
+    p.expr()
+}
+
+/// An expression: operands joined by `and` or `or`.
+expr :: fn(p: ^Fmt) -> Shape needs Alloc {
+    m := p.mark();
+    shape := p.not_expr();
+    g: u32 = 0;
+    // Whether the operators have a line break before them.
+    breaks := false;
+    while p.at_kw(.Or) or (p.at_kw(.And) and not p.no_and) {
+        if g is 0 {
+            g = p.open_at(m);
+            p.indent(g)
+        }
+        shape = .Chain;
+        braces := p.kind(1) is .Punct(.LBrace) and not p.no_brace;
+        // The braces of `a or { … }` and `a or e => { … }` stay on the line of `a`.
+        captures := not p.no_brace and p.kind(2) is .Punct(.FatArrow) and p.kind(3) is .Punct(.LBrace);
+        if not braces and not captures {
+            p.line(g);
+            breaks = true
+        }
+        p.tok();
+        if braces {
+            if p.arms_ahead() { p.arms() } else { p.block() }
+            continue
+        }
+        if not p.no_brace and p.kind(1) is .Punct(.FatArrow) and p.kind() in (.Ident(_), .Underscore) {
+            p.tok();
+            p.tok();
+            _ = p.arrow_body(false);
+            continue
+        }
+        _ = p.not_expr()
+    }
+    if g is not 0 { p.end_chain(g, breaks) }
+    if breaks or g is 0 => shape else .Other
+}
+
+/// Whether the `{` here begins match arms: a `=>` follows its first pattern.
+arms_ahead :: fn(p: ^const Fmt) -> bool => p.pattern_ahead(1)
+
+/// Whether a pattern followed by `=>` or `where` begins `n` tokens ahead.
+pattern_ahead :: fn(p: ^const Fmt, n: usize) -> bool {
+    i := p.cur + n;
+    begin := i;
+    while i < p.infos.len {
+        match p.toks[i].kind {
+            .Ident("where") where i > begin and p.toks[i - 1].kind is not .Punct(.Dot) => return true,
+            .Ident(_) => .Underscore => .Int(_) => .Float(_) => .Str(_) => {}
+            .Keyword(k) => if k not in (.True, .False, .Null) { return false }
+            .Punct(.FatArrow) => return i > begin,
+            .Punct(.LParen) => { i = usize(p.mate[i]) }
+            .Punct(x) => if x not in (.Dot, .DotDot, .DotDotEq, .Minus, .Question, .Bang) { return false }
+            _ => return false,
+        }
+        i += 1
+    }
+    false
+}
+
+not_expr :: fn(p: ^Fmt) -> Shape needs Alloc {
+    if not p.at_kw(.Not) { return p.binary(1) }
+    p.tok();
+    _ = p.not_expr();
+    .Atom
+}
+
+/// Operands joined by operators that bind at least as tightly as `power`. The operators of
+/// one level begin the lines when they do not fit on one.
+binary :: fn(p: ^Fmt, power: u8) -> Shape needs Alloc {
+    m := p.mark();
+    shape := p.prefix();
+    g: u32 = 0;
+    level: u8 = 0;
+    // Whether the operators of the group have a line break before them.
+    breaks := false;
+    while true {
+        b := binding_power(p.kind());
+        if b is 0 or b < power { break }
+        if b is not level {
+            if g is not 0 { p.end_chain(g, breaks) }
+            g = p.open_at(m);
+            p.indent(g);
+            level = b;
+            breaks = false
+        }
+        shape = .Chain;
+        if b is RANGE {
+            p.tight(true, true)
+        } else {
+            p.tight(false, false);
+            // A list on the right breaks instead of the line before the operator.
+            list := p.kind(1) is .Punct(.LParen);
+            if not (b is COMPARISON and list) {
+                p.line(g);
+                breaks = true
+            }
+        }
+        p.tok();
+        // `a[lo..]`
+        if ends_expr(p.kind()) { continue }
+        _ = p.binary(b + 1)
+    }
+    if g is not 0 { p.end_chain(g, breaks) }
+    shape
+}
+
+end_chain :: fn(p: ^Fmt, g: u32, breaks: bool) needs Alloc {
+    if not breaks { p.policy(g, .Hug) }
+    p.dedent(g);
+    p.close(g);
+    p.chain = if breaks => g else 0
+}
+
+/// An operand after any number of prefix operators and type prefixes.
+prefix :: fn(p: ^Fmt) -> Shape needs Alloc {
+    array := false;
+    type_prefix := false;
+    begin := p.cur;
+    while true {
+        match p.kind() {
+            .Punct(.Minus) => .Punct(.Tilde) => .Punct(.Amp) => .Punct(.Bang) => {
+                p.tight(false, true);
+                p.tok()
+            }
+            .Punct(.Question) => .Punct(.Caret) => {
+                p.tight(false, true);
+                p.tok();
+                type_prefix = true
+            }
+            .Punct(.LBracket) => {
+                p.tight(false, true);
+                p.brackets();
+                array = true;
+                type_prefix = true
+            }
+            .Punct(.DotDot) => .Punct(.DotDotEq) => {
+                p.tight(false, true);
+                p.tok();
+                if ends_expr(p.kind()) { return .Atom }
+            }
+            .Keyword(.Try) => p.tok(),
+            .Attribute(_) => p.attribute(),
+            .Ident("const") where type_prefix => p.tok(),
+            _ => break,
+        }
+    }
+    if p.own_line is begin { p.own_line = p.cur }
+    if p.declared is begin { p.declared = p.cur }
+    p.postfix(array)
+}
+
+/// `[ … ]`: a subscript, or a type prefix.
+brackets :: fn(p: ^Fmt) needs Alloc {
+    old := (p.no_brace, p.no_and);
+    p.no_brace = false;
+    p.no_and = false;
+    defer {
+        p.no_brace = old.0;
+        p.no_and = old.1
+    }
+    end := usize(p.mate[p.cur]);
+    p.tok();
+    while p.cur < end {
+        before := p.cur;
+        if p.at(.Caret) { p.tok() } else { _ = p.expr() }
+        if p.cur is before { p.tok() }
+    }
+    p.tok()
+}
+
+/// `#name` or `#name(args)`.
+attribute :: fn(p: ^Fmt) needs Alloc {
+    p.tok();
+    if p.at(.LParen) { _ = p.bracketed(ListStyle(), fn() -> Shape needs Alloc => p.argument()) }
+}
+
+/// Whether the token after a `!` begins the success type of a result type.
+success_type_ahead :: fn(p: ^const Fmt) -> bool {
+    next := p.kind(1);
+    if .Ident(name) = next {
+        after := p.kind(2);
+        if after in (.Punct(.ColonColon), .Punct(.ColonEq), .Punct(.Colon)) { return false }
+        if after is .Str(_) and name in ("test", "bench") { return false }
+        if after is .Ident(_) and name is "handler" { return false }
+        // `T.f :: fn(…)`
+        if after is .Punct(.Dot) and p.kind(4) is .Punct(.ColonColon) { return false }
+        return name not in ("needs", "where", "on") or after is .Punct(.Dot)
+    }
+    type_follows(p.toks, p.cur + 1) or next in (.Punct(.LParen), .Keyword(.Fn), .Keyword(.Struct), .Keyword(.Enum), .Keyword(.Union)) or
+        (next is .Punct(.Caret) and p.kind(2) is .Keyword(.Fn))
+}
+
+/// An operand and its postfix operators. The calls of a chain of three or more methods go
+/// on lines of their own when they do not fit on one.
+postfix :: fn(p: ^Fmt, array: bool) -> Shape needs Alloc {
+    m := p.mark();
+    begin := p.cur;
+    shape := p.primary();
+    // A form that ends at its `}` takes no postfix operators.
+    if shape in (.Braces, .Body, .Choice) or p.cur is begin { return shape }
+    g: u32 = 0;
+    calls := 0;
+    named := p.cur is begin + 1 and p.toks[begin].kind is .Ident(_);
+    while true {
+        match p.kind() {
+            .Punct(.LParen) => {
+                p.tight(true, true);
+                _ = p.bracketed(ListStyle(fill: array), fn() -> Shape needs Alloc => p.argument());
+                shape = .Call;
+                named = false
+            }
+            .Punct(.LBracket) => {
+                p.tight(true, true);
+                p.brackets();
+                shape = .Atom;
+                named = false
+            }
+            .Punct(.Dot) => {
+                p.tight(p.infos[p.cur].tb or p.toks[p.cur - 1].kind is not .Int(_), p.infos[p.cur].ta);
+                if p.kind(2) is .Punct(.LParen) {
+                    calls += 1;
+                    if not named {
+                        if g is 0 {
+                            g = p.open_at(m);
+                            p.indent(g)
+                        }
+                        p.line(g)
+                    }
+                }
+                p.tok();
+                p.tok();
+                shape = .Atom
+            }
+            .Punct(.Question) => .Punct(.Caret) => {
+                p.tight(true, false);
+                p.tok()
+            }
+            .Punct(.Bang) => {
+                result := p.success_type_ahead();
+                p.tight(true, result);
+                p.tok();
+                if result {
+                    shape = p.prefix();
+                    break
+                }
+            }
+            _ => break,
+        }
+    }
+    if g is not 0 {
+        if calls < 3 { p.policy(g, .Hug) }
+        p.dedent(g);
+        p.close(g)
+    }
+    shape
+}
+
+primary :: fn(p: ^Fmt) -> Shape needs Alloc {
+    match p.kind() {
+        .Ident(name) => {
+            if p.kind(1) is .Punct(.Colon) and p.kind(2) in (.Keyword(.For), .Keyword(.While), .Keyword(.With)) {
+                p.tok();
+                p.tok();
+                return p.primary()
+            }
+            if name is "handler" and p.kind(1) is .Ident(_) { return p.handler() }
+            if name is "foreign" and p.kind(1) is .Str(_) { return p.foreign() }
+            p.tok()
+        }
+        .Punct(.LParen) => return p.parens(),
+        .Punct(.Dot) => {
+            p.tight(p.infos[p.cur].tb, true);
+            p.tok();
+            p.tok()
+        }
+        .Punct(.LBrace) => {
+            p.block();
+            return .Body
+        }
+        .Keyword(k) => match k {
+            .Fn => return p.function(),
+            .Struct => .Union => .Enum => .Effect => return p.type_literal(),
+            .If => return p.if_expr(),
+            .Match => {
+                p.tok();
+                _ = p.head();
+                p.arms();
+                return .Braces
+            }
+            .For => .While => .With => return p.loop_expr(),
+            .When => {
+                p.when_expr();
+                return .Braces
+            }
+            .Return => {
+                p.tok();
+                if not ends_expr(p.kind()) { return p.elem() }
+            }
+            .Break => {
+                p.tok();
+                // A label.
+                if p.kind() is .Ident(_) and not ends_expr(p.kind(1)) and binding_power(p.kind(1)) is 0 and
+                    p.kind(1) not in (.Punct(.Dot), .Punct(.LParen), .Punct(.LBracket), .Punct(.Question), .Punct(.Caret), .Punct(.Bang)) { p.tok() }
+                if not ends_expr(p.kind()) { return p.elem() }
+            }
+            .Continue => {
+                p.tok();
+                if p.kind() is .Ident(_) { p.tok() }
+            }
+            .Import => {
+                p.tok();
+                p.tok()
+            }
+            .Not => return p.not_expr(),
+            _ => p.tok(),
+        }
+        _ => if not ends_expr(p.kind()) { p.tok() }
+    }
+    .Atom
+}
+
+// ----- lists -----
+
+/// How a bracketed list is laid out.
+ListStyle :: struct {
+    /// Short items fill the lines.
+    fill: bool = false,
+    /// A list of declarations: blank lines are kept, and an item that ends at its `}` has no
+    /// `,` after it.
+    members: bool = false,
+    /// `(a,)` is not `(a)`.
+    tuple: bool = false,
+    /// The list is broken if it has as many items.
+    most: usize = NONE,
+    forced: bool = false,
+}
+
+/// The widest an item of a list that fills its lines may be, and the widest call in one.
+FILL_WIDTH: usize : 40
+
+FILL_CALL_WIDTH: usize : 20
+
+/// The bracketed list that begins here: on one line, or with every item on its own and a `,`
+/// after each. `write` writes an item. Returns the group of the list.
+bracketed :: fn(p: ^Fmt, o: ListStyle, write: fn() -> Shape needs Alloc) -> u32 needs Alloc {
+    old := (p.no_brace, p.no_and);
+    p.no_brace = false;
+    p.no_and = false;
+    defer {
+        p.no_brace = old.0;
+        p.no_and = old.1
+    }
+    end := usize(p.mate[p.cur]);
+    p.tok();
+    if p.cur is end and not p.commented() {
+        p.tok();
+        return 0
+    }
+    g := p.open(o.members);
+    p.indent(g);
+    if o.forced { p.force(g) }
+    if p.cur is end {
+        p.close_line(g);
+        p.close(g);
+        p.tok();
+        return g
+    }
+    plain := not p.commented();
+    // A comment for the formatter goes on a line of its own.
+    if c? = p.comments.first() and is_directive(c.text) { p.comments[0].own = true }
+    p.line(g);
+    if p.grid is p.cur {
+        p.use_directive();
+        p.grid_rows(g, end, write);
+        return g
+    }
+    count: usize = 0;
+    shape: Shape = .Other;
+    named := false;
+    several := false;
+    // Whether the items before the last are names and literals.
+    names := true;
+    fill := o.fill;
+    // The arguments after a format string fill the lines too.
+    format := p.kind() is .Str(_) and not o.members and not o.fill and not is_line_string(p.infos[p.cur].text);
+    before := p.breaks;
+    lines := list(usize);
+    defer lines.deinit();
+    while p.cur < end {
+        first := p.cur;
+        named = named or (p.kind() is .Ident(_) and p.kind(1) is .Punct(.Colon));
+        begin := p.ops.len;
+        breaks := p.breaks;
+        p.own_line = p.cur;
+        shape = p.item(write);
+        if p.cur is first { p.tok() }
+        count += 1;
+        width := p.width_from(begin);
+        short := shape in (.Atom, .Call) and p.breaks is breaks;
+        fill = fill and short and width <= (if shape is .Atom => FILL_WIDTH else FILL_CALL_WIDTH);
+        format = format and (count is 1 or (short and width <= FILL_WIDTH));
+        ended := o.members and ends_at_brace(p, first);
+        comma := p.drop(.Comma);
+        if p.cur >= end {
+            if count is 1 and o.tuple and comma {
+                p.sep(",")
+            } else if not ended and p.ops[p.ops.len - 1].kind is not .LineString {
+                p.push(Op(kind: .LastComma, text: ",", arg: g))
+            }
+            break
+        }
+        several = several or p.breaks is not breaks;
+        names = names and shape is .Atom;
+        if not ended { p.sep(",") }
+        lines.push(p.ops.len);
+        p.line(g, o.members)
+    }
+    // An item other than the last that takes several lines breaks the list; the last one, or
+    // the only one, begins on the line of the bracket.
+    if several or (named and count > 1 and p.breaks is not before) or count >= o.most { p.force(g) }
+    plain = plain and not p.commented();
+    // The names of an enum that has comments go one to a line.
+    if o.members and p.breaks is not before { fill = false }
+    if (fill or format) and not named {
+        rows := if fill => 0 else lines.len.min(1);
+        for i in lines.items[rows..] {
+            if p.ops[i].kind is .Line and p.ops[i + 1].kind is not .Own { p.ops[i].kind = .Fill }
+        }
+    }
+    if count is 1 and plain and not o.members {
+        match shape {
+            .Call => .Braces => .Body => p.policy(g, .Hug),
+            .Atom => p.policy(g, .IfHelps),
+            _ => {}
+        }
+    } else if shape is .Body and not named {
+        p.groups[usize(g)].last = p.last_block
+    } else if shape is .Call and not named and names and not o.fill {
+        p.groups[usize(g)].last = p.last_list
+    }
+    p.close_line(g);
+    p.close(g);
+    p.tok();
+    p.last_list = g;
+    g
+}
+
+/// Whether what began at the token `first` is a form that ends at the `}` written last, after
+/// which a separator may be left out.
+ends_at_brace :: fn(p: ^const Fmt, first: usize) -> bool => p.prev is "}" and block_like(p.toks, p.body_start(first))
+
+/// The first token of the body of an arm or a clause that begins at `first`: what follows its
+/// last `=>` outside brackets, or `first`.
+body_start :: fn(p: ^const Fmt, first: usize) -> usize {
+    if p.arm_body > first and p.arm_body < p.cur => p.arm_body else first
+}
+
+/// Whether the token `i` begins a form that ends at its `}`.
+block_like :: fn(toks: []const Token, i: usize) -> bool => match kind_at(toks, i) {
+    .Keyword(k) => k in (.If, .Match, .While, .For, .With, .When) or (k in (.Defer, .Errdefer) and is_punct(kind_at(toks, i + 1), .LBrace)),
+    .Punct(.LBrace) => true,
+    .Ident(_) => is_punct(kind_at(toks, i + 1), .Colon) and is_label_colon(toks, i + 1),
+    _ => false,
+}
+
+/// The width of what was written from the operation `begin` on, on one line.
+width_from :: fn(p: ^const Fmt, begin: usize) -> usize {
+    n: usize = 0;
+    for o in p.ops[begin..] {
+        if o.space { n += 1 }
+        if o.kind in (.Text, .LineString, .Verbatim) { n += source.char_count(o.text) }
+    }
+    n
+}
+
+/// The items of a list after `// fmt: grid N`: `N` in a row, in columns.
+grid_rows :: fn(p: ^Fmt, g: u32, end: usize, write: fn() -> Shape needs Alloc) needs Alloc {
+    n := p.grid_width;
+    p.force(g);
+    // The padding before and after each item, and its width.
+    cells := list((usize, usize, usize));
+    defer cells.deinit();
+    held := list(Pending);
+    defer held.deinit();
+    numbers := true;
+    while p.cur < end {
+        first := p.cur;
+        groups := p.groups.len;
+        breaks := p.breaks;
+        before := p.ops.len;
+        p.push(Op(kind: .Pad));
+        _ = write();
+        if p.cur is first { p.tok() }
+        if p.breaks is not breaks { p.fail(p.infos[first].lo, "an item of a `// fmt: grid` list must fit on one line") }
+        for i in groups..p.groups.len { p.groups[i].policy = .Hug }
+        last := p.infos[p.cur - 1];
+        numbers = numbers and p.toks[p.cur - 1].kind in (.Int(_), .Float(_)) and last.text[0] is not '\'' and p.cur - first <= 2;
+        width := p.width_from(before);
+        _ = p.drop(.Comma);
+        p.sep(",");
+        cells.push((before, p.ops.len, width));
+        p.push(Op(kind: .Pad));
+        p.look();
+        held.extend(p.comments.items);
+        p.comments.clear();
+        if p.cur < end and cells.len % n is 0 {
+            p.comments.extend(held.items);
+            held.clear();
+            p.line(g)
+        }
+    }
+    for column in 0..n {
+        widest: usize = 0;
+        i := column;
+        while i < cells.len {
+            widest = widest.max(cells[i].2);
+            i += n
+        }
+        i = column;
+        while i < cells.len {
+            c := cells[i];
+            last := column + 1 is n or i + 1 is cells.len;
+            pad := (widest - c.2).to(u32);
+            if numbers { p.ops[c.0].arg = pad } else if not last { p.ops[c.1].arg = pad }
+            i += n
+        }
+    }
+    p.comments.extend(held.items);
+    p.close_line(g);
+    p.close(g);
+    p.tok()
+}
+
+/// An argument or the element of a tuple: `e`, `name: e` or `..e`.
+argument :: fn(p: ^Fmt) -> Shape needs Alloc {
+    if p.kind(1) is .Punct(.Colon) and not is_label_colon(p.toks, p.cur + 1) {
+        p.tok();
+        p.tight(true, false);
+        p.tok()
+    }
+    p.sequence()
+}
+
+/// `(e)`, a tuple or the list of a tuple type.
+parens :: fn(p: ^Fmt) -> Shape needs Alloc {
+    end := usize(p.mate[p.cur]);
+    several := p.has_comma(end) or (p.kind(1) is .Ident(_) and p.kind(2) is .Punct(.Colon) and not is_label_colon(p.toks, p.cur + 2));
+    if several or p.cur + 1 is end {
+        _ = p.bracketed(ListStyle(fill: true, tuple: true), fn() -> Shape needs Alloc => p.argument());
+        return .Call
+    }
+    old := (p.no_brace, p.no_and);
+    p.no_brace = false;
+    p.no_and = false;
+    p.tok();
+    _ = p.sequence();
+    p.no_brace = old.0;
+    p.no_and = old.1;
+    while p.cur < end { p.tok() }
+    p.tok();
+    .Atom
+}
+
+/// Whether a `,` is directly inside the brackets that begin here.
+has_comma :: fn(p: ^const Fmt, end: usize) -> bool {
+    i := p.cur + 1;
+    while i < end {
+        if p.infos[i].open {
+            i = usize(p.mate[i])
+        } else if p.toks[i].kind is .Punct(.Comma) {
+            return true
+        }
+        i += 1
+    }
+    false
+}
+
+/// Elements separated by `;` where no braces are around them.
+sequence :: fn(p: ^Fmt) -> Shape needs Alloc {
+    m := p.mark();
+    shape := p.elem();
+    if not p.drop(.Semi) or ends_expr(p.kind()) { return shape }
+    g := p.open_at(m);
+    while true {
+        p.sep(";");
+        p.line(g);
+        before := p.cur;
+        _ = p.elem();
+        if p.cur is before { p.tok() }
+        if not p.drop(.Semi) or ends_expr(p.kind()) { break }
+    }
+    p.close(g);
+    .Sequence
+}

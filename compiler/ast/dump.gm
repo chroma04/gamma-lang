@@ -396,10 +396,9 @@ dump_expr :: fn(e: ^const Expr) -> Sx needs Alloc {
         .Unwrap(x) => node1("unwrap", dump_expr(x)),
         .Bang(lhs, rhs) => node2("bang", dump_expr(lhs), dump_expr(rhs)),
         .Deref(x) => node1("deref", dump_expr(x)),
-        .Call(callee, args, trailing_comma) => {
+        .Call(callee, args) => {
             v.push(dump_expr(callee));
             for a in args { v.push(dump_arg(&a)) }
-            if trailing_comma { v.push(.Atom("trailing-comma")) }
             node("call", v)
         }
         .Index(base, index) => node2("index", dump_expr(base), dump_expr(index)),

@@ -255,7 +255,7 @@ classify :: fn(w: ^Walker, e: ^const ast.Expr) -> Base needs Alloc => match e.ki
         Base.Value
     }
     // `List(i32).new()`: a generic type applied to arguments.
-    .Call(callee, _, _) => {
+    .Call(callee, _) => {
         if .Type(d) = w.classify(callee) { return Base.Type(d) }
         Base.Value
     }
@@ -293,7 +293,7 @@ expr :: fn(w: ^Walker, e: ^const ast.Expr) needs Alloc {
             w.pop_scope()
         }
         .Field(base, name) => w.field(e, base, name),
-        .Call(callee, args, _) => w.call(e, callee, args),
+        .Call(callee, args) => w.call(e, callee, args),
         .FnType(sg) => w.sig(sg),
         .Struct(_) => w.type_literal(e),
         .Union(_) => w.type_literal(e),

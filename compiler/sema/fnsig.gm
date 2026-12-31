@@ -353,7 +353,7 @@ pub(package) resolve_effect_list :: fn(s: ^Sema, module: usize, list_: []const a
 is_effect_sum :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> bool needs Load {
     first := effect_terms(e)[0];
     head := first;
-    if .Call(callee, _, _) = first.kind { head = callee }
+    if .Call(callee, _) = first.kind { head = callee }
     d: ?usize = null;
     match head.kind {
         .Ident(id) => { d = s.lookup_module_name(module, id.name) }
@@ -387,7 +387,7 @@ pub(package) resolve_effect_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Exp
         return null
     }
     // `E(T1, …)`: an instantiation of a generic effect.
-    if .Call(callee, args, _) = e.kind {
+    if .Call(callee, args) = e.kind {
         base := s.resolve_effect_ref(module, callee) or return null;
         params := s.effects[base.eff].params;
         // Effect-set parameters may be left out at the end; they are then empty.

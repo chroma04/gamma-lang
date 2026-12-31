@@ -1,0 +1,312 @@
+// The second half of the layout: decides which groups of the operations are broken, and
+// writes the text.
+
+source :: import "../source"
+utext :: import "std/text"
+
+/// The width of a line, in characters. Only what cannot be broken is wider.
+WIDTH :: usize(100)
+
+INDENT :: usize(4)
+
+/// Something put into the text after it is written, at the offset `at`.
+Patch :: struct {
+    at: usize,
+    /// A blank line, or the spaces that align a comment.
+    text: Added,
+}
+
+Added :: enum {
+    Line,
+    Spaces(usize),
+}
+
+/// A comment at the end of a line, until the comments of the lines around it are aligned.
+Tail :: struct {
+    at: usize,
+    column: usize,
+    line: usize,
+    indent: usize,
+}
+
+/// The place between two declarations of a list, or the start of its first.
+Border :: struct {
+    at: usize,
+    line: usize,
+    blank: bool,
+    /// The declaration before it takes several lines.
+    several: bool,
+}
+
+Printer :: struct {
+    ops: []Op,
+    groups: []Group,
+    out: List(u8),
+    /// The width of the current line, and the indentation of the next.
+    column: usize = 0,
+    indent: usize = 0,
+    /// The number of the current line.
+    line: usize = 0,
+    /// Nothing is on the current line yet.
+    empty: bool = true,
+    /// A line break must come before any other text.
+    ended: bool = false,
+    patches: List(Patch),
+    /// The comments of the lines just before, to be aligned.
+    tails: List(Tail),
+    /// The last border of every list of declarations.
+    borders: []?Border,
+}
+
+print_ops :: fn(p: ^Fmt) -> List(u8) needs Alloc {
+    borders := list(?Border);
+    for _ in 0..usize(p.lists) + 1 { borders.push(null) }
+    w := Printer(ops: p.ops.items, groups: p.groups.items, out: list(u8), patches: list(Patch), tails: list(Tail), borders: borders.items);
+    if p.src.starts_with(BOM) { w.out.extend(BOM) }
+    for i in 0..w.ops.len { w.step(i) }
+    if not w.empty { w.newline(false) }
+    w.align_tails();
+    w.patched()
+}
+
+step :: fn(w: ^Printer, i: usize) needs Alloc {
+    o := w.ops[i];
+    g := usize(o.opens);
+    while g is not 0 {
+        w.decide(g, i);
+        g = usize(w.groups[g].next)
+    }
+    arg := usize(o.arg);
+    match o.kind {
+        .Text => w.text(o.text, o.space),
+        .Own => {
+            w.text(o.text, false);
+            w.ended = true
+        }
+        .Line => .LineIf => if w.groups[arg].mode is .Broken { w.newline(o.blank) } else if o.space { w.space() }
+        .Fill => {
+            if w.groups[arg].mode is .Broken and (o.blank or not w.item_fits(i)) {
+                w.newline(o.blank)
+            } else if o.space {
+                w.space()
+            }
+        }
+        .Hard => w.newline(o.blank),
+        .Edge => w.edge(arg, o.blank, false),
+        .EdgeEnd => w.edge(arg, false, true),
+        .Close => {}
+        .Indent => if w.groups[arg].mode is .Broken { w.indent += INDENT }
+        .Dedent => if w.groups[arg].mode is .Broken { w.indent -= INDENT }
+        .LastComma => if w.groups[arg].mode is .Broken { w.text(o.text, false) }
+        .Comment => w.comment(o.text),
+        .LineString => {
+            w.text("", o.space);
+            write_line_string(&w.out, o.text);
+            for b in o.text {
+                if b is '\n' { w.line += 1 }
+            }
+            w.ended = true
+        }
+        .Verbatim => w.verbatim(o.text, arg),
+        .Pad => for _ in 0..arg { w.space() }
+    }
+}
+
+// ----- text -----
+
+text :: fn(w: ^Printer, s: string, space: bool) needs Alloc {
+    if w.ended { w.newline(false) }
+    if w.empty {
+        push_spaces(&w.out, w.indent);
+        w.column = w.indent;
+        w.empty = false
+    } else if space {
+        w.space()
+    }
+    w.out.extend(s);
+    w.column += source.char_count(s)
+}
+
+space :: fn(w: ^Printer) needs Alloc {
+    if w.empty { w.text("", false) }
+    w.out.push(' ');
+    w.column += 1
+}
+
+newline :: fn(w: ^Printer, blank: bool) needs Alloc {
+    if not w.empty {
+        w.out.push('\n');
+        w.line += 1;
+        w.empty = true;
+        w.column = 0
+    }
+    w.ended = false;
+    if blank and not w.out.items.ends_with("\n\n") {
+        w.out.push('\n');
+        w.line += 1
+    }
+}
+
+/// A comment at the end of the line.
+comment :: fn(w: ^Printer, s: string) needs Alloc {
+    if not w.empty and not w.ended {
+        if t? = w.tails.last() and (t.line + 1 is not w.line or t.indent is not w.indent) { w.align_tails() }
+        w.tails.push(Tail(at: w.out.len, column: w.column, line: w.line, indent: w.indent));
+        w.space()
+    }
+    w.text(s, false);
+    w.ended = true
+}
+
+/// Puts the comments at the ends of consecutive lines in one column.
+align_tails :: fn(w: ^Printer) needs Alloc {
+    widest: usize = 0;
+    for t in w.tails { widest = widest.max(t.column) }
+    for t in w.tails {
+        if t.column < widest { w.patches.push(Patch(at: t.at, text: .Spaces(widest - t.column))) }
+    }
+    w.tails.clear()
+}
+
+/// Copies source text whose first line was indented by `from` spaces.
+verbatim :: fn(w: ^Printer, s: string, from: usize) needs Alloc {
+    to := w.indent;
+    rest := s;
+    first := true;
+    while true {
+        end := line_end(rest, 0);
+        l := rest[..end];
+        if l.ends_with("\r") { l = l[..l.len - 1] }
+        if first {
+            w.text(l, false)
+        } else {
+            w.newline(false);
+            own := indent_of(l);
+            if own < l.len {
+                w.indent = (own + to) -| from;
+                w.text(utext.trim_start(l), false)
+            } else {
+                w.out.push('\n');
+                w.line += 1
+            }
+        }
+        first = false;
+        if end is rest.len { break }
+        rest = rest[end + 1..]
+    }
+    w.indent = to
+}
+
+// ----- declarations -----
+
+/// The border after a declaration: a blank line goes there if the declaration before or after
+/// it takes several lines, else if the source has one.
+edge :: fn(w: ^Printer, id: usize, blank, end: bool) needs Alloc {
+    several := false;
+    if b? = w.borders[id] {
+        several = w.line > b.line;
+        if not b.blank and b.at > 0 and (several or b.several) { w.patches.push(Patch(at: b.at, text: .Line)) }
+    }
+    if end { return }
+    first := w.borders[id] is null;
+    if not first { w.newline(blank) }
+    w.borders[id] = Border(at: if first => 0 else w.out.len, line: w.line, blank: blank, several: several)
+}
+
+/// The text with everything added that was decided after it was written.
+patched :: fn(w: ^Printer) -> List(u8) needs Alloc {
+    w.patches.items.sort_by(fn(a, b: ^const Patch) -> bool => a.at < b.at);
+    out := list(u8);
+    done: usize = 0;
+    for x in w.patches {
+        out.extend(w.out[done..x.at]);
+        done = x.at;
+        match x.text {
+            .Line => out.push('\n'),
+            .Spaces(n) => push_spaces(&out, n),
+        }
+    }
+    out.extend(w.out[done..]);
+    out
+}
+
+// ----- groups -----
+
+/// Decides whether the group `g`, which begins at the operation `i`, is broken.
+decide :: fn(w: ^Printer, g, i: usize) {
+    x := &w.groups[g];
+    if x.forced {
+        x.mode = .Broken;
+        return
+    }
+    x.mode = .Flat;
+    if x.policy is .Hug { return }
+    here := if w.empty or w.ended => w.indent else w.column;
+    x.mode = .Undecided;
+    if w.fits(g, i, here, 0) {
+        x.mode = .Flat;
+        return
+    }
+    if x.policy is .IfHelps {
+        x.mode = if w.fits(g, x.line + 1, w.indent + INDENT, 0) => .Broken else .Flat;
+        return
+    }
+    if x.last is not 0 and w.fits(g, i, here, usize(x.last)) {
+        w.groups[usize(x.last)].forced = true;
+        x.mode = .Flat;
+        return
+    }
+    x.mode = .Broken
+}
+
+/// Whether the text from the operation `from` to the next line break fits on the line, which
+/// is `column` wide, if the group `g` is not broken. `broken` is a group taken to be.
+fits :: fn(w: ^const Printer, g, from, column: usize, broken: usize) -> bool {
+    used := column;
+    end := w.groups[g].end;
+    i := from;
+    while i < w.ops.len {
+        o := &w.ops[i];
+        match o.kind {
+            .Text => .Own => {
+                used += source.char_count(o.text);
+                if o.space { used += 1 }
+                if used > WIDTH { return false }
+            }
+            .Line => .LineIf => .Fill => {
+                x := &w.groups[usize(o.arg)];
+                if x.mode is .Broken or x.forced or usize(o.arg) is broken { return true }
+                // A group after this one can break its line.
+                if i > end and x.mode is .Undecided and x.policy is not .Hug and o.kind is not .LineIf { return true }
+                if o.space { used += 1 }
+            }
+            .Hard => .Edge => .EdgeEnd => .Comment => .Verbatim => return true,
+            .LineString => return used + line_end(o.text, 0) <= WIDTH,
+            .LastComma => if w.groups[usize(o.arg)].mode is .Broken { used += 1 }
+            .Pad => { used += usize(o.arg) }
+            .Close => .Indent => .Dedent => {}
+        }
+        i += 1
+    }
+    used <= WIDTH
+}
+
+/// Whether the item after the `Fill` at `i` fits on the line.
+item_fits :: fn(w: ^const Printer, i: usize) -> bool {
+    used := w.column;
+    if w.ops[i].space { used += 1 }
+    for o in w.ops[i + 1..] {
+        match o.kind {
+            .Text => .LastComma => {
+                used += source.char_count(o.text);
+                if o.space { used += 1 }
+            }
+            .Line => .Fill => if o.arg is w.ops[i].arg { break }
+            .Close => if o.arg is w.ops[i].arg { break }
+            .Hard => .Comment => .Edge => .EdgeEnd => break,
+            _ => {}
+        }
+        if used > WIDTH { return false }
+    }
+    used <= WIDTH
+}

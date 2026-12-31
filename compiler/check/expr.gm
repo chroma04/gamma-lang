@@ -86,7 +86,7 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
         }
         .Field(base, name) => cx.field(base, name, span),
         .TupleField(base, index, _) => cx.tuple_field(base, index, span),
-        .Call(callee, args, _) => cx.call(callee, args, expect, span),
+        .Call(callee, args) => cx.call(callee, args, expect, span),
         .If(i) => cx.if_expr(i, true, expect),
         .Match(m) => cx.match_expr(m, true, expect),
         .For(f) => cx.for_loop(f),
@@ -109,7 +109,7 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
         }
         .OptionalType(inner) where prefix_on_call(inner) => {
             call := sema.construction_call(inner) or return cx.unsupported(span, "postfix operators after a construction");
-            .Call(_, args, _) = call.kind else return error_expr(cx.s, span);
+            .Call(_, args) = call.kind else return error_expr(cx.s, span);
             t := cx.construction_elem_type(inner) or return error_expr(cx.s, span);
             cx.construct_optional(cx.s.tys.optional(t), t, args, span)
         }
@@ -153,7 +153,7 @@ bang_expr :: fn(cx: ^FnCx, e: ^const ast.Expr, lhs, rhs: ^const ast.Expr, expect
         // `E!T(x).f`: the conversion comes first (§A.7 rule 12).
         if r? = sema.hoist_prefix(e) { return cx.expr(r, expect) }
         call := sema.construction_call(rhs) or return cx.type_as_value(e);
-        .Call(_, args, _) = call.kind else return error_expr(cx.s, e.span);
+        .Call(_, args) = call.kind else return error_expr(cx.s, e.span);
         t := cx.construction_elem_type(e) or return error_expr(cx.s, e.span);
         return cx.conversion(t, args, e.span)
     }
@@ -170,16 +170,16 @@ bang_expr :: fn(cx: ^FnCx, e: ^const ast.Expr, lhs, rhs: ^const ast.Expr, expect
 unwrap_then :: fn(cx: ^FnCx, lhs, rhs: ^const ast.Expr) -> ?^ast.Expr needs Load {
     span := lhs.span.to(rhs.span);
     kind: ast.ExprKind = match rhs.kind {
-        .Paren(x) => .Call(cx.unwrap_of(lhs), one_arg(x), false),
+        .Paren(x) => .Call(cx.unwrap_of(lhs), one_arg(x)),
         .Tuple(elems) => {
             args := list(ast.Arg);
             for el in elems {
                 k: ast.ArgKind = if el.spread => .Spread(el.value) else if n? = el.name => .Named(n, el.value) else .Positional(el.value);
                 args.push(ast.Arg(kind: k, span: el.value.span))
             }
-            .Call(cx.unwrap_of(lhs), args.items, false)
+            .Call(cx.unwrap_of(lhs), args.items)
         }
-        .Call(callee, args, trailing) => .Call(cx.unwrap_then(lhs, callee) or return null, args, trailing),
+        .Call(callee, args) => .Call(cx.unwrap_then(lhs, callee) or return null, args),
         .Field(b, name) => .Field(cx.unwrap_then(lhs, b) or return null, name),
         .TupleField(b, i, at) => .TupleField(cx.unwrap_then(lhs, b) or return null, i, at),
         .Index(b, i) => .Index(cx.unwrap_then(lhs, b) or return null, i),

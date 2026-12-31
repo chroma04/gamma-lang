@@ -1,4 +1,4 @@
-// Tests of the formatter: one spacing or indentation rule each.
+// Tests of the formatter: what each rule of the layout gives.
 
 arena :: import "std/arena"
 str :: import "std/str"
@@ -21,234 +21,819 @@ check :: fn(input, expected: string) needs Alloc + Out {
     }
 }
 
-test "dot after a space at line start stays apart" {
-    check("f :: fn() {\n    if b {\n.        p.q = 1\n    }\n}\n", "f :: fn() {\n    if b {\n        . p.q = 1\n    }\n}\n")
+/// Checks that `input` is refused with the message `expected`.
+check_error :: fn(input, expected: string) needs Alloc + Out {
+    a := arena.new();
+    defer a.deinit();
+    with a.allocator() {
+        !e = format_source(input) else {
+            print("{} was formatted\n", input);
+            trap("no error")
+        };
+        if e.message is not expected { print("{} gave the error {}\n", input, e.message) }
+        assert(e.message is expected)
+    }
 }
 
 test "binary operators get spaces" {
-    check("x:=a+b*c\n", "x := a + b * c\n");
-    check("x   =   a<<2|b\n", "x = a << 2 | b\n");
-    check("y +%= 1\nz=a+%b\n", "y +%= 1\nz = a +% b\n");
+    check(
+            \\x::a+b*c
+            \\y::a<<2|b
+            \\z::a+%b
+            \\c::a or not d
+            \\d::a   is   not b
+            \\e::x not   in y
+            , 
+            \\x :: a + b * c
+            \\y :: a << 2 | b
+            \\z :: a +% b
+            \\c :: a or not d
+            \\d :: a is not b
+            \\e :: x not in y
+            );
     check("f :: fn(a:i32)->i32=>a\n", "f :: fn(a: i32) -> i32 => a\n");
-    check("c = a and b or not d\n", "c = a and b or not d\n");
-    check("c = a   is   not b\nd = x not   in y\n", "c = a is not b\nd = x not in y\n")
+    check(
+            \\f :: fn() {
+            \\y +%= 1;z=a
+            \\}
+            , 
+            \\f :: fn() {
+            \\    y +%= 1;
+            \\    z = a
+            \\}
+            )
 }
 
 test "unary and postfix operators are tight" {
-    check("x = - y\n", "x = -y\n");
-    check("x = a - -b\n", "x = a - -b\n");
-    // Three minus signs in a row would be `---`.
-    check("x = - - -y\n", "x = -- -y\n");
-    check("x = a-b\n", "x = a - b\n");
-    check("p = & x\nq = ~ m\nr = a ~ b\n", "p = &x\nq = ~m\nr = a ~ b\n");
-    check("v = p ^ + 1\n", "v = p^ + 1\n");
-    check("v = x ? + 1\nw = y ! + 1\n", "v = x? + 1\nw = y! + 1\n");
-    check("return - 1\n", "return -1\n");
-    check("f(-1, - x, ! e)\n", "f(-1, -x, !e)\n");
-    check("return ! . NotFound\n", "return !.NotFound\n");
-    // After an element that ends at its `}`, they begin the next element.
-    check("for i in 0..3 { m += i }\n? i32(m)\n", "for i in 0..3 { m += i }\n?i32(m)\n");
-    check("while m > 9 { m -= 9 }\n- m\n", "while m > 9 { m -= 9 }\n-m\n");
-    check("while m > 9 { m -= 9 }\n! \"too big\"\n", "while m > 9 { m -= 9 }\n!\"too big\"\n")
+    check(
+            \\a :: - y
+            \\b :: a - -b
+            \\c :: a-b
+            \\d :: a ~ b
+            , 
+            \\a :: -y
+            \\b :: a - -b
+            \\c :: a - b
+            \\d :: a ~ b
+            );
+    check(
+            \\f :: fn() {
+            \\p = & x; q = ~ m; v = p ^ + 1; w = x ? + 1; u = y ! + 1
+            \\}
+            , 
+            \\f :: fn() {
+            \\    p = &x;
+            \\    q = ~m;
+            \\    v = p^ + 1;
+            \\    w = x? + 1;
+            \\    u = y! + 1
+            \\}
+            );
+    check(
+            \\f :: fn() {
+            \\g(-1, - x, ! e); return ! . NotFound
+            \\}
+            , 
+            \\f :: fn() {
+            \\    g(-1, -x, !e);
+            \\    return !.NotFound
+            \\}
+            )
 }
 
-test "ranges and dots are tight" {
-    check("for i in 0 .. n { }\n", "for i in 0..n {}\n");
-    check("s = a[ 1 ..= 3 ]\nt = a[ .. n ]\n", "s = a[1..=3]\nt = a[..n]\n");
-    check("x = a . b . c ( )\n", "x = a.b.c()\n");
-    check("f(a, .. rest)\n", "f(a, ..rest)\n");
-    check("c = .Red\nd = f( .Red )\n", "c = .Red\nd = f(.Red)\n")
+test "tokens that would lex differently together stay apart" {
+    // Three minus signs in a row would be `---`, and `1.max` a float.
+    check("a :: - - -y\n", "a :: -- -y\n");
+    check(
+            \\f :: fn() {
+            \\a := 0x1. p; b := 1. e5; c := t.0.1; d := 1 .max(2); e := 0xFF.abs()
+            \\}
+            , 
+            \\f :: fn() {
+            \\    a := 0x1. p;
+            \\    b := 1.e5;
+            \\    c := t.0.1;
+            \\    d := 1.max(2);
+            \\    e := 0xFF.abs()
+            \\}
+            )
 }
 
-test "commas semicolons and colons" {
-    check("f(a ,b ,c)\n", "f(a, b, c)\n");
-    check("a ; b\n", "a; b\n");
-    check("x : i32 = 1\n", "x: i32 = 1\n");
-    check("struct { a : i32 ; b :u8 }\n", "struct { a: i32; b: u8 }\n");
-    check("MASK :: u32(0xFF)\n", "MASK :: u32(0xFF)\n");
-    check("MASK::u32( 0xFF )\n", "MASK :: u32(0xFF)\n")
-}
-
-test "brackets" {
-    check("f ( a , b )\n", "f(a, b)\n");
-    check("x = a [ i ]\n", "x = a[i]\n");
-    check("x = ( a + b ) * c\n", "x = (a + b) * c\n");
-    check("x = fn ( a ) => a\n", "x = fn(a) => a\n");
-    check("x = @size_of ( T )\n", "x = @size_of(T)\n");
-    check("#align ( 8 )\nS :: struct { }\n", "#align(8)\nS :: struct {}\n");
-    check("x = f ( ) ( 1 )\n", "x = f()(1)\n")
-}
-
-test "braces" {
-    check("if a{ b }\n", "if a { b }\n");
-    check("if a {b}\n", "if a { b }\n");
-    check("S :: struct { }\n", "S :: struct {}\n");
-    check("f :: fn ( ) {\n}\n", "f :: fn() {\n}\n");
-    check("x = f({ a })\n", "x = f({ a })\n")
+test "ranges, dots and brackets are tight" {
+    check(
+            \\f :: fn() {
+            \\for i in 0 .. n { g ( i ) }
+            \\}
+            , 
+            \\f :: fn() {
+            \\    for i in 0..n { g(i) }
+            \\}
+            );
+    check(
+            \\f :: fn() {
+            \\s = a[ 1 ..= 3 ]; t = a[ .. n ]; x = a . b . c ( ); y = d ( ) ( 1 ); g(a, .. rest)
+            \\}
+            , 
+            \\f :: fn() {
+            \\    s = a[1..=3];
+            \\    t = a[..n];
+            \\    x = a.b.c();
+            \\    y = d()(1);
+            \\    g(a, ..rest)
+            \\}
+            );
+    check(
+            \\#align ( 8 )
+            \\S :: struct { }
+            , 
+            \\#align(8)
+            \\S :: struct {}
+            )
 }
 
 test "types" {
-    check("x : ? T\n", "x: ?T\n");
-    check("x : ^ T;\ny: [ ] u8;\nz:[ 4 ]u8\n", "x: ^T;\ny: []u8;\nz: [4]u8\n");
-    check("p : [ ^ ] u8;\nq : [] const u8;\nr : ^ const T\n", "p: [^]u8;\nq: []const u8;\nr: ^const T\n");
-    check("p : ? [ ^ ] u8;\nq : [] ? u8\n", "p: ?[^]u8;\nq: []?u8\n");
-    check("r : IoError ! usize;\ns : E ! ? ^ T\n", "r: IoError!usize;\ns: E!?^T\n");
-    check("f :: fn ( ) -> IoError ! ( ) { }\n", "f :: fn() -> IoError!() {}\n");
-    check("g :: fn ( ) -> E ! [ ] u8 { }\n", "g :: fn() -> E![]u8 {}\n");
-    check("h :: fn ( p : ^ fn ( a : i32 ) needs Out ) { }\n", "h :: fn(p: ^fn(a: i32) needs Out) {}\n");
-    check("x = f ( ) !;\ny = z ^ . w\n", "x = f()!;\ny = z^.w\n")
-}
-
-test "effect sets are tight" {
-    check("f :: fn() needs Out + Err { }\n", "f :: fn() needs Out + Err {}\n");
-    check("f :: fn() needs not  { }\n", "f :: fn() needs not {}\n")
-}
-
-test "indentation follows brackets" {
-    check("f :: fn() {\nx := 1;\n  if a {\ny\n   }\n}\n", "f :: fn() {\n    x := 1;\n    if a {\n        y\n    }\n}\n");
-    check("f(\na,\n   b\n)\n", "f(\n    a,\n    b\n)\n");
-    check("x := [\n1,\n2,\n]\n", "x := [\n    1,\n    2,\n]\n");
-    check("if a {\n  x\n} else {\n  y\n}\n", "if a {\n    x\n} else {\n    y\n}\n");
-    check("f(g(\na\n))\n", "f(g(\n    a\n))\n")
-}
-
-test "continuation lines" {
-    check("x := a +\nb\n", "x := a +\n    b\n");
-    check("x := obj\n.a()\n.b()\n", "x := obj\n    .a()\n    .b()\n");
-    check("if a\nand b {\nc\n}\n", "if a\n    and b {\n    c\n}\n");
-    check("x := a\n+ b\n- c;\ny := p\n  is not q;\n", "x := a\n    + b\n    - c;\ny := p\n    is not q;\n");
-    // After an ended element, a leading operator is not a continuation.
-    check("f(a,\n-1)\n", "f(a,\n    -1)\n")
-}
-
-test "aligned parameters stay aligned" {
-    check("f :: fn(a: i32,\n        b: i32) {\n  x\n}\n", "f :: fn(a: i32,\n        b: i32) {\n    x\n}\n");
-    check("    f :: fn(a: i32,\n            b: i32) {\n  x\n}\n", "f :: fn(a: i32,\n        b: i32) {\n    x\n}\n")
-}
-
-test "blank lines" {
-    check("a\n\n\n\nb\n", "a\n\nb\n");
-    check("{\n\n  a\n\n}\n", "{\n    a\n}\n");
-    check("\n\na\n", "a\n");
-    check("a\n\n\n", "a\n");
-    check("a   \nb\t\n", "a\nb\n");
-    check("", "");
-    check("\n\n", "")
-}
-
-test "comments" {
-    check("// a\n   // b\nx\n", "// a\n// b\nx\n");
-    check("f {\n// c\nx\n}\n", "f {\n    // c\n    x\n}\n");
-    check("x := 1 // c\n", "x := 1 // c\n");
-    check("x := 1// c\n", "x := 1 // c\n");
-    check("x := 1       // c\ny := 22      // d\n", "x := 1       // c\ny := 22      // d\n");
-    check("x   :=   1 // c   \n", "x := 1 // c\n");
-    check("/// doc\npub f :: fn() {}\n", "/// doc\npub f :: fn() {}\n");
-    check("f {\n  x\n  // end\n}\n", "f {\n    x\n    // end\n}\n")
-}
-
-test "aligned columns are kept" {
-    check("a    :: 1\nbcde :: 2\n", "a    :: 1\nbcde :: 2\n");
-    check("match x {\n.A     => 1,\n.Bcdef => 2,\n}\n", "match x {\n    .A     => 1,\n    .Bcdef => 2,\n}\n")
+    check("S :: struct { a: ? T, b: ^ T, c: [ ] u8, d: [ 4 ] u8, e: [ ^ ] u8, f: [] const u8, g: ? [ ^ ] u8, h: E ! ? ^ T }\n", 
+            \\S :: struct {
+            \\    a: ?T,
+            \\    b: ^T,
+            \\    c: []u8,
+            \\    d: [4]u8,
+            \\    e: [^]u8,
+            \\    f: []const u8,
+            \\    g: ?[^]u8,
+            \\    h: E!?^T,
+            \\}
+            );
+    check("f :: fn ( p : ^ fn ( a : i32 ) needs Out ) -> E ! ( ) needs Out+Err { }\n", "f :: fn(p: ^fn(a: i32) needs Out) -> E!() needs Out + Err {}\n");
+    check("N: u32: 10\n", "N: u32 : 10\n")
 }
 
 test "literals are verbatim" {
-    check("x = \"a  +  b\"\ny = `raw   text`\n", "x = \"a  +  b\"\ny = `raw   text`\n");
-    check("x = 0x1_F + 1.5e3f32 + 'a'\n", "x = 0x1_F + 1.5e3f32 + 'a'\n");
-    check("x = c\"hi\"\n", "x = c\"hi\"\n")
+    check(
+            \\x :: "a  +  b"
+            \\y :: `raw   text`
+            \\z :: 0x1_F + 1.5e3f32 + 'a'
+            \\w :: c"hi"
+            , 
+            \\x :: "a  +  b"
+            \\y :: `raw   text`
+            \\z :: 0x1_F + 1.5e3f32 + 'a'
+            \\w :: c"hi"
+            )
 }
 
-test "the lines of a raw string go in one column" {
+test "line breaks of the source make no difference" {
+    check(
+            \\f
+            \\::
+            \\fn(a: i32,
+            \\     b: i32) ->
+            \\ i32 {
+            \\ x := a +
+            \\b;
+            \\
+            \\ if x > 2
+            \\{ return x } g(
+            \\x,
+            \\)
+            \\}
+            , 
+            \\f :: fn(a: i32, b: i32) -> i32 {
+            \\    x := a + b;
+            \\
+            \\    if x > 2 { return x }
+            \\    g(x)
+            \\}
+            );
+    check(
+            \\f :: fn(a: i32, b: i32) -> i32 { x := a + b;
+            \\
+            \\if x > 2 { return x } g(x) }
+            , 
+            \\f :: fn(a: i32, b: i32) -> i32 {
+            \\    x := a + b;
+            \\
+            \\    if x > 2 { return x }
+            \\    g(x)
+            \\}
+            )
+}
+
+test "optional separators are written one way" {
+    check(
+            \\f :: fn() {
+            \\if a { g(); }
+            \\; h(1, 2,);
+            \\}
+            , 
+            \\f :: fn() {
+            \\    if a { g() }
+            \\    h(1, 2)
+            \\}
+            );
+    check(
+            \\S :: struct { a: i32, }
+            \\E :: enum { A, B, }
+            , 
+            \\S :: struct { a: i32 }
+            \\E :: enum { A, B }
+            );
+    check(
+            \\x :: (a,)
+            \\y :: (a, b,)
+            , 
+            \\x :: (a,)
+            \\y :: (a, b)
+            );
+    check(
+            \\f :: fn() {
+            \\match x { .A => { g() }, .B => h() }
+            \\}
+            , 
+            \\f :: fn() {
+            \\    match x {
+            \\        .A => { g() }
+            \\        .B => h(),
+            \\    }
+            \\}
+            )
+}
+
+test "a list has all its items on one line or each on its own" {
+    check("x :: function(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaab, b)\n", 
+            \\x :: function(
+            \\    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            \\    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            \\    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaab,
+            \\    b,
+            \\)
+            );
+    check("x :: function(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)\n", 
+            \\x :: function(
+            \\    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            \\    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            \\    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            \\)
+            );
+    check("function :: fn(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: i32, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, b: i32) -> IoError!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa {}\n", 
+            \\function :: fn(
+            \\    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: i32,
+            \\    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, b: i32,
+            \\) -> IoError!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa {}
+            )
+}
+
+test "short items fill the lines" {
+    check("x :: [_]u8(0, 7, 14, 21, 28, 35, 42, 49, 56, 63, 70, 77, 84, 91, 98, 105, 112, 119, 126, 133, 140, 147, 154, 161, 168, 175, 182, 189, 196, 203, 210, 217, 224, 231, 238, 245, 1, 8, 15, 22, 29, 36, 43, 50, 57, 64, 71, 78, 85, 92, 99, 106, 113, 120, 127, 134, 141, 148, 155, 162)\n", 
+            \\x :: [_]u8(
+            \\    0, 7, 14, 21, 28, 35, 42, 49, 56, 63, 70, 77, 84, 91, 98, 105, 112, 119, 126, 133, 140, 147,
+            \\    154, 161, 168, 175, 182, 189, 196, 203, 210, 217, 224, 231, 238, 245, 1, 8, 15, 22, 29, 36, 43,
+            \\    50, 57, 64, 71, 78, 85, 92, 99, 106, 113, 120, 127, 134, 141, 148, 155, 162,
+            \\)
+            );
+    check("E :: enum { Variant0, Variant1, Variant2, Variant3, Variant4, Variant5, Variant6, Variant7, Variant8, Variant9, Variant10, Variant11, Variant12, Variant13, Variant14, Variant15, Variant16, Variant17, Variant18, Variant19 }\n", 
+            \\E :: enum {
+            \\    Variant0, Variant1, Variant2, Variant3, Variant4, Variant5, Variant6, Variant7, Variant8,
+            \\    Variant9, Variant10, Variant11, Variant12, Variant13, Variant14, Variant15, Variant16,
+            \\    Variant17, Variant18, Variant19,
+            \\}
+            )
+}
+
+test "the arguments after a format string fill the lines" {
+    check(
+            \\f :: fn() {
+            \\print("a long message with many values in it: {} {} {} {}, and more text", first_value, second_value, third_value, fourth_value)
+            \\}
+            , 
+            \\f :: fn() {
+            \\    print(
+            \\        "a long message with many values in it: {} {} {} {}, and more text",
+            \\        first_value, second_value, third_value, fourth_value,
+            \\    )
+            \\}
+            )
+}
+
+test "a call that is the only or the last argument keeps its bracket on the line" {
+    check(
+            \\f :: fn() {
+            \\x := outer(inner(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, b)); y := outer(a, inner(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, b)); each(list, fn(a: i32) { g(a); h(a) })
+            \\}
+            , 
+            \\f :: fn() {
+            \\    x := outer(inner(
+            \\        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            \\        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            \\        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            \\        b,
+            \\    ));
+            \\    y := outer(a, inner(
+            \\        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            \\        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            \\        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            \\        b,
+            \\    ));
+            \\    each(list, fn(a: i32) {
+            \\        g(a);
+            \\        h(a)
+            \\    })
+            \\}
+            )
+}
+
+test "a block with one simple statement is on one line" {
+    check(
+            \\f :: fn() {
+            \\if a {
+            \\ b
+            \\}
+            \\if a { b; c }
+            \\if a { if b { c } }
+            \\if a { for x in y { c } }
+            \\}
+            , 
+            \\f :: fn() {
+            \\    if a { b }
+            \\    if a {
+            \\        b;
+            \\        c
+            \\    }
+            \\    if a {
+            \\        if b { c }
+            \\    }
+            \\    if a {
+            \\        for x in y { c }
+            \\    }
+            \\}
+            );
+    check(
+            \\f :: fn() {
+            \\if a { b } else { c }
+            \\if a { b } else if c { d } else { e }
+            \\if a { b; c } else { d }
+            \\}
+            , 
+            \\f :: fn() {
+            \\    if a { b } else { c }
+            \\    if a {
+            \\        b
+            \\    } else if c {
+            \\        d
+            \\    } else {
+            \\        e
+            \\    }
+            \\    if a {
+            \\        b;
+            \\        c
+            \\    } else {
+            \\        d
+            \\    }
+            \\}
+            )
+}
+
+test "declarations of types have a member on each line" {
+    check(
+            \\S :: struct { a: i32, b: i32 }
+            \\T :: struct { a: i32 }
+            \\U :: enum { A, B, C }
+            \\V :: enum { A(i32), B }
+            \\W :: effect { a: fn(), b: fn() }
+            , 
+            \\S :: struct {
+            \\    a: i32,
+            \\    b: i32,
+            \\}
+            \\
+            \\T :: struct { a: i32 }
+            \\U :: enum { A, B, C }
+            \\
+            \\V :: enum {
+            \\    A(i32),
+            \\    B,
+            \\}
+            \\
+            \\W :: effect {
+            \\    a: fn(),
+            \\    b: fn(),
+            \\}
+            )
+}
+
+test "arms are on lines of their own" {
+    check(
+            \\f :: fn() {
+            \\x := match y { .A => 1, .B => .C => 2, .D(n) where n > 2 => { g(); 3 } _ => 4 }
+            \\}
+            , 
+            \\f :: fn() {
+            \\    x := match y {
+            \\        .A => 1,
+            \\        .B => .C => 2,
+            \\        .D(n) where n > 2 => {
+            \\            g();
+            \\            3
+            \\        }
+            \\        _ => 4,
+            \\    }
+            \\}
+            );
+    check(
+            \\f :: fn() {
+            \\x := r or { .A => { g(); 0 } .B => 1 }
+            \\}
+            , 
+            \\f :: fn() {
+            \\    x := r or {
+            \\        .A => {
+            \\            g();
+            \\            0
+            \\        }
+            \\        .B => 1,
+            \\    }
+            \\}
+            )
+}
+
+test "operators begin the lines of a long expression" {
+    check(
+            \\f :: fn() {
+            \\x := aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa * 2 - aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + b; if aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa and aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa and (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa or b) { g() }
+            \\}
+            , 
+            \\f :: fn() {
+            \\    x := aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            \\        + aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa * 2
+            \\        - aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            \\        + b;
+            \\    if aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            \\        and aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            \\        and (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa or b)
+            \\    {
+            \\        g()
+            \\    }
+            \\}
+            );
+    check(
+            \\f :: fn() {
+            \\x := aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa or aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; y := aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) or e => { g(e); 0 }
+            \\}
+            , 
+            \\f :: fn() {
+            \\    x := aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            \\        or aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;
+            \\    y := aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa(
+            \\        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            \\    ) or e => {
+            \\        g(e);
+            \\        0
+            \\    }
+            \\}
+            )
+}
+
+test "a long choice has a line for every branch" {
+    check(
+            \\f :: fn() {
+            \\x := if a => aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa else if b => aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa else aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            \\}
+            , 
+            \\f :: fn() {
+            \\    x :=
+            \\        if a => aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            \\        else if b => aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            \\        else aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            \\}
+            );
+    check(
+            \\f :: fn() {
+            \\x := if a => 1 else 2
+            \\}
+            , "f :: fn() { x := if a => 1 else 2 }\n")
+}
+
+test "three calls or more of a chain have lines of their own" {
+    check(
+            \\f :: fn() {
+            \\x := items.iterator().filter(fn(a: i32) => a > 2).map(fn(a: i32) => a * 2).take(100).collect_into_list()
+            \\}
+            , 
+            \\f :: fn() {
+            \\    x := items.iterator()
+            \\        .filter(fn(a: i32) => a > 2)
+            \\        .map(fn(a: i32) => a * 2)
+            \\        .take(100)
+            \\        .collect_into_list()
+            \\}
+            );
+    check(
+            \\f :: fn() {
+            \\x := items.first(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, b)
+            \\}
+            , 
+            \\f :: fn() {
+            \\    x := items.first(
+            \\        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            \\        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            \\        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            \\        b,
+            \\    )
+            \\}
+            )
+}
+
+test "a body after `=>` moves to the next line if it fits there" {
+    check("function :: fn(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: i32) -> i32 => other_function(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, 1)\n", 
+            \\function :: fn(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: i32) -> i32 =>
+            \\    other_function(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, 1)
+            )
+}
+
+test "blank lines" {
+    check(
+            \\
+            \\
+            \\a :: 1
+            \\
+            \\
+            \\
+            \\b :: 2
+            \\c :: 3
+            \\f :: fn() {
+            \\
+            \\ g();
+            \\
+            \\
+            \\ h()
+            \\
+            \\}
+            \\d :: 4
+            , 
+            \\a :: 1
+            \\
+            \\b :: 2
+            \\c :: 3
+            \\
+            \\f :: fn() {
+            \\    g();
+            \\
+            \\    h()
+            \\}
+            \\
+            \\d :: 4
+            );
+    check("", "");
+    check(
+            \\
+            \\
+            , "")
+}
+
+test "comments" {
+    check(
+            \\// a
+            \\   // b
+            \\x :: 1// c   
+            \\
+            \\/// doc
+            \\pub f :: fn() {
+            \\// d
+            \\x
+            \\  // end
+            \\}
+            \\// last
+            , 
+            \\// a
+            \\// b
+            \\x :: 1 // c
+            \\
+            \\/// doc
+            \\pub f :: fn() {
+            \\    // d
+            \\    x
+            \\    // end
+            \\}
+            \\// last
+            );
+    check(
+            \\f :: fn() {
+            \\x := 1 // c
+            \\; yy := 22      // d
+            \\;
+            \\
+            \\ z := 3 // e
+            \\}
+            , 
+            \\f :: fn() {
+            \\    x := 1;   // c
+            \\    yy := 22; // d
+            \\
+            \\    z := 3 // e
+            \\}
+            );
+    check(
+            \\f :: fn() {
+            \\g(a, // first
+            \\ b)
+            \\}
+            , 
+            \\f :: fn() {
+            \\    g(
+            \\        a, // first
+            \\        b,
+            \\    )
+            \\}
+            );
+    check(
+            \\f :: fn() {
+            \\x := a // why
+            \\ + b
+            \\}
+            , 
+            \\f :: fn() {
+            \\    x := a // why
+            \\        + b
+            \\}
+            );
+    check("x :: 1 // c\u{a0}\u{3000}\n", "x :: 1 // c\n")
+}
+
+test "attributes" {
+    check(
+            \\#inline #cold f :: fn() {}
+            \\#global x := 1
+            , 
+            \\#inline
+            \\#cold
+            \\f :: fn() {}
+            \\
+            \\#global x := 1
+            )
+}
+
+test "a raw string has its lines in one column" {
     check("x ::\n\\\\a\n     \\\\ b \n\ny :: 1\n", "x ::\n    \\\\a\n    \\\\ b \n\ny :: 1\n");
-    check("x := \\\\a\n\\\\b\n;\n", "x := \\\\a\n     \\\\b\n;\n");
-    check("f(\n\\\\a\r\n\\\\b\r\n,\r\n2)\n", "f(\n    \\\\a\n    \\\\b\n    ,\n    2)\n");
-    check("x :: \\\\end", "x :: \\\\end\n")
+    check("f :: fn() {\ng(\n\\\\a\n\\\\b\n,\n2)\n}\n", "f :: fn() {\n    g(\n        \\\\a\n        \\\\b\n        ,\n        2,\n    )\n}\n");
+    check("x :: \\\\end", "x ::\n    \\\\end\n")
 }
 
-test "aligned columns survive text that changes before them" {
-    check("match x {\n.Rect(hw ,) => 1,\n.Empty      => 2,\n}\n", "match x {\n    .Rect(hw,)  => 1,\n    .Empty      => 2,\n}\n")
-}
-
-test "padding is kept only when it aligns" {
-    check("f   :: fn() {}\n", "f :: fn() {}\n");
-    check("a    :: 1\nbcd  :: 2\n", "a    :: 1\nbcd  :: 2\n");
-    check("P :: struct {\n    x:    i32,\n    yy:   i32,\n}\n", "P :: struct {\n    x:    i32,\n    yy:   i32,\n}\n")
-}
-
-test "pattern bindings starting with a dot are statements" {
-    check("f :: fn(u: U) -> i32 {\n    x := 1;\n    .A(n) = u else return 0;\n    y := a\n        .b();\n    n\n}\n", "f :: fn(u: U) -> i32 {\n    x := 1;\n    .A(n) = u else return 0;\n    y := a\n        .b();\n    n\n}\n");
-    // After a comment that follows the `{` of a block.
-    check("f :: fn(u: U) -> i32 {\n    // note\n        .A(n) = u else return 0;\n    n\n}\n", "f :: fn(u: U) -> i32 {\n    // note\n    .A(n) = u else return 0;\n    n\n}\n")
-}
-
-test "a variant starting a block is not a continuation" {
-    check("f :: fn(a: bool) -> V {\n    k: V = if a {\n            .A\n    } else {\n    .B\n    };\n    k\n}\n", "f :: fn(a: bool) -> V {\n    k: V = if a {\n        .A\n    } else {\n        .B\n    };\n    k\n}\n")
-}
-
-test "tokens that lex differently when joined stay apart" {
-    // `..` next to `..` would join into `...` and `.`.
-    check("x := a .. ..b\n", "x := a.. ..b\n")
-}
-
-test "lexical errors are reported" {
-    a := arena.new();
-    defer a.deinit();
-    with a.allocator() {
-        assert(formatted("x := \"abc\n") is "error: 1:6: unterminated string literal");
-        assert(formatted("a == b\n") is "error: 1:3: `==` is not an operator; compare with `is` (§7.6)")
-    }
-}
-
-test "else chains after blocks align with their statement" {
-    src :: "f :: fn() {\n    when A { g() }\n        else when B { h() }\n        else { k() }\n    if c {\n        g()\n    }\n    else { h() }\n    x := if c { 1 }\n        else { 2 }\n}\n";
-    want :: "f :: fn() {\n    when A { g() }\n    else when B { h() }\n    else { k() }\n    if c {\n        g()\n    }\n    else { h() }\n    x := if c { 1 }\n        else { 2 }\n}\n";
-    check(src, want)
-}
-
-test "missing final newline is added" {
+test "a missing final newline is added" {
     check("a :: 1", "a :: 1\n");
-    check("f :: fn() {\n    g()\n}", "f :: fn() {\n    g()\n}\n");
     check("a :: 1 // done", "a :: 1 // done\n")
 }
 
-test "aligned padding is decided the same after reindenting" {
-    // The lines are aligned at the same source column but indented differently, so a
-    // formatter that decided on the first pass alone would keep the padding and then
-    // collapse it.
-    a := arena.new();
-    defer a.deinit();
-    with a.allocator() {
-        for src in [3]string(
-            "main :: fn() {\n\ta   :: 1\n  bc :: 2\n}\n",
-            "main :: fn() {\n  bc :: 2\n\ta   :: 1\n}\n",
-            "T :: struct {\n\tab:   i32\n  c:  i32\n}\n",
-        ) {
-            once := formatted(src);
-            assert(formatted(once) is once)
-        }
-    }
+test "a list in rows" {
+    check(
+            \\x :: [_]u8( // fmt: grid 3
+            \\1, 20,
+            \\ 3, 4, 500, 6, 7)
+            , 
+            \\x :: [_]u8(
+            \\    // fmt: grid 3
+            \\    1,  20, 3,
+            \\    4, 500, 6,
+            \\    7,
+            \\)
+            );
+    check(
+            \\x :: [_](string, u8)(
+            \\// fmt: grid 2
+            \\("a", 1), ("bcd", 2), ("ef", 30), ("g", 4))
+            , 
+            \\x :: [_](string, u8)(
+            \\    // fmt: grid 2
+            \\    ("a", 1),   ("bcd", 2),
+            \\    ("ef", 30), ("g", 4),
+            \\)
+            );
+    check(
+            \\E :: enum {
+            \\// fmt: grid 2
+            \\A, Bcd, // first
+            \\Ef, G,
+            \\}
+            , 
+            \\E :: enum {
+            \\    // fmt: grid 2
+            \\    A,  Bcd, // first
+            \\    Ef, G,
+            \\}
+            );
+    check(
+            \\f :: fn() {
+            \\m := matrix(
+            \\// fmt: grid 2
+            \\1.5, -2, -30, 4)
+            \\}
+            , 
+            \\f :: fn() {
+            \\    m := matrix(
+            \\        // fmt: grid 2
+            \\        1.5, -2,
+            \\        -30,  4,
+            \\    )
+            \\}
+            )
 }
 
-test "characters outside ASCII count as one column" {
-    check("a   :: \"é\"\nbcd :: 2\n", "a   :: \"é\"\nbcd :: 2\n");
-    check("x := 1 // c\u{a0}\u{3000}\n", "x := 1 // c\n")
+test "skipped source is copied" {
+    check(
+            \\// fmt: skip
+            \\x  ::  1+2
+            \\y  ::  1+2
+            , 
+            \\// fmt: skip
+            \\x  ::  1+2
+            \\y :: 1 + 2
+            );
+    check(
+            \\f :: fn() {
+            \\g();
+            \\  // fmt: skip
+            \\  x  =  [2]u8( 1,
+            \\    2 );
+            \\h ( )
+            \\}
+            , 
+            \\f :: fn() {
+            \\    g();
+            \\    // fmt: skip
+            \\    x  =  [2]u8( 1,
+            \\      2 );
+            \\    h()
+            \\}
+            );
+    check(
+            \\f :: fn() {
+            \\match x {
+            \\// fmt: skip
+            \\.A   =>  1,
+            \\.B   => 2 }
+            \\}
+            , 
+            \\f :: fn() {
+            \\    match x {
+            \\        // fmt: skip
+            \\        .A   =>  1,
+            \\        .B => 2,
+            \\    }
+            \\}
+            );
+    check(
+            \\S :: struct {
+            \\// fmt: skip
+            \\a:   i32,
+            \\b:   i32,
+            \\}
+            , 
+            \\S :: struct {
+            \\    // fmt: skip
+            \\    a:   i32,
+            \\    b: i32,
+            \\}
+            )
 }
 
-test "a dot after an integer keeps its spacing, so that it does not become a float" {
-    check("f :: fn() {\n    a := 0x1. p;\n    b := 1. e5;\n    c := t.0.1;\n    d := 1 .max(2);\n    e := 0xFF.abs()\n}\n", "f :: fn() {\n    a := 0x1. p;\n    b := 1. e5;\n    c := t.0.1;\n    d := 1 .max(2);\n    e := 0xFF.abs()\n}\n")
+test "a syntax error is reported" {
+    check_error("x :: \"abc\n", "1:6: unterminated string literal");
+    check_error(
+            \\f :: fn() {
+            \\    a == b
+            \\}
+            , "2:7: `==` is not an operator; compare with `is` (§7.6)");
+    check_error("x :: (1 2)\n", "1:9: expected `)` to close the parenthesis, found integer literal")
 }
 
-test "`;` is tight before, spaced after" {
-    check("f :: fn() { a := 1 ;b := 2 ; a + b }\n", "f :: fn() { a := 1; b := 2; a + b }\n")
-}
-
-test "arms of a case block are not continuations" {
-    check("f :: fn() {\n    x := r or {\n        .A => 0,\n            .B => 1,\n    };\n}\n", "f :: fn() {\n    x := r or {\n        .A => 0,\n        .B => 1,\n    };\n}\n");
-    // After an arm whose body is a block, with no comma.
-    check("f :: fn() {\n    x := r or {\n        .A => {\n            0\n        }\n            .B => 1,\n    };\n}\n", "f :: fn() {\n    x := r or {\n        .A => {\n            0\n        }\n        .B => 1,\n    };\n}\n")
-}
-
-test "a typed constant and `resume(k, v)`" {
-    check("N: u32: 10\nM: [2]u8 :x\n", "N: u32 : 10\nM: [2]u8 : x\n");
-    check("f :: fn(a: i32) -> (q: i32, r: i32) => resume (k, v)\n", "f :: fn(a: i32) -> (q: i32, r: i32) => resume(k, v)\n")
+test "a formatter comment that does nothing is an error" {
+    check_error(
+            \\// fmt: off
+            \\x :: 1
+            , "1:1: unknown formatter comment; write `// fmt: skip` or `// fmt: grid N`");
+    check_error(
+            \\x :: 1
+            \\// fmt: skip
+            , "2:1: nothing follows this formatter comment that it can apply to");
+    check_error(
+            \\x :: 1 // fmt: skip
+            \\y :: 2
+            , "1:8: nothing follows this formatter comment that it can apply to");
+    check_error(
+            \\// fmt: grid 2
+            \\x :: 1
+            , "1:1: nothing follows this formatter comment that it can apply to");
+    check_error(
+            \\x :: [_]u8(
+            \\    // fmt: grid 0
+            \\    1,
+            \\)
+            , "2:5: unknown formatter comment; write `// fmt: skip` or `// fmt: grid N`");
+    check_error(
+            \\x :: [_]u8(
+            \\    // fmt: grid 2
+            \\    match a {
+            \\        _ => 1,
+            \\    },
+            \\)
+            , "3:5: an item of a `// fmt: grid` list must fit on one line")
 }

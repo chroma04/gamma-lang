@@ -8,7 +8,7 @@ mask_ty :: fn(tys: ^types.Types, len: u64) -> Ty needs Alloc => tys.simd(len, ty
 /// vector (§5.6.3).
 vector_construction :: fn(cx: ^FnCx, attrs: []const ast.Attribute, inner: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
     call := sema.construction_call(inner) or return error_expr(cx.s, span);
-    .Call(_, args, _) = call.kind else return error_expr(cx.s, span);
+    .Call(_, args) = call.kind else return error_expr(cx.s, span);
     for a in attrs {
         if a.name.name is "soa" {
             st := cx.s.soa_type_expr(cx.module, without_call(inner), span);

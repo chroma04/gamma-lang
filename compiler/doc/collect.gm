@@ -252,7 +252,7 @@ handler_decl :: fn(cx: ^const Cx, item: ^const ast.Item, h: ^const ast.HandlerDe
 base_name :: fn(cx: ^const Cx, e: ^const ast.Expr) -> string => match e.kind {
     .PtrType(_, inner) => cx.base_name(inner),
     .Paren(inner) => cx.base_name(inner),
-    .Call(callee, _, _) => cx.base_name(callee),
+    .Call(callee, _) => cx.base_name(callee),
     _ => cx.text(e.span),
 }
 

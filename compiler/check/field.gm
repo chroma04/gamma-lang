@@ -57,7 +57,7 @@ type_of_name :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
         }
     }
     // `G(args)` or `m.G(args)` where `G` is a generic type or alias.
-    if .Call(callee, _, _) = e.kind {
+    if .Call(callee, _) = e.kind {
         d: usize = 0;
         match callee.kind {
             .Ident(id) => {

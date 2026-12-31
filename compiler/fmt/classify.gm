@@ -1,6 +1,8 @@
 // The classification pass of the formatter: for every token, whether it is written tight
 // against its neighbours.
 
+arena :: import "std/arena"
+diag :: import "../diag"
 syntax :: import "../syntax"
 
 Token :: syntax.Token
@@ -160,7 +162,7 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                         _ = pending_matches.pop();
                         match_body = true
                     }
-                    ta = adjacent_close(src, toks, i);
+                    ta = is_punct(kind_at(toks, i + 1), .RBrace);
                     open = true;
                     stack.push(Open(info: infos.len, prefix: false, attr: false));
                     ends = false
@@ -177,7 +179,7 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                             ends = false
                         }
                         if p is .RBrace {
-                            tb = o.info + 1 is infos.len and all_white(src[infos[o.info].hi..lo])
+                            tb = o.info + 1 is infos.len
                         }
                     }
                 }
@@ -188,17 +190,15 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                 .Dot => .DotDot => .DotDotEq => {
                     tb = ends;
                     ta = true;
-                    // A `.` that starts a statement continues the previous line only
-                    // when a name follows immediately (§2.8).
-                    // The line break before it may not be a token (after `{`, say), so look at the text.
-                    starts_line := prev is null or all_white(last_line(src[0..lo]));
-                    if p is .Dot and starts_line and not starts_with_non_white(src[hi..]) { ta = false }
-                    // After an integer (`t.0.1`, `1. 5`, `0x1. p`, `1. e5`) keep the source
-                    // spacing: `1.` written next to `5`, or to a name that reads as an
-                    // exponent or as hexadecimal digits, would be a float.
-                    if p is .Dot and prev_kind is .Int(_) {
-                        tb = infos.len > 0 and infos[infos.len - 1].hi is lo;
-                        ta = usize(toks[i + 1].span.lo) is hi
+                    // `1.` next to a digit, or to a name that reads as an exponent or as
+                    // hexadecimal digits, would be a float.
+                    if p is .Dot and prev_kind is .Int(_) and i + 1 < toks.len {
+                        first := if i >= 2 and is_punct(toks[i - 2].kind, .Dot) => i - 2 else i - 1;
+                        tb = true;
+                        if not dot_lexes(src, toks, first, i, true, true) {
+                            ta = not dot_lexes(src, toks, first, i, true, false);
+                            tb = not ta
+                        }
                     }
                     ends = false
                 }
@@ -248,10 +248,23 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
     infos
 }
 
-/// True if the token after the `{` at `toks[i]` is `}` with only whitespace between.
-adjacent_close :: fn(src: string, toks: []const Token, i: usize) -> bool {
-    if i + 1 >= toks.len { return false }
-    a := toks[i];
-    b := toks[i + 1];
-    is_punct(b.kind, .RBrace) and all_white(src[a.span.hi..b.span.lo])
+/// Whether the `.` token `dot` after an integer still lexes the same when it is written
+/// with (`tb`, `ta`) no space before and after it. `first` is where the text to try begins.
+dot_lexes :: fn(src: string, toks: []const Token, first, dot: usize, tb, ta: bool) -> bool needs Alloc {
+    scratch := arena.new();
+    defer scratch.deinit();
+    with scratch.allocator() {
+        joined := list(u8);
+        for j in first..dot + 2 {
+            if (j is dot and not tb) or (j is dot + 1 and not ta) { joined.push(' ') }
+            joined.extend(token_text(src, toks[j]))
+        }
+        diags := diag.diagnostics();
+        lexed := syntax.lex(0, joined.items, &diags);
+        if diags.has_errors() or lexed.tokens.len is not dot + 3 - first { return false }
+        for j in first..dot + 2 {
+            if token_text(joined.items, lexed.tokens[j - first]) is not token_text(src, toks[j]) { return false }
+        }
+        return true
+    }
 }

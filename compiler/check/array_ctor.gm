@@ -3,7 +3,7 @@
 /// `[N]T(…)`: an array type prefix applied to a construction `e` (§A.7 rule 12).
 array_type_construction :: fn(cx: ^FnCx, e: ^const ast.Expr, len_ast: ?^ast.Expr, elem: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
     call := sema.construction_call(elem) or return cx.unsupported(span, "array construction");
-    .Call(_, args, _) = call.kind else return cx.unsupported(span, "array construction");
+    .Call(_, args) = call.kind else return cx.unsupported(span, "array construction");
     // `[E][3]i32(…)`: the element type is everything after the outer prefix.
     if l? = len_ast and cx.s.length_is_type(cx.module, l) {
         t := cx.resolve_ty(without_call(e));
@@ -34,7 +34,7 @@ construction_elem_type :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
 /// The type a construction `e` builds: `e` with its final call replaced by the callee.
 without_call :: fn(e: ^const ast.Expr) -> ^const ast.Expr needs Alloc {
     kind: ast.ExprKind = match e.kind {
-        .Call(callee, _, _) => return callee,
+        .Call(callee, _) => return callee,
         .ArrayType(a) => .ArrayType(ast.ArrayTypeExpr(len: a.len, elem: box_mut(without_call(a.elem)))),
         .OptionalType(inner) => .OptionalType(box_mut(without_call(inner))),
         .PtrType(c, inner) => .PtrType(c, box_mut(without_call(inner))),

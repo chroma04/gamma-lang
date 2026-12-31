@@ -407,7 +407,7 @@ expr :: fn(w: ^Walk, e: ^const ast.Expr) needs Alloc {
         .Int(_) => .Float(_) => .Str(_) => .Bool(_) => .Null => .Uninit => .Ident(_) => .Underscore => .DotIdent(_) => .Import(_) => .Error => {}
         .Paren(_) => .Elements(_) => .Unwrap(_) => .Deref(_) => .OptionalType(_) => .ContType(_) => .PtrType(_, _) =>
         .SliceType(_, _) => .ManyPtrType(_, _) => .Tuple(_) => .Binary(_, _, _) => .Bang(_, _) => .ErrorUnionType(_, _) =>
-        .Call(_, _, _) => .Intrinsic(_) => .Index(_, _) => .Slice(_) => .Field(_, _) => .TupleField(_, _, _) => .ArrayType(_) =>
+        .Call(_, _) => .Intrinsic(_) => .Index(_, _) => .Slice(_) => .Field(_, _) => .TupleField(_, _, _) => .ArrayType(_) =>
         .Attributed(_, _) => .Resume(_) => ast.for_each_child(e, fn(c: ^const ast.Expr) { w.expr(c) }),
         .Unary(op, operand) => {
             if op is .Not {
@@ -530,7 +530,7 @@ is_literal :: fn(e: ^const ast.Expr) -> bool => match e.kind {
 /// a `::` binding it would be evaluated at compile time (§17.2), which a foreign function
 /// cannot be.
 is_constant_call :: fn(e: ^const ast.Expr) -> bool => match e.kind {
-    .Call(_, args, _) => {
+    .Call(_, args) => {
         for a in args {
             match a.kind {
                 .Positional(x) => .Named(_, x) => if not is_literal(&x) { return false }

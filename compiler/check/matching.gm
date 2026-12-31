@@ -300,7 +300,7 @@ expr_to_pattern :: fn(e: ^const ast.Expr) -> ?ast.Pattern needs Alloc {
         .Underscore => {}
         .Null => { kind = .Null }
         .DotIdent(_) => .Field(_) => { kind = .Path(ast.PathPattern(path: new(e^), args: null)) }
-        .Call(callee, args, _) => {
+        .Call(callee, args) => {
             if callee.kind is not .DotIdent(_) and callee.kind is not .Field(_) { return null }
             pargs := list(ast.PatArg);
             for i in 0..args.len {

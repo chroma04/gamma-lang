@@ -52,7 +52,7 @@ index_value :: fn(cx: ^FnCx, b0: ^Expr, index_ast: ^const ast.Expr, span: source
 /// `gamma lint`: an index may have any unsigned type (§7.9).
 index_operand :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
     v := cx.expr(e, null);
-    .Call(callee, args, _) = e.kind else return v;
+    .Call(callee, args) = e.kind else return v;
     .Ident(id) = callee.kind else return v;
     if id.name is not "usize" or args.len is not 1 or args[0].kind is not .Positional(_) or cx.lookup_local(id.name) is not null { return v }
     inner := match v.kind {

@@ -118,7 +118,7 @@ parse_path_pattern :: fn(p: ^Parser) -> Abort!ast.Pattern needs Alloc {
     // `G(args)(f: p, …)`: the first parentheses instantiate a generic struct type.
     if p.at(.LParen) and p.after_parens_is(.LParen) {
         args := try p.parse_call_args();
-        path = p.mk_expr(.Call(callee: box(path), args: args.args, trailing_comma: args.trailing_comma), p.span_from(start))
+        path = p.mk_expr(.Call(callee: box(path), args: args), p.span_from(start))
     }
     if p.at(.LParen) {
         args := try p.parse_pat_args();

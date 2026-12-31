@@ -752,7 +752,7 @@ EffectNamed :: enum {
 effect_named :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?EffectNamed needs Load {
     d: usize = 0;
     match e.kind {
-        .Call(callee, _, _) => {
+        .Call(callee, _) => {
             _ = cx.effect_named(callee) or return null;
             r := cx.s.resolve_effect_ref(cx.module, e) or return null;
             return .Inst(r)

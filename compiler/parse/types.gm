@@ -67,7 +67,7 @@ parse_type_name :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
             e = p.mk_expr(.Field(base: box(e), name: name), p.span_from(start))
         } else if p.at(.LParen) {
             args := try p.parse_call_args();
-            e = p.mk_expr(.Call(callee: box(e), args: args.args, trailing_comma: args.trailing_comma), p.span_from(start))
+            e = p.mk_expr(.Call(callee: box(e), args: args), p.span_from(start))
         } else {
             break
         }

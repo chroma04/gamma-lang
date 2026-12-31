@@ -1266,7 +1266,7 @@ declare_const_or_type :: fn(s: ^Sema, module: usize, name: ast.Ident, annot: ?^a
             }
         }
         // `Ev :: Events(Msg)`: an instantiation of a generic effect.
-        if .Call(callee, _, _) = init.kind {
+        if .Call(callee, _) = init.kind {
             if found? = s.aliased_decl(module, callee) {
                 if d? = found.decl {
                     if s.resolve_decl(d) is .Effect(_) {

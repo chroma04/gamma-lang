@@ -303,7 +303,7 @@ parse_postfix_ops :: fn(p: ^Parser, base: ast.Expr, allow_bang: bool) -> Abort!a
             }
             .Punct(.LParen) => {
                 args := try p.parse_call_args();
-                e = p.mk_expr(.Call(callee: box(e), args: args.args, trailing_comma: args.trailing_comma), p.span_from(start))
+                e = p.mk_expr(.Call(callee: box(e), args: args), p.span_from(start))
             }
             .Punct(.LBracket) => { e = try p.parse_subscript(e) }
             .Punct(.Dot) => { e = try p.parse_dot_suffix(e) }
@@ -431,26 +431,18 @@ parse_subscript_inner :: fn(p: ^Parser) -> Abort!Subscript needs Alloc {
 
 // ----- calls -----
 
-CallArgs :: struct {
-    args: []ast.Arg,
-    trailing_comma: bool,
-}
-
-/// `( args )`, and whether a trailing comma was written.
-parse_call_args :: fn(p: ^Parser) -> Abort!CallArgs needs Alloc {
+/// `( args )`.
+parse_call_args :: fn(p: ^Parser) -> Abort![]ast.Arg needs Alloc {
     _ = try p.expect(.LParen, "");
     old := p.set_restr(Restr());
     defer p.restr = old;
     args := list(ast.Arg);
-    trailing := false;
     while not p.at(.RParen) {
         args.push(try p.parse_arg());
-        trailing = false;
         if not p.eat(.Comma) { break }
-        trailing = true
     }
     _ = try p.expect(.RParen, "to close the argument list");
-    CallArgs(args: args.items, trailing_comma: trailing)
+    args.items
 }
 
 parse_arg :: fn(p: ^Parser) -> Abort!ast.Arg needs Alloc {
@@ -645,7 +637,7 @@ parse_intrinsic :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     // `@target` names the module of the target's properties (§3.6).
     if sym is "target" and not p.at(.LParen) { return p.mk_expr(.Ident(ast.Ident(name: "target", span: t.span)), t.span) }
     args: ?[]ast.Arg = null;
-    if p.at(.LParen) { args = (try p.parse_call_args()).args }
+    if p.at(.LParen) { args = try p.parse_call_args() }
     p.mk_expr(.Intrinsic(ast.IntrinsicExpr(name: name, args: args)), p.span_from(t.span.lo))
 }
 

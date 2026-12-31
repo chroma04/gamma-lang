@@ -157,7 +157,7 @@ syntax_is_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, depth: u32) ->
     .Attributed(_, inner) => s.syntax_is_type(module, inner, depth),
     .Struct(_) => .Union(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => true,
     .OptionalType(_) => .ArrayType(_) => not hoists(e),
-    .Call(callee, _, _) => match callee.kind {
+    .Call(callee, _) => match callee.kind {
         .Ident(id) => {
             d := s.lookup_module_name(module, id.name) or return false;
             s.decl_is_type(d, depth + 1)
@@ -247,7 +247,7 @@ pub looks_like_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> bool n
         construction_call(ok) is null or s.looks_like_type(module, ok)
     }
     .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .FnType(_) => .ContType(_) => .Struct(_) => .Union(_) => true,
-    .Call(callee, _, _) => {
+    .Call(callee, _) => {
         g := s.generic_decl(module, callee, false) or return false;
         s.resolve_decl(g.decl) in (.GenericType(_), .GenericAlias(_))
     }
@@ -259,7 +259,7 @@ pub looks_like_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> bool n
 /// constructed (§A.7 rule 12).
 pub construction_call :: fn(e: ^const ast.Expr) -> ?^const ast.Expr => match e.kind {
     // `xs.first()` and `xs[0](…)` call something on a value: not a construction.
-    .Call(callee, _, _) => if calls_on_value(callee) => null else e,
+    .Call(callee, _) => if calls_on_value(callee) => null else e,
     .ArrayType(a) => construction_call(a.elem),
     .OptionalType(inner) => construction_call(inner),
     .PtrType(_, inner) => .SliceType(_, inner) => .ManyPtrType(_, inner) => construction_call(inner),
@@ -308,10 +308,10 @@ pushes_down :: fn(e: ^const ast.Expr) -> bool {
         .TupleField(base, _, _) => base,
         .Slice(x) => x.base,
         // A method call on the constructed value.
-        .Call(callee, _, _) => if calls_on_value(callee) { callee } else { return false }
+        .Call(callee, _) => if calls_on_value(callee) { callee } else { return false }
         _ => return false,
     };
-    if .Call(callee, _, _) = next.kind and not calls_on_value(callee) { return true }
+    if .Call(callee, _) = next.kind and not calls_on_value(callee) { return true }
     pushes_down(next)
 }
 
@@ -424,7 +424,7 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
         }
         .ContType(inner) => return tys.intern(.Cont(s.resolve_type(module, inner))),
         // `G(args)`: an instantiation of a generic type (§16.4).
-        .Call(callee, args, _) => {
+        .Call(callee, args) => {
             if .Field(base, _) = callee.kind and s.names_error(module, base) { return tys.error() }
             template: ?u32 = null;
             if g? = s.generic_decl(module, callee, true) {
@@ -929,11 +929,11 @@ push_down :: fn(prefix: ^const ast.Expr, inner: ^const ast.Expr) -> ?^const ast.
         .Index(b, _) => .Field(b, _) => .Unwrap(b) => .Deref(b) => b,
         .TupleField(b, _, _) => b,
         .Slice(x) => x.base,
-        .Call(callee, _, _) => if calls_on_value(callee) { callee } else { return null }
+        .Call(callee, _) => if calls_on_value(callee) { callee } else { return null }
         _ => return null,
     };
     next: ^ast.Expr = new(base^);
-    if .Call(callee, _, _) = base.kind and not calls_on_value(callee) {
+    if .Call(callee, _) = base.kind and not calls_on_value(callee) {
         next = with_operand(prefix, base);
         next.span = prefix.span.to(base.span)
     } else {
@@ -947,7 +947,7 @@ push_down :: fn(prefix: ^const ast.Expr, inner: ^const ast.Expr) -> ?^const ast.
         .Deref(_) => .Deref(next),
         .TupleField(_, i, at) => .TupleField(next, i, at),
         .Slice(x) => .Slice(ast.SliceExpr(base: next, lo: x.lo, hi: x.hi, inclusive: x.inclusive)),
-        .Call(_, args, trailing) => .Call(next, args, trailing),
+        .Call(_, args) => .Call(next, args),
         _ => return null,
     };
     new(ast.Expr(id: inner.id, kind: kind, span: inner.span))

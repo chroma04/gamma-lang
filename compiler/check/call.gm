@@ -173,7 +173,7 @@ call_decl :: fn(cx: ^FnCx, d: usize, name: string, callee: ^const ast.Expr, args
 applied :: fn(callee: ^const ast.Expr, args: []const ast.Arg, span: source.Span) -> ast.Expr needs Alloc {
     copied := list(ast.Arg);
     copied.extend(args);
-    ast.Expr(id: 0, kind: .Call(new(callee^), copied.items, false), span: span)
+    ast.Expr(id: 0, kind: .Call(new(callee^), copied.items), span: span)
 }
 
 /// Whether `app`, a generic type applied to arguments, is a type (`Buf(10)`), whatever its
@@ -776,7 +776,7 @@ tir_literal :: fn(e: ^Expr) -> bool => match e.kind {
 names_variant :: fn(e: ^const ast.Expr) -> bool => match e.kind {
     .DotIdent(_) => true,
     .Paren(inner) => names_variant(inner),
-    .Call(callee, _, _) => callee.kind is .DotIdent(_),
+    .Call(callee, _) => callee.kind is .DotIdent(_),
     .Block(b) => block_names_variant(&b),
     .If(i) => {
         found := false;

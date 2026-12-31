@@ -1,0 +1,93 @@
+// What the spacing of tokens must not change: how they lex, and the lines of `\\` strings.
+
+arena :: import "std/arena"
+diag :: import "../diag"
+hash_map :: import "std/collections/hash_map"
+syntax :: import "../syntax"
+
+/// The answers of `would_merge` for the pairs of token texts seen so far: a file repeats
+/// few pairs many times, and each new answer lexes the pair.
+MergeCache :: hash_map.HashMap((string, string), bool)
+
+/// True if writing two tokens next to each other would lex differently.
+would_merge :: fn(a, b: string, cache: ^MergeCache) -> bool needs Alloc {
+    if a.len is 0 or b.len is 0 { return false }
+    x := a[a.len - 1];
+    y := b[0];
+    glue :: "()[]{},;\"'`";
+    if glue.index_of(x) is not null or glue.index_of(y) is not null { return false }
+    if known? = cache.get((a, b)) { return known }
+    merges := lexes_apart(a, b);
+    cache.put((a, b), merges);
+    merges
+}
+
+/// True unless `a` and `b`, written next to each other, lex as exactly these two tokens.
+lexes_apart :: fn(a, b: string) -> bool needs Alloc {
+    scratch := arena.new();
+    defer scratch.deinit();
+    with scratch.allocator() {
+        joined := list(u8);
+        joined.extend(a);
+        joined.extend(b);
+        diags := diag.diagnostics();
+        lexed := syntax.lex(0, joined.items, &diags);
+        first: string = "";
+        second: string = "";
+        count: usize = 0;
+        for t in lexed.tokens {
+            if t.kind is .Eof { continue }
+            piece := joined[t.span.lo..t.span.hi];
+            if count is 0 { first = piece }
+            if count is 1 { second = piece }
+            count += 1
+        }
+        return count is not 2 or first is not a or second is not b or diags.has_errors()
+    }
+}
+
+/// True if `b` written tight after the output `out` would lex together with the end of
+/// it, beyond the last token: `- -` followed by `-x` must not become `---x`.
+merges_with_tail :: fn(out: []const u8, b: string) -> bool needs Alloc {
+    if b.len is 0 or not is_punct_char(b[0]) { return false }
+    start := out.len;
+    while start > 0 and out.len - start < 3 and is_punct_char(out[start - 1]) { start -= 1 }
+    tail := out[start..out.len];
+    if tail.len < 2 { return false }
+    scratch := arena.new();
+    defer scratch.deinit();
+    with scratch.allocator() {
+        joined := list(u8);
+        joined.extend(tail);
+        joined.extend(b);
+        diags := diag.diagnostics();
+        lexed := syntax.lex(0, joined.items, &diags);
+        for t in lexed.tokens {
+            if usize(t.span.lo) is tail.len { return false }
+            if usize(t.span.lo) < tail.len and usize(t.span.hi) > tail.len { return true }
+        }
+        return true
+    }
+}
+
+/// The characters of operators and other punctuation that `merges_with_tail` looks at.
+is_punct_char :: fn(c: u8) -> bool => c in ('-', '+', '*', '/', '%', '<', '>', '=', '!', '&', '|', '^', '~', '.', ':', '?', '@', '#')
+
+/// Writes the line string `text`, without its last line break: every line's `\\` goes in the
+/// column of the first one.
+write_line_string :: fn(out: ^List(u8), text: string) needs Alloc {
+    col := out_column(out);
+    rest := text;
+    while rest.len > 0 {
+        end := line_end(rest, 0);
+        if rest.len is not text.len {
+            out.push('\n');
+            push_spaces(out, col)
+        }
+        line := rest[..end];
+        if line.ends_with("\r") { line = line[..line.len - 1] }
+        out.extend(line);
+        rest = rest[(end + 1).min(rest.len)..];
+        while rest.len > 0 and rest[0] in (' ', '\t') { rest = rest[1..] }
+    }
+}
