@@ -483,6 +483,8 @@ bracketed :: fn(p: ^Fmt, o: ListStyle, write: fn() -> Shape needs Alloc) -> u32 
         fill = fill and short and width <= (if shape is .Atom => FILL_WIDTH else FILL_CALL_WIDTH);
         format = format and (count is 1 or (short and width <= FILL_WIDTH));
         ended := o.members and ends_at_brace(p, first);
+        // As in a block, a statement in the braces of another construct is not on its line.
+        if o.members and shape in (.Body, .Braces) { p.force(g) }
         comma := p.drop(.Comma);
         if p.cur >= end {
             if count is 1 and o.tuple and comma {
@@ -506,7 +508,7 @@ bracketed :: fn(p: ^Fmt, o: ListStyle, write: fn() -> Shape needs Alloc) -> u32 
     if o.members and p.breaks is not before { fill = false }
     if (fill or format) and not named {
         rows := if fill => 0 else lines.len.min(1);
-        for i in lines.items[rows..] {
+        for i in lines[rows..] {
             if p.ops[i].kind is .Line and p.ops[i + 1].kind is not .Own { p.ops[i].kind = .Fill }
         }
     }
@@ -517,9 +519,9 @@ bracketed :: fn(p: ^Fmt, o: ListStyle, write: fn() -> Shape needs Alloc) -> u32 
             _ => {}
         }
     } else if shape is .Body and not named {
-        p.groups[usize(g)].last = p.last_block
+        p.groups[g].last = p.last_block
     } else if shape is .Call and not named and names and not o.fill {
-        p.groups[usize(g)].last = p.last_list
+        p.groups[g].last = p.last_list
     }
     p.close_line(g);
     p.close(g);
@@ -535,9 +537,8 @@ ends_at_brace :: fn(p: ^const Fmt, first: usize) -> bool =>
 
 /// The first token of the body of an arm or a clause that begins at `first`: what follows its
 /// last `=>` outside brackets, or `first`.
-body_start :: fn(p: ^const Fmt, first: usize) -> usize {
+body_start :: fn(p: ^const Fmt, first: usize) -> usize =>
     if p.arm_body > first and p.arm_body < p.cur => p.arm_body else first
-}
 
 /// Whether the token `i` begins a form that ends at its `}`.
 block_like :: fn(toks: []const Token, i: usize) -> bool => match kind_at(toks, i) {

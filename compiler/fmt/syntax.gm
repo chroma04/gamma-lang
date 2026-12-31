@@ -45,20 +45,22 @@ declaration :: fn(p: ^Fmt) -> Shape needs Alloc {
         p.break_line(.Hard, 0, 0, false)
     }
     p.visibility();
+    p.top = p.cur;
     match p.kind() {
         .Keyword(.When) => {
             p.when_declarations();
-            return .Braces
+            .Braces
         }
         .Ident("handler") where p.kind(1) is .Ident(_) or p.kind(1) is .Punct(.LParen) =>
-            return p.handler(),
+            p.handler(),
         .Ident(_) where p.kind(1) is .Str(_) => {
             p.tok();
             p.tok();
             p.block();
-            return .Body
+            p.force(p.last_block);
+            .Body
         }
-        .Intrinsic(_) => return p.expr(),
+        .Intrinsic(_) => p.expr(),
         _ => p.binding(),
     }
 }
@@ -113,6 +115,7 @@ binding :: fn(p: ^Fmt) -> Shape needs Alloc {
         .Punct(.ColonColon) => {
             p.tok();
             p.declared = p.cur;
+            if p.top is begin { p.top_value = p.cur }
             shape = p.value()
         }
         .Punct(.Colon) => {
@@ -415,7 +418,7 @@ if_expr :: fn(p: ^Fmt) -> Shape needs Alloc {
         break
     }
     if not own { p.dedent(g) }
-    if braces { p.groups[usize(g)].strict = true }
+    if braces { p.groups[g].strict = true }
     if braces and branches > 2 { p.force(g) }
     p.close(g);
     if braces => .Braces else .Choice
@@ -517,25 +520,34 @@ when_expr :: fn(p: ^Fmt) needs Alloc {
 
 /// A function literal or a function type.
 function :: fn(p: ^Fmt) -> Shape needs Alloc {
+    declared := p.top_value is p.cur;
     p.tok();
     p.parameters();
     // The parameters break rather than the return type.
     groups := p.groups.len;
     if p.at(.Arrow) {
         p.tok();
-        _ = p.prefix()
+        // A `{` or `=>` after a function type begins the body of this function.
+        old := p.no_brace;
+        p.no_brace = true;
+        _ = p.prefix();
+        p.no_brace = old
     }
     p.effects();
     for i in groups..p.groups.len { p.groups[i].policy = .Hug }
     p.constraints();
     if p.at(.LBrace) and not p.no_brace {
         p.block();
+        // The statements of a function of the module are not on its line, even one.
+        if declared { p.force(p.last_block) }
         return .Body
     }
     if not p.at(.FatArrow) or p.no_brace { return .Atom }
     p.tok();
     if p.at(.LBrace) {
         p.block();
+        // The statements of a function of the module are not on its line, even one.
+        if declared { p.force(p.last_block) }
         return .Body
     }
     match p.arrow_body(false) {

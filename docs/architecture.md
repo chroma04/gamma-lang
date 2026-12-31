@@ -154,8 +154,7 @@ Outside `compiler/`:
 
 The lexer (`compiler/syntax/lexer.gm`) turns UTF-8 source into tokens. Newlines are
 whitespace (spec §2.8): `;` and `,` separate, so the lexer only records where each line
-ends (`joined_lines`), which the parser's few layout-sensitive diagnostics and `gamma fmt`
-use. It keeps a stack of open brackets to report unmatched and unclosed ones.
+ends (`joined_lines`), which the parser's few layout-sensitive diagnostics use. It keeps a stack of open brackets to report unmatched and unclosed ones.
 
 The lexer also forms the two-word operators `is not` and `not in`, records `///`
 documentation comments, and computes the exact values of literals (`literal.gm`): integers
@@ -1839,15 +1838,26 @@ the option.
 
 ### Formatter
 
-`gamma fmt` (`compiler/fmt/`) works on the tokens of the compiler's own lexer and never
-changes meaning: it keeps the line breaks of the source, collapses runs of blank lines,
-indents by bracket nesting (four spaces), normalizes the spacing inside a line, and copies
-comments and literals verbatim. `classify.gm` decides for every token whether it is written
-tight against its neighbours and `layout.gm` does spacing, indentation and line breaks.
-Trailing comments and the columns of aligned `::` and `=>` keep their spacing. It lexes its
-result again and refuses to write anything that would change the tokens. Files with lexical
-errors are not formatted. Directories are walked in name order, skipping hidden directories
-and a package's `target`.
+`gamma fmt` (`compiler/fmt/`, style in [`fmt.md`](fmt.md)) gives every syntax tree one text. It
+parses the source, and then works in two halves on the tokens, which unlike the tree have the
+comments and the spelling of literals:
+
+- **A walk over the syntax** (`syntax.gm` for declarations and statements, `expr.gm` for
+  expressions, types and lists) follows the grammar, without errors to handle, and writes a list
+  of operations with the state in `build.gm`: tokens, possible line breaks, indentation, and
+  *groups* whose line breaks are taken together. `classify.gm` says which tokens are written
+  tight against their neighbours, `merge.gm` which would lex differently if joined. The walk
+  leaves out and adds the optional separators, and attaches comments.
+- **The printer** (`print.gm`) goes over the operations once. A group is on one line if it fits in
+  100 columns up to the next possible line break after it. Otherwise it breaks all its lines,
+  or, by its policy, only if that helps, or leaves breaking to the groups inside it. Comments at
+  the ends of lines and blank lines around long declarations are settled afterwards.
+
+The walk never looks at where the source breaks its lines, except for blank lines and whether a
+comment has its own line. `fmt.gm` parses the result again and refuses to write one whose tokens
+(apart from separators), tree or comments differ from the source. Files with syntax errors are
+not formatted. Directories are walked in name order, skipping hidden directories and a
+package's `target`.
 
 ### API documentation
 

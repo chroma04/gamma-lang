@@ -290,7 +290,7 @@ pub LexOutput :: struct {
     pub tokens: List(Token),
     pub docs: List(DocComment),
     /// The offsets of the line terminators, in order: they are whitespace (§2.8), but
-    /// diagnostics and the formatter look at where lines end.
+    /// diagnostics look at where lines end.
     pub joined_lines: List(u32),
 }
 

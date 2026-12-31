@@ -18,7 +18,7 @@ body :: fn(input: string) needs Alloc {
     _ = parse.parse_file(0, &lexed, &next_id, &diags);
     if diags.has_errors() { return }
     out := fmt.format_source(input) or e => {
-        if input.contains("// fmt:") and not e.message.starts_with("internal error") { return }
+        if str.contains(input, "// fmt:") and not e.message.starts_with("internal error") { return }
         trap(str.format("cannot format valid source: {}", e.message))
     };
     again := fmt.format_source(out) or e => {

@@ -78,6 +78,7 @@ add its check and a row here.
 | Safe builds reuse no memory that a thread may still access, in any interleaving of a small model of the protocol, and each part of the protocol is needed | `proofs/reclaim/check.sh` ("Proofs" in CI) |
 | The evaluator replaces the bodies of `index_of_ptr` and `align_offset` (`lib/core/slice.gm`), which it finds by name (`eval/eval.gm` `pointer_question`) | `conformance/run/pointer_questions.gm`, whose constants cannot be evaluated otherwise |
 | `docs/std/` is what `gamma doc` generates; every `§N.M` citation names a section | `doc/std_reference_is_current`, `cli/section_citations_name_sections` |
+| `gamma fmt` gives one text for a syntax tree, whatever the line breaks of the source | `fmt/corpus_has_one_form`; the formatter itself refuses a result whose tokens, tree or comments differ |
 | The code of the guides, the primer and the doc comments compiles and runs | the `doc_examples` suite |
 | The bounds checks left in the examples and benchmarks do not grow | `lir/floors` |
 | Loops of Checked builds keep their second version without checks (`lir/versions.gm`), and only where every round is known to pass | `lir/golden/versions.gm`; `versioned_loops` and `versioned_loops_trap` in `conformance/run/` compare what the two versions do |
@@ -88,15 +89,12 @@ add its check and a row here.
 
 `gamma fmt <file or directory>...` rewrites `.gm` files in the canonical style;
 `gamma fmt --check` only lists the files that would change (exit status 1 if
-there are any), and `gamma fmt -` filters standard input to standard output. The
-formatter (`compiler/fmt/`) works on tokens and never changes meaning: it keeps the
-line breaks of the source, collapses runs of blank lines, indents by bracket
-nesting (four spaces), normalizes the spacing inside a line, puts the lines of a `\\`
-string in one column and copies comments and other literals verbatim. Trailing comments and the columns of aligned `::`/`=>`
-keep their spacing. Files with lexical errors are not formatted. The `fmt` suite
-checks that formatting keeps the tokens and is idempotent for every `.gm` file in the
-repository and on variants of each that the formatter must change (no indentation, collapsed
-or added spaces, CR LF line ends, cut off in the middle). The library itself is kept formatted (the same test fails
+there are any), and `gamma fmt -` filters standard input to standard output. [`fmt.md`](fmt.md)
+describes the style. The layout depends only on the syntax tree, the comments and single blank
+lines: the `fmt` suite checks, for every `.gm` file of the library and the conformance tests, that
+formatting keeps the tokens, is idempotent, and gives the same text when the line breaks of the
+file are replaced. What each rule gives is pinned down in `compiler/fmt/tests.gm`. Files with syntax
+errors are not formatted. The library itself is kept formatted (the same test fails
 otherwise): run `gamma fmt lib` after editing it. Conformance tests are not
 reformatted, since some pin columns in their expected output.
 

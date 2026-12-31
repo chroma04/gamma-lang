@@ -16,7 +16,7 @@ ping :: fn(host: string, port: u16) -> IoError!bool needs Net {
     reply[..] is "pong\n"
 }
 
-main :: fn() {}                                 // `ping` is checked, not run
+main :: fn() {} // `ping` is checked, not run
 ```
 
 The module also has IP address values (`Ipv4`, `Ipv6`, `IpAddr`) with strict text
@@ -34,7 +34,7 @@ connect_v6 :: fn(port: u16) -> IoError!net.Socket needs Net {
     Net.connect(net.format_ip(addr, buf[..]), port)
 }
 
-main :: fn() {}                                 // `connect_v6` is checked, not run
+main :: fn() {} // `connect_v6` is checked, not run
 ```
 
 ## Structs

@@ -4,6 +4,22 @@ All notable changes to the Gamma language, its standard library and the `gamma` 
 Versions and what each kind of change means are described in
 [`docs/versioning.md`](docs/versioning.md).
 
+## Unreleased
+
+- **`gamma fmt` gives every program one layout** ([`docs/fmt.md`](docs/fmt.md)). It used to keep the
+  line breaks of the source; now it decides all of them, with a width of 100, along with
+  the optional separators and the alignment of comments at the ends of lines. Two files with the
+  same syntax tree and comments are formatted the same. Expect a large diff the first time.
+  Comments, single blank lines and the spelling of literals are kept.
+- `// fmt: grid N` puts the items of a list in aligned rows of `N`, for tables and matrices whose
+  shape the formatter cannot know. `// fmt: skip` leaves the declaration, statement or item after it
+  as it is.
+- `gamma fmt` reports the first syntax error of a file and leaves it alone. It used to format any
+  text that lexes.
+- `prefer-arrow` no longer reports an `if` statement on one line whose branches are calls.
+- The native back end no longer stops with an index out of bounds while it optimized
+  some functions.
+
 ## 0.8.0 - 2026-12-29
 
 `gamma` now has a back end of its own: Debug builds on x86-64 Linux are translated straight to

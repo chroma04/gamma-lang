@@ -12,7 +12,7 @@ csv :: import "std/csv"
 test "read and write" {
     r := csv.reader("name,qty\r\n\"Smith, J\",3\n");
     defer r.deinit();
-    header := ok(r.header());                   // valid until deinit
+    header := ok(r.header()); // valid until deinit
     expect_eq(header, [_]string("name", "qty")[..]);
     row := ok(r.next())?;
     expect_eq(row[0], "Smith, J");

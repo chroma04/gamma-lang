@@ -151,6 +151,34 @@ test "ranges, dots and brackets are tight" {
     )
 }
 
+test "the body of a function of the module has its own lines" {
+    check(
+        \\f :: fn() { g() }
+        \\pub f :: fn() -> fn() { g }
+        \\test "x" { g() }
+        \\f :: fn() { g :: fn() { h() } }
+        \\f :: fn() { }
+        ,
+        \\f :: fn() {
+        \\    g()
+        \\}
+        \\
+        \\pub f :: fn() -> fn() {
+        \\    g
+        \\}
+        \\
+        \\test "x" {
+        \\    g()
+        \\}
+        \\
+        \\f :: fn() {
+        \\    g :: fn() { h() }
+        \\}
+        \\
+        \\f :: fn() {}
+    )
+}
+
 test "types" {
     check(
         "S :: struct { a: ? T, b: ^ T, c: [ ] u8, d: [ 4 ] u8, e: [ ^ ] u8, f: [] const u8, g: ? [ ^ ] u8, h: E ! ? ^ T }\n",
@@ -520,7 +548,9 @@ test "a long choice has a line for every branch" {
         \\x := if a => 1 else 2
         \\}
         ,
-        "f :: fn() { x := if a => 1 else 2 }\n",
+        \\f :: fn() {
+        \\    x := if a => 1 else 2
+        \\}
     )
 }
 
@@ -601,6 +631,23 @@ test "blank lines" {
         \\
         ,
         "",
+    )
+}
+
+test "comments around a blank line that is added are not aligned" {
+    check(
+        \\S :: struct { // a
+        \\a: i32, b: i32 } // b
+        \\x :: 1 // c
+        \\xx :: 1 // d
+        ,
+        \\S :: struct { // a
+        \\    a: i32,
+        \\    b: i32,
+        \\} // b
+        \\
+        \\x :: 1  // c
+        \\xx :: 1 // d
     )
 }
 

@@ -8,7 +8,7 @@ A binary heap, used as a priority queue.
 hp :: import "std/collections/heap"
 
 test "a heap" {
-    h := hp.heap(u32);                   // smallest first
+    h := hp.heap(u32); // smallest first
     defer h.deinit();
     h.push(5);
     h.push(2);
@@ -75,7 +75,11 @@ A heap holding a copy of `xs`, built in O(n) time, that yields the smallest elem
 ### `heap_from_by`
 
 ```gamma
-heap_from_by :: fn(T: type, less: ^fn(a, b: ^const T) -> bool, xs: []const T) -> Heap(T) needs Alloc
+heap_from_by :: fn(
+    T: type,
+    less: ^fn(a, b: ^const T) -> bool,
+    xs: []const T,
+) -> Heap(T) needs Alloc
 ```
 
 Like `heap_from`, ordered by `less` as for `heap_by`.

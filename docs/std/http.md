@@ -23,7 +23,7 @@ run :: fn() -> IoError!() needs Alloc + Net + Out + Clock {
     http.serve(l, hello)
 }
 
-main :: fn() {}                                 // `run` is checked, not run
+main :: fn() {} // `run` is checked, not run
 ```
 
 And a client:
@@ -37,7 +37,7 @@ fetch :: fn() -> http.Error!() needs Alloc + Net + Out {
     print("{} {}, {} bytes\n", reply.status, reply.reason, reply.body.len)
 }
 
-main :: fn() {}                                 // `fetch` is checked, not run
+main :: fn() {} // `fetch` is checked, not run
 ```
 
 The library speaks HTTP/1.1 without TLS: `https` URLs are an error (TLS is cryptography,
@@ -210,7 +210,13 @@ Sends a `GET` request for the absolute `http` URL `target` and reads the reply.
 ### `request`
 
 ```gamma
-request :: fn(method: string, target: string, headers: []const Header, body: []const u8, limits: Limits = Limits()) -> Error!Reply needs Alloc + Net
+request :: fn(
+    method: string,
+    target: string,
+    headers: []const Header,
+    body: []const u8,
+    limits: Limits = Limits(),
+) -> Error!Reply needs Alloc + Net
 ```
 
 Sends a request with the `method`, header fields and body given to the absolute `http`
@@ -221,7 +227,13 @@ must not contain those.
 ### `send_request`
 
 ```gamma
-send_request :: fn(s: net.Socket, method: string, u: url.Url, headers: []const Header, body: []const u8) -> Error!() needs Alloc + Net
+send_request :: fn(
+    s: net.Socket,
+    method: string,
+    u: url.Url,
+    headers: []const Header,
+    body: []const u8,
+) -> Error!() needs Alloc + Net
 ```
 
 Writes a request to an open connection: the first half of `request`, for connections
@@ -230,7 +242,11 @@ you manage yourself. `u` gives the host and the target (its path and query).
 ### `read_reply`
 
 ```gamma
-read_reply :: fn(s: net.Socket, method: string, limits: Limits = Limits()) -> Error!Reply needs Alloc + Net
+read_reply :: fn(
+    s: net.Socket,
+    method: string,
+    limits: Limits = Limits(),
+) -> Error!Reply needs Alloc + Net
 ```
 
 Reads the reply to a request sent on `s` with `send_request`: the second half of
@@ -276,7 +292,11 @@ The `Date` field's form of the time `t` (RFC 9110's IMF-fixdate, always in GMT):
 ### `handle_connection`
 
 ```gamma
-handle_connection :: fn(s: net.Socket, handle: Handler, limits: Limits = Limits()) -> Error!() needs Alloc + Net + Clock
+handle_connection :: fn(
+    s: net.Socket,
+    handle: Handler,
+    limits: Limits = Limits(),
+) -> Error!() needs Alloc + Net + Clock
 ```
 
 Reads one request from the connection `s`, answers it with `handle` and closes the
@@ -286,7 +306,11 @@ connection. Malformed requests are answered by the server itself (400, 413, 431,
 ### `serve`
 
 ```gamma
-serve :: fn(l: net.Listener, handle: Handler, limits: Limits = Limits()) -> IoError!() needs Alloc + Net + Clock
+serve :: fn(
+    l: net.Listener,
+    handle: Handler,
+    limits: Limits = Limits(),
+) -> IoError!() needs Alloc + Net + Clock
 ```
 
 Serves requests on `l`, one connection at a time, with `handle`, until accepting a

@@ -20,21 +20,11 @@ Base :: struct {
 }
 
 IUB :: [_]Base(
-    Base(code: 'a', p: 0.27),
-    Base(code: 'c', p: 0.12),
-    Base(code: 'g', p: 0.12),
-    Base(code: 't', p: 0.27),
-    Base(code: 'B', p: 0.02),
-    Base(code: 'D', p: 0.02),
-    Base(code: 'H', p: 0.02),
-    Base(code: 'K', p: 0.02),
-    Base(code: 'M', p: 0.02),
-    Base(code: 'N', p: 0.02),
-    Base(code: 'R', p: 0.02),
-    Base(code: 'S', p: 0.02),
-    Base(code: 'V', p: 0.02),
-    Base(code: 'W', p: 0.02),
-    Base(code: 'Y', p: 0.02),
+    // fmt: grid 4
+    Base(code: 'a', p: 0.27), Base(code: 'c', p: 0.12), Base(code: 'g', p: 0.12), Base(code: 't', p: 0.27),
+    Base(code: 'B', p: 0.02), Base(code: 'D', p: 0.02), Base(code: 'H', p: 0.02), Base(code: 'K', p: 0.02),
+    Base(code: 'M', p: 0.02), Base(code: 'N', p: 0.02), Base(code: 'R', p: 0.02), Base(code: 'S', p: 0.02),
+    Base(code: 'V', p: 0.02), Base(code: 'W', p: 0.02), Base(code: 'Y', p: 0.02),
 )
 
 HOMO_SAPIENS :: [_]Base(

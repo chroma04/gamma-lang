@@ -280,7 +280,7 @@ answer :: 42
 - Tabs and spaces are whitespace. No other Unicode whitespace is allowed outside comments and strings, and a stray carriage return is an error.
 - There are no block comments: `/*` is an error. To comment out several lines, put `//` before each, as editors do with one key.
 - **Newlines are whitespace.** `;` separates the statements of a block and `,` the items of a list, and an expression may be broken across lines anywhere; [chapter 2](02-basics.md) has the details.
-- By convention, functions, variables and modules are `snake_case`, types and variants `PascalCase`, and constants `SCREAMING_CASE` (`MAX_EXPONENT: i64 : 100_000`). Layout is `gamma fmt`'s business: nothing is aligned by hand.
+- By convention, functions, variables and modules are `snake_case`, types and variants `PascalCase`, and constants `SCREAMING_CASE` (`MAX_EXPONENT: i64 : 100_000`). Layout is `gamma fmt`'s business: it decides every line break and space from the syntax, so there is one way to lay out a program ([`gamma fmt`](../fmt.md)).
 
 ## Modules at a glance
 

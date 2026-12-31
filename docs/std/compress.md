@@ -110,7 +110,11 @@ has no name, comment or time.
 ### `inflate`
 
 ```gamma
-inflate :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!usize needs Alloc
+inflate :: fn(
+    data: []const u8,
+    out: ^List(u8),
+    limit: usize = NO_LIMIT,
+) -> Error!usize needs Alloc
 ```
 
 Decompresses the raw DEFLATE stream at the start of `data`, appending the output to
@@ -120,7 +124,11 @@ read.
 ### `zlib_decompress`
 
 ```gamma
-zlib_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!() needs Alloc
+zlib_decompress :: fn(
+    data: []const u8,
+    out: ^List(u8),
+    limit: usize = NO_LIMIT,
+) -> Error!() needs Alloc
 ```
 
 Decompresses the zlib stream `data`, appending the output to `out`. Bytes after the
@@ -129,7 +137,11 @@ stream are an error (`Malformed`).
 ### `gzip_decompress`
 
 ```gamma
-gzip_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!() needs Alloc
+gzip_decompress :: fn(
+    data: []const u8,
+    out: ^List(u8),
+    limit: usize = NO_LIMIT,
+) -> Error!() needs Alloc
 ```
 
 Decompresses the gzip data `data`, which may hold several members one after another,

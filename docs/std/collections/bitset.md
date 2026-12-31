@@ -8,7 +8,7 @@ A set of small unsigned integers, one bit each.
 bs :: import "std/collections/bitset"
 
 test "a bitset" {
-    s := bs.bitset(100);             // members are 0..100
+    s := bs.bitset(100); // members are 0..100
     defer s.deinit();
     s.insert(3);
     s.insert(64);

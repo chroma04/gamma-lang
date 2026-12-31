@@ -245,6 +245,9 @@ capture :: fn(w: ^Walk, name: ast.Ident, removable: bool) needs Alloc {
 // --- statements ---
 
 block :: fn(w: ^Walk, b: ^const ast.Block) needs Alloc {
+    // The construct around the block may be a statement itself.
+    outer := w.stmt_at;
+    defer w.stmt_at = outer;
     for i in 0..b.stmts.len {
         if .Expr(x) = b.stmts[i].kind { w.stmt_at = x.span.lo }
         w.stmt(&b.stmts[i]);

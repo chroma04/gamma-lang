@@ -368,16 +368,23 @@ Line breaks mean nothing to the grammar: they are whitespace, like spaces, so an
 A statement that begins with `if`, `match`, `while`, `for`, `with`, `defer {`, or a block `{` ends at its closing `}`, and the `;` after it may be left out. So can the `,` after a match arm whose body is such a form. Any other statement needs its `;`, including a binding whose value ends in a block (`x := if c { 1 } else { 2 };`).
 
 ```gamma
+// fmt: skip
 continuation_demo :: fn(a, b, c: i32, delta: i32) -> i32 {
     total := a
-        + b // a line break is only whitespace
+        + b                            // a line break is only whitespace
         + c;
-    ok := a > 0 and b > 0 and c > 0;
-    step := delta.abs().min(100);
-    if ok { return total + step } // no `;` needed after the `}`
+    ok := a > 0 and
+        b > 0 and
+        c > 0;
+    step := delta
+        .abs()
+        .min(100);
+    if ok { return total + step }      // no `;` needed after the `}`
     total
 }
 ```
+
+`gamma fmt` decides where the lines of your code break, so there is no need to think about it; `// fmt: skip` keeps the function above as it is written ([more](../fmt.md)).
 
 > **Common mistake.** A missing `;` is not filled in by the end of the line. `x := 1` followed by `y := 2` on the next line is an error ("expected `;` or `}` after the element"), and a block-like form at the start of a statement takes no operators after it: `if c { a } else { b } + 1` is the `if` followed by a stray `+ 1`. Parenthesize the form to use its value: `(if c { a } else { b }) + 1`.
 

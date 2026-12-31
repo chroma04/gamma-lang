@@ -10,7 +10,7 @@ fixed_buffer :: import "std/fixed_buffer"
 test "allocations from a buffer" {
     store: [4096]u8 = ---;
     fb := fixed_buffer.over(store[..]);
-    with fb.allocator() {               // allocations come from `store`
+    with fb.allocator() { // allocations come from `store`
         xs := make(u32, 10);
         xs[9] = 1
     }

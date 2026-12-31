@@ -176,7 +176,7 @@ library_is_formatted :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 crlf_input_gives_lf_output_inside_raw_strings_too :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try format_ok(t, "x ::\r\n  \\\\a\r\n  \\\\ b\r\ny :: 2\r\n");
-    try t.expect_text("the output", "x ::\n    \\\\a\n    \\\\ b\ny :: 2\n", out)
+    try t.expect_text("the output", "x ::\n    \\\\a\n    \\\\ b\n\ny :: 2\n", out)
 }
 
 lexical_errors_are_reported :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {

@@ -15,13 +15,16 @@ test "read a configuration" {
     expect_eq(cfg.get_string("title"), "demo");
     expect_eq(cfg.get_int("server.port"), 8080);
     expect_eq(cfg.get("server.hosts")?.at(1)?.as_string(), "b");
-    timeout := cfg.get_float("server.timeout") or 2.5;    // a default
+    timeout := cfg.get_float("server.timeout") or 2.5; // a default
     expect_eq(timeout, 2.5);
 
     out := list(u8);
     defer out.deinit();
     toml.write(&out, doc.root.as_table()?);
-    expect_eq(string(out.items), "title = \"demo\"\n\n[server]\nport = 8080\nhosts = [\"a\", \"b\"]\n")
+    expect_eq(
+        string(out.items),
+        "title = \"demo\"\n\n[server]\nport = 8080\nhosts = [\"a\", \"b\"]\n",
+    )
 }
 ```
 

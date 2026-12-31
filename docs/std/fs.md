@@ -214,7 +214,7 @@ main :: fn() -> IoError!() needs Fs + Alloc + Out {
     files: usize = 0;
     for r in fs.walk(".") {
         e := try r;
-        if e.kind is .File { files += 1 }   // e.path is "./…"
+        if e.kind is .File { files += 1 } // e.path is "./…"
     }
     print("{}\n", files > 0)
 }
@@ -262,7 +262,10 @@ counts as unset. The result is not checked to exist.
 ### `create_temp`
 
 ```gamma
-create_temp :: fn(dir, prefix: string, buf: []u8) -> IoError! struct { file: File, path: string } needs Fs + Rand
+create_temp :: fn(
+    dir, prefix: string,
+    buf: []u8,
+) -> IoError!struct { file: File, path: string } needs Fs + Rand
 ```
 
 Creates a new file in `dir`, opened for reading and writing, and returns it with its

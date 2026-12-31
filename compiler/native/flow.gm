@@ -88,15 +88,16 @@ value_from :: fn(f: ^const Fn, b: u32, k: usize, v: u32, depth: u32 = 0) -> ?i64
 /// Where the jump at the end of `b` goes if control came as the `k`th way, if that is known.
 way_from :: fn(f: ^const Fn, dom: ^const Dom, b: u32, k: usize) -> ?u32 {
     t := terminator(f, b);
-    if t.op is .Br and f.ins[t.a].op is .Phi and f.pool[f.ins[t.a].x + k.to(u32)] is t.a {
+    // Only a phi of `b` itself has a value for its `k`th way.
+    if t.op is .Br
+        and f.ins[t.a].op is .Phi
+        and f.blocks[b].ins.items.index_of(t.a) is not null
+        and f.pool[f.ins[t.a].x + k.to(u32)] is t.a
+    {
         // The value that this jump went by the last time, if it is the only way there.
         p := f.blocks[b].preds[k];
         for s in (t.x, t.n) {
-            if f.blocks[s].preds.len is 1
-                and dom.num[p] is not NONE
-                and dom.dominates(s, p)
-                and f.blocks[b].ins.items.index_of(t.a) is not null
-            {
+            if f.blocks[s].preds.len is 1 and dom.num[p] is not NONE and dom.dominates(s, p) {
                 return s
             }
         }

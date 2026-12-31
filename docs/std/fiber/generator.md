@@ -17,7 +17,7 @@ count_to :: fn(limit: ^u32) needs Yield(u32) {
 
 dot :: fn(a, b: ^gen.Generator(u32)) -> u32 needs gen.Pull(u32) {
     total: u32 = 0;
-    while x? = a.next() {               // null once the iterator has returned
+    while x? = a.next() { // null once the iterator has returned
         y := b.next() or break;
         total += x * y
     }
@@ -31,7 +31,7 @@ test "two generators in lockstep" {
     defer free(stacks);
     n := u32(5);
     m := u32(7);
-    ga := gen.generator(count_to, &n, stacks[STACK..2 * STACK]);     // nothing runs yet
+    ga := gen.generator(count_to, &n, stacks[STACK..2 * STACK]); // nothing runs yet
     gb := gen.generator(count_to, &m, stacks[2 * STACK..]);
     expect_eq(gen.pull(stacks[0..STACK], fn() => dot(&ga, &gb)), 55)
 }
@@ -91,7 +91,7 @@ first_over :: fn(g: ^gen.Generator(u32, Out), min: u32, stack: []u8) -> ?u32 nee
     defer d.close();
     with &d on stack {
         while x? = g.next() {
-            if x > min { return x }     // cancels the generators still suspended
+            if x > min { return x } // cancels the generators still suspended
         }
         gen.Pull.finish()
     }
@@ -173,7 +173,14 @@ handler(T: type, E: effects) Pull(T, E) for ^Driver(T, E) needs E
 ### `generator`
 
 ```gamma
-generator :: fn(T: type, A: type, E: effects, f: ^fn(arg: ^A) needs Yield(T) + E, arg: ^A, stack: []u8) -> Generator(T, E)
+generator :: fn(
+    T: type,
+    A: type,
+    E: effects,
+    f: ^fn(arg: ^A) needs Yield(T) + E,
+    arg: ^A,
+    stack: []u8,
+) -> Generator(T, E)
 ```
 
 A generator that runs `f(arg)` as its producer on `stack`. Nothing starts until the first
@@ -210,7 +217,13 @@ later traps. Call it after the `with` that installed `d` (`pull` does).
 ### `pull`
 
 ```gamma
-pull :: fn(T: type, E: effects, R: type, stack: []u8, body: fn() -> R needs Pull(T, E)) -> R needs E
+pull :: fn(
+    T: type,
+    E: effects,
+    R: type,
+    stack: []u8,
+    body: fn() -> R needs Pull(T, E),
+) -> R needs E
 ```
 
 Runs `body`, the consumer, on `stack` with a scope for generators of `T`: inside it,

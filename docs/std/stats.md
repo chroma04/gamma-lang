@@ -14,7 +14,7 @@ test "summary and quantiles" {
     s := stats.summarize(xs[..]);
     expect_eq(s.count, 5);
     expect_eq(s.mean(), 3.0);
-    expect_eq(s.variance(), 2.5);                // the sample variance, n - 1
+    expect_eq(s.variance(), 2.5); // the sample variance, n - 1
     xs[..].sort();
     expect_eq(stats.median(xs[..]), 3.0);
     expect_eq(stats.quantile(xs[..], 0.25), 2.0)
@@ -182,7 +182,11 @@ the two middle values; `null` if it is empty.
 ### `histogram`
 
 ```gamma
-histogram :: fn(xs: []const f64, lo, hi: f64, counts: []u64) -> struct { below: u64, above: u64 }
+histogram :: fn(
+    xs: []const f64,
+    lo, hi: f64,
+    counts: []u64,
+) -> struct { below: u64, above: u64 }
 ```
 
 Counts the values of `xs` in `counts.len` equal bins spanning `[lo, hi)`: a value `x`

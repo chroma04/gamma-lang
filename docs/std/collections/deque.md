@@ -8,7 +8,7 @@ A double-ended queue in a growable ring buffer.
 dq :: import "std/collections/deque"
 
 test "a deque" {
-    d := dq.deque(u32);                  // captures the current allocator
+    d := dq.deque(u32); // captures the current allocator
     defer d.deinit();
     d.push_back(2);
     d.push_front(1);

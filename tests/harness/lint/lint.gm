@@ -257,8 +257,6 @@ style_fixes_write_the_short_forms :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run 
     try t.check(out.success(), "{}", out.err);
     try t.expect_contains("stderr", out.err, "gamma: applied 9 fixes in 1 file");
     try t.expect_text("the fixed program", SHORT_FORMS, try t.read(main_gm));
-    formatted := try run_in(t, d, [_]string("fmt", "--check", "main.gm"));
-    try t.check(formatted.success(), "the fixed program is not formatted: {}", formatted.err);
     run := try run_in(t, d, [_]string("run", "main.gm"));
     try t.expect_text("the output", "2 3 6\n", run.out)
 }

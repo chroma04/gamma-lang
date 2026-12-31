@@ -10,7 +10,7 @@ return_expr :: fn(cx: ^FnCx, v: ?^ast.Expr, span: source.Span) -> ^Expr needs Lo
         return cx.unsupported(span, "`return` from a handler clause to a function literal")
     }
     ret := target.ret;
-    value := if x? = v { cx.coerce(cx.expr(x, ret), ret) } else { cx.bare_return_value(ret, span) };
+    value := if x? = v => cx.coerce(cx.expr(x, ret), ret) else cx.bare_return_value(ret, span);
     tir.mk(cx.s.tys.never_ty(), .Return(levels, value), span)
 }
 

@@ -18,8 +18,8 @@ test "draw, save and load" {
 
     png := list(u8);
     defer png.deinit();
-    img.write_png(&png);                    // bytes of a .png file
-    back := ok(image.read(png.items));          // PNG or Netpbm, by its signature
+    img.write_png(&png);               // bytes of a .png file
+    back := ok(image.read(png.items)); // PNG or Netpbm, by its signature
     defer back.deinit();
     expect(back.pixels is img.pixels)
 }

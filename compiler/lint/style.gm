@@ -2,8 +2,7 @@
 // function's last value without `return`, `=>` bodies, `or` and `and` on optionals and
 // results, and an annotation instead of a conversion that only chooses a constant's type.
 
-/// The longest line a `=>` body is joined onto; a longer one breaks after the `=>`.
-ARROW_WIDTH: usize : 100
+fmt :: import "../fmt"
 
 /// Whether a function with the result type `ret` gives `()` or `E!()`, so that it may end
 /// with a statement.
@@ -143,7 +142,7 @@ arrow_body :: fn(w: ^Walk, b: ^const ast.Block) -> bool needs Alloc {
     t := w.text(e.span);
     body := dedent(t, w.indent_of(e.span), w.indent_of(b.span));
     fix := str.format("=> {}", body);
-    if '\n' not in body and w.col_of(b.span) + 3 + body.len > ARROW_WIDTH {
+    if '\n' not in body and w.col_of(b.span) + 3 + body.len > fmt.WIDTH {
         pad := list(u8);
         for _ in 0..w.indent_of(b.span) + 4 { pad.push(' ') }
         fix = str.format("=>\n{}{}", pad.items, body)

@@ -5,9 +5,9 @@ source :: import "../source"
 utext :: import "std/text"
 
 /// The width of a line, in characters. Only what cannot be broken is wider.
-WIDTH :: usize(100)
+pub WIDTH: usize : 100
 
-INDENT :: usize(4)
+INDENT: usize : 4
 
 /// Something put into the text after it is written, at the offset `at`.
 Patch :: struct {
@@ -21,7 +21,7 @@ Added :: enum {
     Spaces(usize),
 }
 
-/// A comment at the end of a line, until the comments of the lines around it are aligned.
+/// A comment at the end of a line, which is aligned with those of the lines around it.
 Tail :: struct {
     at: usize,
     column: usize,
@@ -52,7 +52,7 @@ Printer :: struct {
     /// A line break must come before any other text.
     ended: bool = false,
     patches: List(Patch),
-    /// The comments of the lines just before, to be aligned.
+    /// The comments at the ends of lines.
     tails: List(Tail),
     /// The last border of every list of declarations.
     borders: []?Border,
@@ -161,9 +161,6 @@ newline :: fn(w: ^Printer, blank: bool) needs Alloc {
 /// A comment at the end of the line.
 comment :: fn(w: ^Printer, s: string) needs Alloc {
     if not w.empty and not w.ended {
-        if t? = w.tails.last() and (t.line + 1 is not w.line or t.indent is not w.indent) {
-            w.align_tails()
-        }
         w.tails.push(Tail(at: w.out.len, column: w.column, line: w.line, indent: w.indent));
         w.space()
     }
@@ -171,14 +168,33 @@ comment :: fn(w: ^Printer, s: string) needs Alloc {
     w.ended = true
 }
 
-/// Puts the comments at the ends of consecutive lines in one column.
+/// Puts the comments at the ends of consecutive lines in one column. This comes last, when it
+/// is known where blank lines are.
 align_tails :: fn(w: ^Printer) needs Alloc {
-    widest: usize = 0;
-    for t in w.tails { widest = widest.max(t.column) }
-    for t in w.tails {
-        if t.column < widest { w.patches.push(Patch(at: t.at, text: .Spaces(widest - t.column))) }
+    blanks := list(usize);
+    defer blanks.deinit();
+    for x in w.patches { blanks.push(x.at) }
+    blanks.items.sort();
+    first: usize = 0;
+    for i in 0..w.tails.len {
+        if i + 1 < w.tails.len and follows(&w.tails[i], &w.tails[i + 1], blanks[..]) { continue }
+        widest: usize = 0;
+        for t in w.tails[first..i + 1] { widest = widest.max(t.column) }
+        for t in w.tails[first..i + 1] {
+            if t.column < widest {
+                w.patches.push(Patch(at: t.at, text: .Spaces(widest - t.column)))
+            }
+        }
+        first = i + 1
     }
-    w.tails.clear()
+}
+
+/// Whether the comment `b` ends the line after that of the comment `a`, in the same block and
+/// without one of the blank lines that are added at `blanks` between them.
+follows :: fn(a, b: ^const Tail, blanks: []const usize) -> bool {
+    if a.line + 1 is not b.line or a.indent is not b.indent { return false }
+    next := blanks.get(blanks.binary_search(a.at).at) or return true;
+    next > b.at
 }
 
 /// Copies source text whose first line was indented by `from` spaces.
@@ -272,7 +288,7 @@ decide :: fn(w: ^Printer, g, i: usize) {
         return
     }
     if x.last is not 0 and w.fits(g, i, here, usize(x.last)) {
-        w.groups[usize(x.last)].forced = true;
+        w.groups[x.last].forced = true;
         x.mode = .Flat;
         return
     }
@@ -294,7 +310,7 @@ fits :: fn(w: ^const Printer, g, from, column: usize, broken: usize) -> bool {
                 if used > WIDTH { return false }
             }
             .Line => .LineIf => .Fill => {
-                x := &w.groups[usize(o.arg)];
+                x := &w.groups[o.arg];
                 if x.mode is .Broken or x.forced or usize(o.arg) is broken { return true }
                 // A group after this one can break its line.
                 if i > end
@@ -308,7 +324,7 @@ fits :: fn(w: ^const Printer, g, from, column: usize, broken: usize) -> bool {
             }
             .Hard => .Edge => .EdgeEnd => .Comment => .Verbatim => return true,
             .LineString => return used + line_end(o.text, 0) <= WIDTH,
-            .LastComma => if w.groups[usize(o.arg)].mode is .Broken { used += 1 }
+            .LastComma => if w.groups[o.arg].mode is .Broken { used += 1 }
             .Pad => { used += usize(o.arg) }
             .Close => .Indent => .Dedent => {}
         }

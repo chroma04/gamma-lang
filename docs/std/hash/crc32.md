@@ -14,7 +14,7 @@ test "crc32" {
     c.update("1234");
     c.update("56789");
     expect_eq(c.final(), 0xcbf43926);
-    expect_eq(crc32.checksum("123456789"), 0xcbf43926)     // the same in one call
+    expect_eq(crc32.checksum("123456789"), 0xcbf43926) // the same in one call
 }
 ```
 

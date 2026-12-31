@@ -142,6 +142,9 @@ Fmt :: struct {
     own_line: usize = NONE,
     /// The token that begins the type a declaration names.
     declared: usize = NONE,
+    /// The token that begins a declaration of the module, and the one that begins its value.
+    top: usize = NONE,
+    top_value: usize = NONE,
     /// The body of the arm or clause that ended last.
     arm_body: usize = 0,
     /// The group of the operators, or of the block, that ended last.
@@ -174,7 +177,7 @@ start :: fn(src: string, toks: []const Token) -> Fmt needs Alloc {
         if info.open { open.push(i.to(u32)) }
         if info.close and o? = open.pop() {
             mate[i] = o;
-            mate[usize(o)] = i.to(u32)
+            mate[o] = i.to(u32)
         }
     }
     p := Fmt(
@@ -223,8 +226,8 @@ push :: fn(p: ^Fmt, op: Op) needs Alloc {
 /// Opens a group before the next operation.
 open :: fn(p: ^Fmt, strict: bool = false) -> u32 needs Alloc {
     g := p.new_group();
-    p.groups[usize(g)].strict = strict;
-    if p.opens is 0 { p.opens = g } else { p.groups[usize(p.opens_last)].next = g }
+    p.groups[g].strict = strict;
+    if p.opens is 0 { p.opens = g } else { p.groups[p.opens_last].next = g }
     p.opens_last = g;
     p.stack.push(g);
     g
@@ -242,11 +245,11 @@ open_at :: fn(p: ^Fmt, m: Mark) -> u32 needs Alloc {
     if m.op is p.ops.len { return p.open() }
     g := p.new_group();
     if m.after is 0 {
-        p.groups[usize(g)].next = p.ops[m.op].opens;
+        p.groups[g].next = p.ops[m.op].opens;
         p.ops[m.op].opens = g
     } else {
-        a := &p.groups[usize(m.after)];
-        p.groups[usize(g)].next = a.next;
+        a := &p.groups[m.after];
+        p.groups[g].next = a.next;
         a.next = g
     }
     p.stack.push(g);
@@ -255,20 +258,20 @@ open_at :: fn(p: ^Fmt, m: Mark) -> u32 needs Alloc {
 
 close :: fn(p: ^Fmt, g: u32) needs Alloc {
     _ = p.stack.pop();
-    if p.groups[usize(g)].strict and p.groups[usize(g)].breaks is not p.breaks { p.force(g) }
-    p.groups[usize(g)].end = p.ops.len;
+    if p.groups[g].strict and p.groups[g].breaks is not p.breaks { p.force(g) }
+    p.groups[g].end = p.ops.len;
     p.push(Op(kind: .Close, arg: g))
 }
 
 /// Breaks the group `g` wherever it is.
 force :: fn(p: ^Fmt, g: u32) {
-    if g is 0 or p.groups[usize(g)].forced { return }
-    p.groups[usize(g)].forced = true;
+    if g is 0 or p.groups[g].forced { return }
+    p.groups[g].forced = true;
     p.breaks += 1
 }
 
 policy :: fn(p: ^Fmt, g: u32, x: Policy) {
-    p.groups[usize(g)].policy = x
+    p.groups[g].policy = x
 }
 
 indent :: fn(p: ^Fmt, g: u32) needs Alloc {
@@ -356,7 +359,7 @@ break_line :: fn(p: ^Fmt, k: OpKind, arg, g: u32, blanks: bool) needs Alloc {
     blank := if c? = p.comments.first() => c.blank else p.blank and blanks;
     // No blank line follows an opening bracket.
     first := p.ops.len > 0 and p.ops[p.ops.len - 1].kind is .Indent;
-    if p.groups[usize(g)].line is 0 { p.groups[usize(g)].line = p.ops.len }
+    if p.groups[g].line is 0 { p.groups[g].line = p.ops.len }
     p.push(Op(kind: k, arg: arg, blank: blank and not first, space: p.spaced()));
     p.own_comments();
     p.line_start_state()
@@ -388,7 +391,7 @@ close_line :: fn(p: ^Fmt, g: u32) needs Alloc {
     p.end_comments(g);
     p.comments_before_close(g);
     p.dedent(g);
-    if p.groups[usize(g)].line is 0 { p.groups[usize(g)].line = p.ops.len }
+    if p.groups[g].line is 0 { p.groups[g].line = p.ops.len }
     p.push(Op(kind: .Line, arg: g, space: p.spaced()));
     p.line_start_state()
 }
@@ -515,7 +518,7 @@ item :: fn(p: ^Fmt, write: fn() -> Shape needs Alloc) -> Shape needs Alloc {
     p.ops.truncate(before.ops);
     p.opens = before.opens;
     p.opens_last = before.last;
-    if before.last is not 0 { p.groups[usize(before.last)].next = 0 }
+    if before.last is not 0 { p.groups[before.last].next = 0 }
     p.directives.truncate(before.directives);
     lo := p.infos[before.tok].lo;
     hi := p.infos[p.cur - 1].hi;
