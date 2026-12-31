@@ -255,12 +255,14 @@ block :: fn(p: ^Fmt) needs Alloc {
 /// A block whose line breaks are those of the group `g`: one statement is on the line of the
 /// braces if it fits and has no braces of statements itself.
 block_in :: fn(p: ^Fmt, g: u32) needs Alloc {
-    old := (p.no_brace, p.no_and);
+    old := (p.no_brace, p.no_and, p.in_head);
     p.no_brace = false;
     p.no_and = false;
+    p.in_head = false;
     defer {
         p.no_brace = old.0;
-        p.no_and = old.1
+        p.no_and = old.1;
+        p.in_head = old.2
     }
     end := usize(p.mate[p.cur]);
     p.tok();
@@ -337,22 +339,17 @@ pattern :: fn(p: ^Fmt) -> Shape needs Alloc {
 
 // ----- control flow -----
 
-/// The condition of `if` or `while`. Returns the group of its operators, or 0: when they are
-/// on several lines, the `{` of the body goes on a line of its own.
-condition :: fn(p: ^Fmt) -> u32 needs Alloc {
-    old := (p.no_brace, p.no_and);
+/// The condition of `if` or `while`. Returns the operation it begins at, for `body_line`.
+condition :: fn(p: ^Fmt) -> usize needs Alloc {
+    old := (p.no_brace, p.no_and, p.in_head);
     p.no_brace = true;
     p.no_and = true;
+    p.in_head = true;
     m := p.mark();
-    p.chain = 0;
     p.condition_part();
-    g :=
-        if p.chain is not 0
-            and p.ops[p.ops.len - 1].kind is .Close
-            and p.ops[p.ops.len - 1].arg is p.chain => p.chain
-        else 0;
     if p.at_kw(.And) {
-        g = p.open_at(m);
+        g := p.open_at(m);
+        p.groups[g].head = true;
         p.indent(g);
         while p.at_kw(.And) {
             p.line(g);
@@ -364,7 +361,8 @@ condition :: fn(p: ^Fmt) -> u32 needs Alloc {
     }
     p.no_brace = old.0;
     p.no_and = old.1;
-    g
+    p.in_head = old.2;
+    m.op
 }
 
 /// `pattern = e` or `e`.
@@ -372,16 +370,15 @@ condition_part :: fn(p: ^Fmt) needs Alloc {
     _ = p.expr();
     if p.at(.Assign) {
         p.tok();
-        p.chain = 0;
         _ = p.expr()
     }
 }
 
-/// The line break or space between a head whose operators are the group `head_group` and
-/// its `{`.
-body_line :: fn(p: ^Fmt, head_group: u32) needs Alloc {
-    if head_group is not 0 and not p.commented() {
-        p.push(Op(kind: .LineIf, arg: head_group, space: true));
+/// The line break or space between a head that begins at the operation `head` and its `{`:
+/// when the operators of the head are on several lines, the `{` has its own.
+body_line :: fn(p: ^Fmt, head: usize) needs Alloc {
+    if head is not NONE and not p.commented() {
+        p.push(Op(kind: .LineIf, arg: head.to(u32), space: true));
         p.line_start_state()
     }
 }
@@ -406,7 +403,7 @@ if_expr :: fn(p: ^Fmt) -> Shape needs Alloc {
         }
         if p.kind() in (.Ident(_), .Underscore) and p.kind(1) is .Punct(.FatArrow) {
             p.tok();
-            braces = p.branch(g, 0) or braces;
+            braces = p.branch(g, NONE) or braces;
             break
         }
         if p.at(.LBrace) {
@@ -425,9 +422,9 @@ if_expr :: fn(p: ^Fmt) -> Shape needs Alloc {
 }
 
 /// `{ … }` or `=> e` after a condition. Returns whether it has braces.
-branch :: fn(p: ^Fmt, g, head_group: u32) -> bool needs Alloc {
+branch :: fn(p: ^Fmt, g: u32, head: usize) -> bool needs Alloc {
     if p.at(.LBrace) {
-        p.body_line(head_group);
+        p.body_line(head);
         p.block_in(g);
         return true
     }
@@ -442,7 +439,7 @@ branch :: fn(p: ^Fmt, g, head_group: u32) -> bool needs Alloc {
 
 /// `for`, `while` or `with`, after its label.
 loop_expr :: fn(p: ^Fmt) -> Shape needs Alloc {
-    c: u32 = 0;
+    c := NONE;
     k := p.kind();
     p.tok();
     match k {
@@ -472,9 +469,11 @@ loop_expr :: fn(p: ^Fmt) -> Shape needs Alloc {
     if shape in (.Braces, .Body) => .Braces else .Other
 }
 
-/// The handlers of `with`: `E: h, h2 on s`. Returns their group.
-handlers :: fn(p: ^Fmt) -> u32 needs Alloc {
+/// The handlers of `with`: `E: h, h2 on s`. Returns the operation they begin at.
+handlers :: fn(p: ^Fmt) -> usize needs Alloc {
+    begin := p.ops.len;
     g := p.open();
+    p.groups[g].head = true;
     p.indent(g);
     while true {
         _ = p.head();
@@ -493,7 +492,7 @@ handlers :: fn(p: ^Fmt) -> u32 needs Alloc {
     }
     p.dedent(g);
     p.close(g);
-    g
+    begin
 }
 
 /// `when c { … } else when d { … } else { … }`.

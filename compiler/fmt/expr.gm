@@ -170,9 +170,9 @@ binary :: fn(p: ^Fmt, power: u8) -> Shape needs Alloc {
 
 end_chain :: fn(p: ^Fmt, g: u32, breaks: bool) needs Alloc {
     if not breaks { p.policy(g, .Hug) }
+    p.groups[g].head = breaks and p.in_head;
     p.dedent(g);
-    p.close(g);
-    p.chain = if breaks => g else 0
+    p.close(g)
 }
 
 /// An operand after any number of prefix operators and type prefixes.
@@ -215,12 +215,14 @@ prefix :: fn(p: ^Fmt) -> Shape needs Alloc {
 
 /// `[ … ]`: a subscript, or a type prefix.
 brackets :: fn(p: ^Fmt) needs Alloc {
-    old := (p.no_brace, p.no_and);
+    old := (p.no_brace, p.no_and, p.in_head);
     p.no_brace = false;
     p.no_and = false;
+    p.in_head = false;
     defer {
         p.no_brace = old.0;
-        p.no_and = old.1
+        p.no_and = old.1;
+        p.in_head = old.2
     }
     end := usize(p.mate[p.cur]);
     p.tok();
@@ -423,12 +425,14 @@ FILL_CALL_WIDTH: usize : 20
 /// The bracketed list that begins here: on one line, or with every item on its own and a `,`
 /// after each. `write` writes an item. Returns the group of the list.
 bracketed :: fn(p: ^Fmt, o: ListStyle, write: fn() -> Shape needs Alloc) -> u32 needs Alloc {
-    old := (p.no_brace, p.no_and);
+    old := (p.no_brace, p.no_and, p.in_head);
     p.no_brace = false;
     p.no_and = false;
+    p.in_head = false;
     defer {
         p.no_brace = old.0;
-        p.no_and = old.1
+        p.no_and = old.1;
+        p.in_head = old.2
     }
     end := usize(p.mate[p.cur]);
     p.tok();

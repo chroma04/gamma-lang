@@ -508,7 +508,8 @@ vector_conversion :: fn(cx: ^FnCx, target: Ty, x: ^Expr, span: source.Span) -> ?
     if not (tys.is_vector(target)
         or tys.is_vector(st)
         or tys.is_math_vector(target)
-        or tys.is_math_vector(st)) {
+        or tys.is_math_vector(st))
+    {
         return null
     }
     .Array(n, a, ka) = tys.kind(st) else {

@@ -315,7 +315,8 @@ datetime :: fn(p: ^Parser) -> Error!Value {
     sep := peek(p);
     if not (sep is 'T'
         or sep is 't'
-        or (sep is ' ' and digits(t, p.pos + 1, 2) is not null and t.get(p.pos + 3) is ':')) {
+        or (sep is ' ' and digits(t, p.pos + 1, 2) is not null and t.get(p.pos + 3) is ':'))
+    {
         return .Datetime(Datetime(date: date))
     }
     p.pos += 1;

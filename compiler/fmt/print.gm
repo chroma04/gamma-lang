@@ -49,6 +49,8 @@ Printer :: struct {
     line: usize = 0,
     /// Nothing is on the current line yet.
     empty: bool = true,
+    /// The operation at which the last broken group of the operators of a head begins, plus 1.
+    head: usize = 0,
     /// A line break must come before any other text.
     ended: bool = false,
     patches: List(Patch),
@@ -81,6 +83,7 @@ step :: fn(w: ^Printer, i: usize) needs Alloc {
     g := usize(o.opens);
     while g is not 0 {
         w.decide(g, i);
+        if w.groups[g].head and w.groups[g].mode is .Broken { w.head = i + 1 }
         g = usize(w.groups[g].next)
     }
     arg := usize(o.arg);
@@ -90,7 +93,8 @@ step :: fn(w: ^Printer, i: usize) needs Alloc {
             w.text(o.text, false);
             w.ended = true
         }
-        .Line => .LineIf => if w.groups[arg].mode is .Broken {
+        .LineIf => if w.head > arg { w.newline(false) } else { w.space() }
+        .Line => if w.groups[arg].mode is .Broken {
             w.newline(o.blank)
         } else if o.space {
             w.space()
@@ -309,17 +313,15 @@ fits :: fn(w: ^const Printer, g, from, column: usize, broken: usize) -> bool {
                 if o.space { used += 1 }
                 if used > WIDTH { return false }
             }
-            .Line => .LineIf => .Fill => {
+            .LineIf => {
+                if w.head > usize(o.arg) { return true }
+                used += 1
+            }
+            .Line => .Fill => {
                 x := &w.groups[o.arg];
                 if x.mode is .Broken or x.forced or usize(o.arg) is broken { return true }
                 // A group after this one can break its line.
-                if i > end
-                    and x.mode is .Undecided
-                    and x.policy is not .Hug
-                    and o.kind is not .LineIf
-                {
-                    return true
-                }
+                if i > end and x.mode is .Undecided and x.policy is not .Hug { return true }
                 if o.space { used += 1 }
             }
             .Hard => .Edge => .EdgeEnd => .Comment => .Verbatim => return true,

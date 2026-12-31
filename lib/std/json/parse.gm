@@ -136,7 +136,8 @@ read_string :: fn(p: ^Parser, buf: []u8) -> ParseError!struct { end: usize, len:
                 if not (v.lanes_ge(SPACE)
                     & v.lanes_lt(NON_ASCII)
                     & v.lanes_ne(QUOTE)
-                    & v.lanes_ne(BACKSLASH)).all() {
+                    & v.lanes_ne(BACKSLASH)).all()
+                {
                     break
                 }
                 if buf.len > 0 { v.store(buf[n..]) }

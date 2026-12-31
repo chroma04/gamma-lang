@@ -13,7 +13,8 @@ OpKind :: enum {
     Own,
     /// A line break if the group `arg` is broken.
     Line,
-    /// The same, for a break that is outside the group.
+    /// A line break if operators of the head that begins at the operation `arg` are on
+    /// several lines.
     LineIf,
     /// In a broken group: a line break if the item after it does not fit.
     Fill,
@@ -70,6 +71,8 @@ Group :: struct {
     forced: bool = false,
     /// It is broken if anything in it is: a block is on one line or has its braces on two.
     strict: bool = false,
+    /// It holds the operators of the head of a construct, outside lists and blocks.
+    head: bool = false,
     /// `Fmt.breaks` where it opened.
     breaks: u32 = 0,
     /// A group in the last item, whose breaking is tried before that of this one.
@@ -138,6 +141,8 @@ Fmt :: struct {
     // a condition.
     no_brace: bool = false,
     no_and: bool = false,
+    /// The walk is in the head of a construct, outside lists and blocks.
+    in_head: bool = false,
     /// The token that begins its line if the group around it is broken.
     own_line: usize = NONE,
     /// The token that begins the type a declaration names.
@@ -147,8 +152,7 @@ Fmt :: struct {
     top_value: usize = NONE,
     /// The body of the arm or clause that ended last.
     arm_body: usize = 0,
-    /// The group of the operators, or of the block, that ended last.
-    chain: u32 = 0,
+    /// The group of the block, and of the list, that ended last.
     last_block: u32 = 0,
     last_list: u32 = 0,
     directives: List(Directive),

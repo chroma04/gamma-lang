@@ -549,7 +549,8 @@ req_equal :: fn(a, b: ^const VersionReq) -> bool {
             and x.major is y.major
             and x.minor is y.minor
             and x.patch is y.patch
-            and x.pre is y.pre) {
+            and x.pre is y.pre)
+        {
             return false
         }
     }

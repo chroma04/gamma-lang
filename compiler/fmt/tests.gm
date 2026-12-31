@@ -530,6 +530,39 @@ test "operators begin the lines of a long expression" {
     )
 }
 
+test "a condition of several lines has its brace on its own, unless a list broke" {
+    check(
+        \\f :: fn() {
+        \\if not (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa or aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa or aaaaaaaaaaaaaaaaaaaaaaaaaaaaaab) { g() }
+        \\}
+        ,
+        \\f :: fn() {
+        \\    if not (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        \\        or aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        \\        or aaaaaaaaaaaaaaaaaaaaaaaaaaaaaab)
+        \\    {
+        \\        g()
+        \\    }
+        \\}
+    );
+    check(
+        \\f :: fn() {
+        \\if g(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaab, c) { h() }
+        \\}
+        ,
+        \\f :: fn() {
+        \\    if g(
+        \\        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        \\        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        \\        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaab,
+        \\        c,
+        \\    ) {
+        \\        h()
+        \\    }
+        \\}
+    )
+}
+
 test "a long choice has a line for every branch" {
     check(
         \\f :: fn() {
