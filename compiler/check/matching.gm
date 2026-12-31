@@ -85,9 +85,17 @@ check_arms :: fn(cx: ^FnCx, ty: Ty, arms: []const tir.Arm) -> MatchReport needs 
     check_match(cx.s, ty, pats.items, guarded.items)
 }
 
-report_match :: fn(cx: ^FnCx, report: MatchReport, span: source.Span, arms: []const source.Span) needs Alloc {
+report_match :: fn(
+    cx: ^FnCx,
+    report: MatchReport,
+    span: source.Span,
+    arms: []const source.Span,
+) needs Alloc {
     if missing? = report.missing {
-        d := diag.error(span, str.format("this `match` is not exhaustive: `{}` is not covered", missing));
+        d := diag.error(span, str.format(
+            "this `match` is not exhaustive: `{}` is not covered",
+            missing,
+        ));
         if at? = report.present_only {
             d.add_label(at, "this matches only a present value");
             d.add_note("`x?` matches only a present value (§9.3); add an arm for `null`, or bind the optional as it is with a bare name (`.V(x)`)")
@@ -95,7 +103,11 @@ report_match :: fn(cx: ^FnCx, report: MatchReport, span: source.Span, arms: []co
         cx.s.emit(d)
     }
     for u in report.unreachable {
-        cx.error(arms[u.arm], if u.no_values => "this arm can never be chosen: no value matches its pattern (§5.17)" else "this arm can never be chosen: earlier arms cover it")
+        cx.error(
+            arms[u.arm],
+            if u.no_values => "this arm can never be chosen: no value matches its pattern (§5.17)"
+            else "this arm can never be chosen: earlier arms cover it",
+        )
     }
 }
 
@@ -142,7 +154,10 @@ arm_pattern :: fn(cx: ^FnCx, pats: []const ast.Pattern, ty: Ty) -> ^Pat needs Lo
                         t1 := cx.locals[f.local].ty;
                         t2 := cx.locals[b.local].ty;
                         if t1 is not t2 {
-                            cx.error(b.span, str.format("`{}` has type `{}` here but `{}` in the first alternative", b.name, cx.show(t2), cx.show(t1)))
+                            cx.error(b.span, str.format(
+                                "`{}` has type `{}` here but `{}` in the first alternative",
+                                b.name, cx.show(t2), cx.show(t1),
+                            ))
                         }
                         map.push(LocalMap(from: b.local, to: f.local));
                         break
@@ -177,13 +192,20 @@ remap_binds :: fn(p: ^Pat, map: []const LocalMap) {
 }
 
 /// `pattern = value` in a condition (§8.2): refutable; binds names for the rest.
-binding_cond :: fn(cx: ^FnCx, pat: ^const ast.Pattern, value: ^const ast.Expr) -> tir.CondPart needs Load {
+binding_cond :: fn(
+    cx: ^FnCx,
+    pat: ^const ast.Pattern,
+    value: ^const ast.Expr,
+) -> tir.CondPart needs Load {
     v := cx.expr(value, null);
     vty := cx.infer.resolve(cx.s, v.ty);
     binds := list(PatBind);
     errors := cx.s.l.diags.error_count();
     p := cx.pattern(pat, vty, .Refutable, &binds);
-    if not cx.s.tys.is_error(vty) and cx.s.l.diags.error_count() is errors and irrefutable(cx.s, p) {
+    if not cx.s.tys.is_error(vty)
+        and cx.s.l.diags.error_count() is errors
+        and irrefutable(cx.s, p)
+    {
         cx.error(pat.span, "this condition always succeeds; use a plain binding instead")
     }
     cx.declare_binds(&binds);
@@ -195,17 +217,24 @@ binding_cond :: fn(cx: ^FnCx, pat: ^const ast.Pattern, value: ^const ast.Expr) -
 is_pattern_operand :: fn(cx: ^FnCx, rhs: ^const ast.Expr, lhs_ty: Ty) -> ?ast.Pattern needs Load {
     pat := expr_to_pattern(rhs) or return null;
     // `T.V(…)` is a variant pattern only if `T` names a type; `x.method(…)` is a value.
-    if .Path(pp) = pat.kind and .Field(base, _) = pp.path.kind and cx.type_of_name(base) is null { return null }
+    if .Path(pp) = pat.kind and .Field(base, _) = pp.path.kind and cx.type_of_name(base) is null {
+        return null
+    }
     // `x is null` tests for absence, which needs no equality on the payload (§7.6).
-    if cx.s.tys.kind(cx.infer.resolve(cx.s, lhs_ty)) is .Optional(_) and pat.kind is .Null { return pat }
-    if contains_wildcard(&pat) or cx.omits_payload(&pat, lhs_ty) or cx.binds_unknown_name(&pat) { return pat }
+    if cx.s.tys.kind(cx.infer.resolve(cx.s, lhs_ty)) is .Optional(_) and pat.kind is .Null {
+        return pat
+    }
+    if contains_wildcard(&pat) or cx.omits_payload(&pat, lhs_ty) or cx.binds_unknown_name(&pat) {
+        return pat
+    }
     null
 }
 
 /// Whether a nested name in `p` is not a known value: an attempt to bind, which `is` does
 /// not allow (§7.6).
 binds_unknown_name :: fn(cx: ^FnCx, p: ^const ast.Pattern) -> bool needs Load => match p.kind {
-    .Bind(n) => cx.lookup_local(n.name) is null and cx.s.lookup_module_name(cx.module, n.name) is null,
+    .Bind(n) =>
+        cx.lookup_local(n.name) is null and cx.s.lookup_module_name(cx.module, n.name) is null,
     .Err(q) => cx.binds_unknown_name(q),
     .Path(pp) => {
         args := pp.args or return false;
@@ -250,7 +279,13 @@ omits_payload :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty) -> bool needs Loa
 
 /// Checks `lhs in (p1, p2, …)` where a member is a pattern form (§7.7): `lhs` matches one
 /// of the members, each written as on the right of `is`.
-in_patterns :: fn(cx: ^FnCx, lhs: ^Expr, members: []const ast.TupleElem, negated: bool, span: source.Span) -> ^Expr needs Load {
+in_patterns :: fn(
+    cx: ^FnCx,
+    lhs: ^Expr,
+    members: []const ast.TupleElem,
+    negated: bool,
+    span: source.Span,
+) -> ^Expr needs Load {
     tys := &cx.s.tys;
     ty := cx.infer.resolve(cx.s, lhs.ty);
     if cx.is_c_union(ty) {
@@ -262,12 +297,19 @@ in_patterns :: fn(cx: ^FnCx, lhs: ^Expr, members: []const ast.TupleElem, negated
         m := &members[i];
         p: ?ast.Pattern = if m.name is null => expr_to_pattern(&m.value) else null;
         pp := p or {
-            cx.error(m.value.span, "when a member of an inline tuple of `in` is a pattern, every member must be a pattern or a literal (§7.7)");
+            cx.error(
+                m.value.span,
+                "when a member of an inline tuple of `in` is a pattern, every member must be a pattern or a literal (§7.7)",
+            );
             return error_expr(cx.s, span)
         };
         binds := list(PatBind);
         pat := cx.pattern(&pp, ty, .IsTest, &binds);
-        arms.push(tir.Arm(pat: pat, guard: null, body: tir.mk(tys.bool_ty(), .Bool(not negated), span)))
+        arms.push(tir.Arm(
+            pat: pat,
+            guard: null,
+            body: tir.mk(tys.bool_ty(), .Bool(not negated), span),
+        ))
     }
     otherwise := tir.mk(tys.bool_ty(), .Bool(negated), span);
     arms.push(tir.Arm(pat: tir.mk_pat(ty, .Wild, span), guard: null, body: otherwise));
@@ -275,7 +317,13 @@ in_patterns :: fn(cx: ^FnCx, lhs: ^Expr, members: []const ast.TupleElem, negated
 }
 
 /// Checks `lhs is <pattern>`.
-is_pattern_test :: fn(cx: ^FnCx, lhs: ^Expr, p: ^const ast.Pattern, negated: bool, span: source.Span) -> ^Expr needs Load {
+is_pattern_test :: fn(
+    cx: ^FnCx,
+    lhs: ^Expr,
+    p: ^const ast.Pattern,
+    negated: bool,
+    span: source.Span,
+) -> ^Expr needs Load {
     tys := &cx.s.tys;
     ty := cx.infer.resolve(cx.s, lhs.ty);
     if cx.is_c_union(ty) {

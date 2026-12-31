@@ -16,8 +16,10 @@ tir :: import "../tir"
 
 /// The error code of `EBADF`, which a handle that is not open gets.
 SYS_BADF: i64 : -1009
+
 /// The error code of `IoError.InvalidInput`.
 SYS_INVALID: i64 : -8
+
 /// The error code of `IoError.TimedOut`.
 SYS_TIMED_OUT: i64 : -12
 
@@ -148,7 +150,14 @@ sys_strings :: fn(m: ^Machine, span: source.Span, b: []const u8) -> Flow!List(st
 }
 
 /// Performs `op` on the evaluated arguments `vals`.
-sys_run :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals: []const []u8, dst: []u8) -> Flow!() needs Run {
+sys_run :: fn(
+    m: ^Machine,
+    span: source.Span,
+    op: tir.SysOp,
+    args: []^Node,
+    vals: []const []u8,
+    dst: []u8,
+) -> Flow!() needs Run {
     n: i64 = 0;
     match op {
         .Read => { n = try m.sys_read(span, vals) }
@@ -160,9 +169,7 @@ sys_run :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
             return
         }
         .ClockWall => { n = Clock.wall() }
-        .Sleep => {
-            return m.sleep(span, m.get_uint(vals[0]).to(u64))
-        }
+        .Sleep => { return m.sleep(span, m.get_uint(vals[0]).to(u64)) }
         .RandFill => {
             buf := try m.sys_dest(span, vals[0]);
             Rand.fill(buf);
@@ -187,9 +194,16 @@ sys_run :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
         }
         // The Gamma code that asks does the work, as on a processor without the instructions.
         .Crc32Blocks => .Sha256Blocks => { n = -1 }
-        .FsOpen => .FsClose => .FsRead => .FsWrite => .FsSeek => .FsStat => .FsRemove => .FsRename => .FsMakeDir => .FsRemoveDir => .FsOpenDir => .FsNextEntry => .FsCloseDir => .FsLstat => .FsTruncate => .FsSync => .FsCwd => .FsCanonical => .FsReadLink => .FsSymlink => .FsSetMode => .FsSetModified => { n = try m.sys_fs(span, op, args, vals) }
-        .NetConnect => .NetListen => .NetLocalPort => .NetAccept => .NetSend => .NetRecv => .NetClose => .NetShutdown => .NetSetTimeouts => .NetPeer => { n = try m.sys_net(span, op, args, vals) }
-        .ProcLaunch => .ProcWriteIn => .ProcCloseIn => .ProcReadOut => .ProcWait => .ProcTryWait => .ProcKill => { n = try m.sys_proc(span, op, args, vals) }
+        .FsOpen => .FsClose => .FsRead => .FsWrite => .FsSeek => .FsStat => .FsRemove =>
+            .FsRename => .FsMakeDir => .FsRemoveDir => .FsOpenDir => .FsNextEntry => .FsCloseDir =>
+            .FsLstat => .FsTruncate => .FsSync => .FsCwd => .FsCanonical => .FsReadLink =>
+            .FsSymlink => .FsSetMode => .FsSetModified => { n = try m.sys_fs(span, op, args, vals) }
+        .NetConnect => .NetListen => .NetLocalPort => .NetAccept => .NetSend => .NetRecv =>
+            .NetClose => .NetShutdown => .NetSetTimeouts => .NetPeer => {
+            n = try m.sys_net(span, op, args, vals)
+        }
+        .ProcLaunch => .ProcWriteIn => .ProcCloseIn => .ProcReadOut => .ProcWait => .ProcTryWait =>
+            .ProcKill => { n = try m.sys_proc(span, op, args, vals) }
         .EnvArgs => { return m.perform_native(span, .Env, 0, empty_slice([]u8), dst) }
         .EnvVar => { return m.perform_native(span, .Env, 1, vals, dst) }
         .EnvExit => { return m.env_exit(m.get_uint(vals[0]).to(u8)) }
@@ -218,9 +232,20 @@ sys_read :: fn(m: ^Machine, span: source.Span, vals: []const []u8) -> Flow!i64 n
 }
 
 /// The file-system services.
-sys_fs :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals: []const []u8) -> Flow!i64 needs Run {
+sys_fs :: fn(
+    m: ^Machine,
+    span: source.Span,
+    op: tir.SysOp,
+    args: []^Node,
+    vals: []const []u8,
+) -> Flow!i64 needs Run {
     h: i64 = -1;
-    if args.len > 0 and op not in (.FsOpen, .FsStat, .FsLstat, .FsRemove, .FsRename, .FsMakeDir, .FsRemoveDir, .FsOpenDir, .FsCwd, .FsCanonical, .FsReadLink, .FsSymlink, .FsSetMode, .FsSetModified) {
+    if args.len > 0
+        and op not in (
+            .FsOpen, .FsStat, .FsLstat, .FsRemove, .FsRename, .FsMakeDir, .FsRemoveDir, .FsOpenDir,
+            .FsCwd, .FsCanonical, .FsReadLink, .FsSymlink, .FsSetMode, .FsSetModified,
+        )
+    {
         h = sys_int(m, args[0].ty, vals[0])
     }
     match op {
@@ -249,7 +274,9 @@ sys_fs :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals:
             whole := try m.sys_dest(span, vals[1]);
             buf := whole[..m.cut(whole.len)];
             f := m.sys.files.get(h) or return SYS_BADF;
-            if m.threads.list.len > 1 { return sys_count((try m.on_host_thread(span, .Read(f, buf))).count) }
+            if m.threads.list.len > 1 {
+                return sys_count((try m.on_host_thread(span, .Read(f, buf))).count)
+            }
             sys_count(Fs.read(f, buf))
         }
         .FsWrite => {
@@ -274,12 +301,17 @@ sys_fs :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals:
         }
         .FsStat => .FsLstat => {
             path := try m.sys_src(span, vals[0]);
-            info := (if op is .FsStat => Fs.stat(path) else Fs.lstat(path)) or err => return sys_code(err);
+            info := (if op is .FsStat => Fs.stat(path) else Fs.lstat(path))
+                or err => return sys_code(err);
             sp := m.slice_parts(vals[1]);
             count := sp.len.min(4);
             view := m.mem.write_view(sp.ptr, count * 8, 8) or err => return !m.mem_trap(span, err);
-            fields := [4]i64(info.size.bits(i64), sys_kind(info.kind), info.modified, i64(info.mode));
-            for i in 0..us(count) { m.put_uint(view[i * 8..(i + 1) * 8], u128(fields[i].bits(u64))) }
+            fields := [4]i64(
+                info.size.bits(i64), sys_kind(info.kind), info.modified, i64(info.mode),
+            );
+            for i in 0..us(count) {
+                m.put_uint(view[i * 8..(i + 1) * 8], u128(fields[i].bits(u64)))
+            }
             0
         }
         .FsRemove => sys_unit(Fs.remove(try m.sys_src(span, vals[0]))),
@@ -350,7 +382,13 @@ sys_fs :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals:
 }
 
 /// The network services, run under the system's default `Net` handler.
-sys_net :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals: []const []u8) -> Flow!i64 needs Run {
+sys_net :: fn(
+    m: ^Machine,
+    span: source.Span,
+    op: tir.SysOp,
+    args: []^Node,
+    vals: []const []u8,
+) -> Flow!i64 needs Run {
     h: i64 = -1;
     if op not in (.NetConnect, .NetListen) { h = sys_int(m, args[0].ty, vals[0]) }
     match op {
@@ -466,7 +504,11 @@ sys_net :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
 }
 
 /// A `Connect` or `Accept` on a host thread: the new socket.
-socket_on_host_thread :: fn(m: ^Machine, span: source.Span, op: HostOp) -> Flow!(IoError!net.Socket) needs Run {
+socket_on_host_thread :: fn(
+    m: ^Machine,
+    span: source.Span,
+    op: HostOp,
+) -> Flow!(IoError!net.Socket) needs Run {
     r := try m.on_host_thread(span, op);
     result: IoError!net.Socket = !.Unsupported;
     if s? = r.socket { result = s }
@@ -495,7 +537,13 @@ proc_status :: fn(r: IoError!process.ExitStatus) -> i64 {
 }
 
 /// The child-process services.
-sys_proc :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals: []const []u8) -> Flow!i64 needs Run {
+sys_proc :: fn(
+    m: ^Machine,
+    span: source.Span,
+    op: tir.SysOp,
+    args: []^Node,
+    vals: []const []u8,
+) -> Flow!i64 needs Run {
     if op is .ProcLaunch {
         argv := try m.sys_strings(span, vals[0]);
         env := try m.sys_strings(span, vals[1]);
@@ -526,7 +574,9 @@ sys_proc :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, val
             whole := try m.sys_src(span, vals[1]);
             data := whole[..m.cut(whole.len)];
             c := m.sys.procs.get(h) or return SYS_BADF;
-            if m.threads.list.len > 1 { return (try m.on_host_thread(span, .ProcWrite(c, data))).code }
+            if m.threads.list.len > 1 {
+                return (try m.on_host_thread(span, .ProcWrite(c, data))).code
+            }
             sys_count(Proc.write(c, data))
         }
         .ProcCloseIn => {
@@ -538,12 +588,16 @@ sys_proc :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, val
             whole := try m.sys_dest(span, vals[1]);
             buf := whole[..m.cut(whole.len)];
             c := m.sys.procs.get(h) or return SYS_BADF;
-            if m.threads.list.len > 1 { return (try m.on_host_thread(span, .ProcRead(c, buf))).code }
+            if m.threads.list.len > 1 {
+                return (try m.on_host_thread(span, .ProcRead(c, buf))).code
+            }
             proc_read(c, buf)
         }
         .ProcWait => {
             c := m.sys.procs.get(h) or return SYS_BADF;
-            r := if m.threads.list.len > 1 => (try m.on_host_thread(span, .ProcWait(c))).code else proc_status(Proc.wait(c));
+            r :=
+                if m.threads.list.len > 1 => (try m.on_host_thread(span, .ProcWait(c))).code
+                else proc_status(Proc.wait(c));
             _ = m.sys.procs.remove(h);
             r
         }

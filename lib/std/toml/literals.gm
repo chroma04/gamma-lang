@@ -8,7 +8,9 @@
 string_char :: fn(p: ^Parser, out: ^List(u8)) -> Error!() needs Alloc {
     t := p.text;
     c := t[p.pos];
-    if (c < 0x20 and c is not '\t') or c is 0x7f { return !fail(p.pos, "control characters must be escaped in a string") }
+    if (c < 0x20 and c is not '\t') or c is 0x7f {
+        return !fail(p.pos, "control characters must be escaped in a string")
+    }
     if c < 0x80 {
         out.push(c);
         p.pos += 1;
@@ -48,7 +50,9 @@ escape :: fn(p: ^Parser, out: ^List(u8)) -> Error!() needs Alloc {
         if cp > 0x10FFFF { return !fail(at, "the escape is not a Unicode scalar value") }
         cp = cp * 16 + u32(d)
     }
-    if cp > 0x10FFFF or (cp >= 0xD800 and cp <= 0xDFFF) { return !fail(at, "the escape is not a Unicode scalar value") }
+    if cp > 0x10FFFF or (cp >= 0xD800 and cp <= 0xDFFF) {
+        return !fail(at, "the escape is not a Unicode scalar value")
+    }
     unicode.append_rune(out, cp);
     p.pos = at + 2 + n
 }
@@ -59,7 +63,9 @@ basic_string :: fn(p: ^Parser) -> Error!string needs Alloc {
     out := list(u8);
     while true {
         c := peek(p);
-        if p.pos >= p.text.len or c is '\n' or c is '\r' { return !fail(start, "unterminated string") }
+        if p.pos >= p.text.len or c is '\n' or c is '\r' {
+            return !fail(start, "unterminated string")
+        }
         if c is '"' { break }
         if c is '\\' => try escape(p, &out) else try string_char(p, &out)
     }
@@ -73,7 +79,9 @@ literal_string :: fn(p: ^Parser) -> Error!string needs Alloc {
     out := list(u8);
     while true {
         c := peek(p);
-        if p.pos >= p.text.len or c is '\n' or c is '\r' { return !fail(start, "unterminated string") }
+        if p.pos >= p.text.len or c is '\n' or c is '\r' {
+            return !fail(start, "unterminated string")
+        }
         if c is '\'' { break }
         try string_char(p, &out)
     }
@@ -183,7 +191,9 @@ digit_run :: fn(p: ^Parser, base: u32) -> Error!usize {
         c := t[p.pos];
         if c is '_' {
             next_d := if p.pos + 1 < t.len => u32(ascii.hex_value(t[p.pos + 1]) or 255) else 255;
-            if n is 0 or next_d >= base { return !fail(p.pos, "an underscore must be between digits") }
+            if n is 0 or next_d >= base {
+                return !fail(p.pos, "an underscore must be between digits")
+            }
             p.pos += 1;
             continue
         }
@@ -205,29 +215,40 @@ number :: fn(p: ^Parser) -> Error!Value {
         x := str.parse_float(f64, t[start..p.pos]) or return !fail(start, "invalid float");
         return .Float(x)
     }
-    if not signed and rest.len > 1 and rest[0] is '0' and (rest[1] is 'x' or rest[1] is 'o' or rest[1] is 'b') {
+    if not signed
+        and rest.len > 1
+        and rest[0] is '0'
+        and (rest[1] is 'x' or rest[1] is 'o' or rest[1] is 'b')
+    {
         base: u32 = if rest[1] is 'x' => 16 else if rest[1] is 'o' => 8 else 2;
         p.pos += 2;
         from := p.pos;
-        if p.pos < t.len and t[p.pos] is '_' { return !fail(p.pos, "an underscore must be between digits") }
+        if p.pos < t.len and t[p.pos] is '_' {
+            return !fail(p.pos, "an underscore must be between digits")
+        }
         if try digit_run(p, base) is 0 { return !fail(from, "expected a digit") }
         v: i64 = 0;
         for c in t[from..p.pos] {
             if c is '_' { continue }
             d := ascii.hex_value(c) or 0;
-            v = (v *? i64(base) +? i64(d)) or return !fail(start, "the integer does not fit in 64 bits")
+            v = (v *? i64(base) +? i64(d))
+                or return !fail(start, "the integer does not fit in 64 bits")
         }
         return .Integer(v)
     }
     if not ascii.is_digit(peek(p)) { return !fail(p.pos, "expected a digit") }
     int_start := p.pos;
     _ = try digit_run(p, 10);
-    if t[int_start] is '0' and p.pos - int_start > 1 { return !fail(int_start, "a number cannot have leading zeros") }
+    if t[int_start] is '0' and p.pos - int_start > 1 {
+        return !fail(int_start, "a number cannot have leading zeros")
+    }
     float := false;
     if peek(p) is '.' {
         float = true;
         p.pos += 1;
-        if not ascii.is_digit(peek(p)) { return !fail(p.pos, "expected a digit after the decimal point") }
+        if not ascii.is_digit(peek(p)) {
+            return !fail(p.pos, "expected a digit after the decimal point")
+        }
         _ = try digit_run(p, 10)
     }
     if peek(p) is 'e' or peek(p) is 'E' {
@@ -246,7 +267,8 @@ number :: fn(p: ^Parser) -> Error!Value {
     for c in t[int_start..p.pos] {
         if c is '_' { continue }
         d := i64(c - '0');
-        v = (if negative => v *? 10 -? d else v *? 10 +? d) or return !fail(start, "the integer does not fit in 64 bits")
+        v = (if negative => v *? 10 -? d else v *? 10 +? d)
+            or return !fail(start, "the integer does not fit in 64 bits")
     }
     .Integer(v)
 }
@@ -258,7 +280,9 @@ clock :: fn(p: ^Parser) -> Error!Time {
     hour := digits(t, at, 2) or return !fail(at, "expected a time as HH:MM:SS");
     minute := digits(t, at + 3, 2) or return !fail(at, "expected a time as HH:MM:SS");
     second := digits(t, at + 6, 2) or return !fail(at, "expected a time as HH:MM:SS");
-    if t[at + 2] is not ':' or t[at + 5] is not ':' { return !fail(at, "expected a time as HH:MM:SS") }
+    if t[at + 2] is not ':' or t[at + 5] is not ':' {
+        return !fail(at, "expected a time as HH:MM:SS")
+    }
     if hour > 23 or minute > 59 or second > 59 { return !fail(at, "the time is out of range") }
     p.pos = at + 8;
     nanos: u32 = 0;
@@ -289,7 +313,9 @@ datetime :: fn(p: ^Parser) -> Error!Value {
     if not time.is_valid(date) { return !fail(at, "the date is not valid") }
     p.pos = at + 10;
     sep := peek(p);
-    if not (sep is 'T' or sep is 't' or (sep is ' ' and digits(t, p.pos + 1, 2) is not null and t.get(p.pos + 3) is ':')) {
+    if not (sep is 'T'
+        or sep is 't'
+        or (sep is ' ' and digits(t, p.pos + 1, 2) is not null and t.get(p.pos + 3) is ':')) {
         return .Datetime(Datetime(date: date))
     }
     p.pos += 1;

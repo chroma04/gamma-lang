@@ -6,6 +6,7 @@
 /// How long a place lives, as the depth of the scope that holds it; storage reached
 /// through a pointer, a slice or a global outlives every scope of the function.
 OUTER :: -1i64
+
 /// The depth of a local not declared yet.
 UNKNOWN :: -2i64
 
@@ -59,14 +60,19 @@ pub dangling_message :: fn(name: string, why: string) -> string needs Alloc {
     if name is TEMP_ARRAY {
         return match why {
             "stored" => "this slice of a temporary array is stored where it outlives the array",
-            "returned" => "this slice of a temporary array is returned, but the array ends with the call",
+            "returned" =>
+                "this slice of a temporary array is returned, but the array ends with the call",
             _ => "this slice of a temporary array is passed to a call that may keep it after the array ends",
         }
     }
     match why {
         "stored" => str.format("this address of `{}` is stored where it outlives `{}`", name, name),
-        "returned" => str.format("this address of `{}` is returned, but `{}` ends with the call", name, name),
-        _ => str.format("this address of `{}` is passed to a call that may keep it after `{}` ends", name, name),
+        "returned" =>
+            str.format("this address of `{}` is returned, but `{}` ends with the call", name, name),
+        _ => str.format(
+            "this address of `{}` is passed to a call that may keep it after `{}` ends",
+            name, name,
+        ),
     }
 }
 
@@ -103,7 +109,9 @@ Storage :: struct {
     certain: bool,
 }
 
-d_declare :: fn(w: ^DWalk, l: u32) { w.depth[l] = w.cur }
+d_declare :: fn(w: ^DWalk, l: u32) {
+    w.depth[l] = w.cur
+}
 
 d_declare_pat :: fn(w: ^DWalk, p: ^tir.Pat) {
     match p.kind {
@@ -117,8 +125,12 @@ d_root :: fn(s: ^Sema, e: ^Expr) -> ?u32 {
     match e.kind {
         .Local(l) => return l,
         .Field(base, _) => return d_root(s, base),
-        .Index(base, _, _) => if s.tys.kind(base.ty) in (.Array(_), .ParamArray(_)) { return d_root(s, base) }
-        .Slice(sl) => if s.tys.kind(sl.base.ty) in (.Array(_), .ParamArray(_)) { return d_root(s, sl.base) }
+        .Index(base, _, _) => if s.tys.kind(base.ty) in (.Array(_), .ParamArray(_)) {
+            return d_root(s, base)
+        }
+        .Slice(sl) => if s.tys.kind(sl.base.ty) in (.Array(_), .ParamArray(_)) {
+            return d_root(s, sl.base)
+        }
         _ => {}
     }
     null
@@ -151,7 +163,9 @@ d_storage :: fn(w: ^DWalk, p: ^Expr) -> ?Storage => match p.kind {
 /// inside another value.
 d_held :: fn(s: ^Sema, e: ^Expr, inside: bool, out: ^List(Held)) needs Alloc {
     match e.kind {
-        .AddrOf(p) => if l? = d_root(s, p) { out.push(Held(span: e.span, local: l, inside: inside)) }
+        .AddrOf(p) => if l? = d_root(s, p) {
+            out.push(Held(span: e.span, local: l, inside: inside))
+        }
         .Slice(sl) => if s.tys.kind(sl.base.ty) is .Array(_) {
             if l? = d_root(s, sl.base) { out.push(Held(span: e.span, local: l, inside: inside)) }
         }
@@ -217,7 +231,9 @@ d_call :: fn(w: ^DWalk, c: u32, args: []Expr) needs Alloc {
     }
     t := target or return;
     for i in 0..args.len.min(params.len) {
-        if w.s.tys.kind(params[i]) is .Param(_) { w.d_check_store(&args[i], t, "passed to be stored", false) }
+        if w.s.tys.kind(params[i]) is .Param(_) {
+            w.d_check_store(&args[i], t, "passed to be stored", false)
+        }
     }
 }
 

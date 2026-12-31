@@ -51,11 +51,7 @@ summarize :: fn(text: string, show: string) -> Summary needs Out {
     s := Summary();
     for line in str.lines(text) {
         level := nth(str.fields(line), 1) or "";
-        if i? = LEVELS[..].index_of(level) {
-            s.counts[i] += 1
-        } else {
-            s.other += 1
-        }
+        if i? = LEVELS[..].index_of(level) { s.counts[i] += 1 } else { s.other += 1 }
         if level is show and show.len > 0 { print("  {}\n", line) }
         if ms? = duration_ms(line) {
             if ms > s.slowest_ms {
@@ -94,7 +90,13 @@ scan :: fn(name, show: string) -> bool needs Alloc + Fs + Out + Err {
         return false
     };
     s := summarize(text, show);
-    print("  {} lines: {} info, {} warn, {} error", s.counts[0] + s.counts[1] + s.counts[2] + s.other, s.counts[0], s.counts[1], s.counts[2]);
+    print(
+        "  {} lines: {} info, {} warn, {} error",
+        s.counts[0] + s.counts[1] + s.counts[2] + s.other,
+        s.counts[0],
+        s.counts[1],
+        s.counts[2],
+    );
     if s.other > 0 { print(", {} other", s.other) }
     print("\n");
     if s.slowest_ms > 0 { print("  slowest: {}\n", s.slowest) }
@@ -102,7 +104,11 @@ scan :: fn(name, show: string) -> bool needs Alloc + Fs + Out + Err {
 }
 
 main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
-    opts := [_]cli.Opt(cli.Opt(long: "show", value: "LEVEL", help: "print the lines of this level"));
+    opts := [_]cli.Opt(cli.Opt(
+        long: "show",
+        value: "LEVEL",
+        help: "print the lines of this level",
+    ));
     show := "";
     files := list(string);
     defer files.deinit();
@@ -127,7 +133,8 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
     status
 }
 
-LOG :: "t1 INFO  GET / 200 3ms\nt2 ERROR GET /x 500 950ms boom\nt3 WARN  slow disk\nnot a log line\n"
+LOG ::
+    "t1 INFO  GET / 200 3ms\nt2 ERROR GET /x 500 950ms boom\nt3 WARN  slow disk\nnot a log line\n"
 
 test "plain and compressed logs read the same" {
     packed := list(u8);
@@ -137,7 +144,7 @@ test "plain and compressed logs read the same" {
     defer out.deinit();
     expect_eq(ok(text_of(packed.items, &out)), LOG);
     expect_eq(ok(text_of(LOG, &out)), LOG);
-    packed[packed.len - 8] ~= 1;                  // damage the checksum
+    packed[packed.len - 8] ~= 1; // damage the checksum
     expect(text_of(packed.items, &out) is !.Checksum)
 }
 

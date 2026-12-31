@@ -22,7 +22,11 @@ pub lex :: fn(file: source.FileId, src: string, diags: ^diag.Diagnostics) -> Lex
 /// the parser) where a line begins in the first column with a top-level declaration
 /// (`name ::`, `pub`, `handler`, `test "…"` or an attribute). Without it, one missing `}`
 /// or `)` makes the rest of the file part of one declaration.
-pub lex_recovering :: fn(file: source.FileId, src: string, diags: ^diag.Diagnostics) -> LexOutput needs Alloc {
+pub lex_recovering :: fn(
+    file: source.FileId,
+    src: string,
+    diags: ^diag.Diagnostics,
+) -> LexOutput needs Alloc {
     first := diag.diagnostics();
     lx := new_lexer(file, src, &first);
     out := lx.run();
@@ -201,7 +205,10 @@ line_comment :: fn(lx: ^Lexer) needs Alloc {
 /// line if there is none.
 c_comment :: fn(lx: ^Lexer) needs Alloc {
     lo := lx.pos;
-    d := diag.error(lx.span(lo, lo + 2), "`/*` does not start a comment; Gamma's comments start with `//` and end with the line (§2.2)");
+    d := diag.error(
+        lx.span(lo, lo + 2),
+        "`/*` does not start a comment; Gamma's comments start with `//` and end with the line (§2.2)",
+    );
     lx.diags.push(d);
     if n? = str.find(lx.src[lo + 2..], "*/") {
         end := lo + 2 + n + 2;
@@ -256,11 +263,7 @@ lex_token :: fn(lx: ^Lexer, b: u8) needs Alloc {
         // C's `==` and `!=`: report them, and read them as `is` and `is not`.
         '=' => '!' where lx.peek_at(1) is '=' => lx.c_equality(b),
         _ => {
-            if p? = lx.scan_punct() {
-                lx.emit(.Punct(p), lo, lx.pos)
-            } else {
-                lx.unexpected_char()
-            }
+            if p? = lx.scan_punct() { lx.emit(.Punct(p), lo, lx.pos) } else { lx.unexpected_char() }
         }
     }
 }
@@ -280,8 +283,15 @@ c_equality :: fn(lx: ^Lexer, b: u8) needs Alloc {
     if c? = lx.peek() {
         if not is_ascii_space(c) { after = " " }
     }
-    d := diag.error(lx.span(lo, lx.pos), str.format("`{}` is not an operator; compare with `{}` (§7.6)", written, op));
-    d.add_fix(str.format("write `{}`", op), lx.span(lo, lx.pos), str.format("{}{}{}", before, op, after));
+    d := diag.error(
+        lx.span(lo, lx.pos),
+        str.format("`{}` is not an operator; compare with `{}` (§7.6)", written, op),
+    );
+    d.add_fix(
+        str.format("write `{}`", op),
+        lx.span(lo, lx.pos),
+        str.format("{}{}{}", before, op, after),
+    );
     lx.diags.push(d);
     lx.emit(kind, lo, lx.pos)
 }
@@ -346,12 +356,14 @@ unexpected_char :: fn(lx: ^Lexer) needs Alloc {
     lx.pos += c.len;
     message: string = "";
     if c.value >= 0x80 and is_unicode_space(c.value) {
-        message = str.format("unexpected whitespace character U+{:04X}; only space and tab are whitespace", c.value)
+        message = str.format(
+            "unexpected whitespace character U+{:04X}; only space and tab are whitespace",
+            c.value,
+        )
     } else if c.value >= 0x80 {
         message = str.format(
             "unexpected character `{}` (U+{:04X}); non-ASCII characters are only allowed in comments, strings and character literals",
-            lx.src[lo..lx.pos],
-            c.value,
+            lx.src[lo..lx.pos], c.value,
         )
     } else if c.value is '\\' {
         message = "unexpected character `\\`; a line of a raw string starts with `\\\\` (§2.5.4)"
@@ -476,25 +488,39 @@ scan_punct :: fn(lx: ^Lexer) -> ?Punct {
 }
 
 /// `long` (two bytes) if `two`, else `short` (one byte).
-one_or_two :: fn(two: bool, long, short: Punct) -> (Punct, usize) => if two => (long, 2) else (short, 1)
+one_or_two :: fn(two: bool, long, short: Punct) -> (Punct, usize) =>
+    if two => (long, 2) else (short, 1)
 
 /// The flavors of one arithmetic operator.
-Flavors :: struct {
-    plain, assign, wrap, sat, opt, wrap_assign, sat_assign: Punct,
-}
+Flavors :: struct { plain, assign, wrap, sat, opt, wrap_assign, sat_assign: Punct }
 
 flavors :: fn(c: u8) -> Flavors => match c {
     '+' => Flavors(
-        plain: .Plus, assign: .PlusAssign, wrap: .PlusWrap, sat: .PlusSat, opt: .PlusOpt,
-        wrap_assign: .PlusWrapAssign, sat_assign: .PlusSatAssign,
+        plain: .Plus,
+        assign: .PlusAssign,
+        wrap: .PlusWrap,
+        sat: .PlusSat,
+        opt: .PlusOpt,
+        wrap_assign: .PlusWrapAssign,
+        sat_assign: .PlusSatAssign,
     ),
     '-' => Flavors(
-        plain: .Minus, assign: .MinusAssign, wrap: .MinusWrap, sat: .MinusSat, opt: .MinusOpt,
-        wrap_assign: .MinusWrapAssign, sat_assign: .MinusSatAssign,
+        plain: .Minus,
+        assign: .MinusAssign,
+        wrap: .MinusWrap,
+        sat: .MinusSat,
+        opt: .MinusOpt,
+        wrap_assign: .MinusWrapAssign,
+        sat_assign: .MinusSatAssign,
     ),
     _ => Flavors(
-        plain: .Star, assign: .StarAssign, wrap: .StarWrap, sat: .StarSat, opt: .StarOpt,
-        wrap_assign: .StarWrapAssign, sat_assign: .StarSatAssign,
+        plain: .Star,
+        assign: .StarAssign,
+        wrap: .StarWrap,
+        sat: .StarSat,
+        opt: .StarOpt,
+        wrap_assign: .StarWrapAssign,
+        sat_assign: .StarSatAssign,
     ),
 }
 
@@ -535,8 +561,11 @@ declaration_starts_at :: fn(lx: ^const Lexer, lo: usize, kind: TokenKind) -> boo
         .Attribute(_) => true,
         .Keyword(k) => k is Keyword.Pub,
         .Ident(_) => {
-            after.starts_with("::") or (word in ("test", "bench") and after.starts_with("\""))
-                or (word is "handler" and after.len > 0 and (after[0] is '(' or source.is_ident_start(after[0])))
+            after.starts_with("::")
+                or (word in ("test", "bench") and after.starts_with("\""))
+                or (word is "handler"
+                    and after.len > 0
+                    and (after[0] is '(' or source.is_ident_start(after[0])))
         }
         _ => false,
     }
@@ -549,7 +578,10 @@ close_all_brackets :: fn(lx: ^Lexer, lo: usize) needs Alloc {
         lx.open_counts[b.kind] -= 1;
         open := punct_text(opener(b.kind));
         d := diag.error(b.span, str.format("unclosed `{}`", open));
-        d.add_label(here, str.format("a declaration starts here, so this `{}` was not closed", open));
+        d.add_label(here, str.format(
+            "a declaration starts here, so this `{}` was not closed",
+            open,
+        ));
         lx.diags.push(d);
         lx.tokens.push(Token(kind: .Punct(closer(b.kind)), span: here))
     }

@@ -14,9 +14,7 @@
 std_big :: import "std/big"
 
 /// An integer. Build values with the functions of this module.
-pub Int :: struct {
-    v: std_big.Int,
-}
+pub Int :: struct { v: std_big.Int }
 
 // ---------------------------------------------------------------------------
 // Construction
@@ -272,7 +270,10 @@ test "value API leaves operands unchanged and copies into current allocator" {
         expect_eq(string(to_decimal(from_i64(7).div_floor(from_i64(-2)))), "-4");
         expect_eq(string(to_decimal(from_i64(-7).div_floor(from_i64(-2)))), "3");
         expect_eq(string(to_decimal(from_i64(-6).div_floor(from_i64(2)))), "-3");
-        expect_eq(string(to_decimal(parse("1_000_000_000_000_000_000_000_000_000_000_000_000_000", 10))), "1000000000000000000000000000000000000000");
+        expect_eq(
+            string(to_decimal(parse("1_000_000_000_000_000_000_000_000_000_000_000_000_000", 10))),
+            "1000000000000000000000000000000000000000",
+        );
         expect_eq(string(to_decimal(parse("ff_00", 16))), "65280");
         expect_eq(from_i64(-1).bits128(), @max_value(u128))
     }

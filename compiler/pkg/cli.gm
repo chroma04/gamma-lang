@@ -31,7 +31,8 @@ pub USAGE ::
     \\`--profile=<name>` selects a profile in check, run, build, test and bench.
 
 /// Whether `command` is one of the package commands.
-pub is_package_command :: fn(command: string) -> bool => command in ("fetch", "update", "add", "remove", "new", "init", "cache")
+pub is_package_command :: fn(command: string) -> bool =>
+    command in ("fetch", "update", "add", "remove", "new", "init", "cache")
 
 Pair :: struct {
     name: string,
@@ -65,7 +66,10 @@ contains :: fn(names: []const string, name: string) -> bool {
     false
 }
 
-parse_args :: fn(args: []const string, value_opts, flag_opts: []const string) -> string!Parsed needs Alloc {
+parse_args :: fn(
+    args: []const string,
+    value_opts, flag_opts: []const string,
+) -> string!Parsed needs Alloc {
     p := Parsed(pos: list(string), values: list(Pair), flags: list(string));
     i: usize = 0;
     while i < args.len {
@@ -109,7 +113,11 @@ parse_args :: fn(args: []const string, value_opts, flag_opts: []const string) ->
 
 root_of :: fn(dir: string) -> string!string needs Alloc + Fs {
     if Fs.stat(dir) is !_ { return !str.format("{} does not exist", dir) }
-    find_root(dir) or !str.format("no gamma.toml found in {} or any parent directory (`gamma init` creates one)", dir)
+    find_root(dir)
+        or !str.format(
+            "no gamma.toml found in {} or any parent directory (`gamma init` creates one)",
+            dir,
+        )
 }
 
 /// How a package command failed: a bad command line (with the usage) or a plain error.
@@ -120,7 +128,11 @@ Failure :: enum {
 
 /// Runs the package command `command` with `args`; returns the exit status. Messages start
 /// with `tool`.
-pub run_command :: fn(tool: string, command: string, args: []const string) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand {
+pub run_command :: fn(
+    tool: string,
+    command: string,
+    args: []const string,
+) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand {
     result: Failure!() = match command {
         "fetch" => fetch(args),
         "update" => update(args),
@@ -149,7 +161,11 @@ usage_failure :: fn(r: string!Parsed) -> Failure!Parsed => r or e => !Failure.Us
 fail :: fn(e: string) -> Failure => Failure.Error(e)
 
 fetch :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
-    p := try usage_failure(parse_args(args, [1]string("dir")[..], [2]string("offline", "locked")[..]));
+    p := try usage_failure(parse_args(
+        args,
+        [1]string("dir")[..],
+        [2]string("offline", "locked")[..],
+    ));
     // The directory may also be given as `--dir`, as for the other commands.
     given := list(string);
     for d in p.pos { given.push(d) }
@@ -161,7 +177,9 @@ fetch :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err 
     _ = sync(root, opts, Refresh.None, true) or e => { return !fail(e) }
 }
 
-update :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+update :: fn(
+    args: []const string,
+) -> Failure!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     p := try usage_failure(parse_args(args, [1]string("dir")[..], [0]string()[..]));
     root := root_of(value_of(&p, "dir") or ".") or e => { return !fail(e) };
     refresh := if p.pos.len is 0 => Refresh.All else Refresh.Names(p.pos.items);
@@ -182,7 +200,9 @@ relative_path :: fn(from, target: string) -> string needs Alloc {
 }
 
 add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
-    keys := [10]string("path", "git", "url", "sha256", "tag", "branch", "rev", "version", "subdir", "dir");
+    keys := [10]string(
+        "path", "git", "url", "sha256", "tag", "branch", "rev", "version", "subdir", "dir",
+    );
     p := try usage_failure(parse_args(args, keys[..], [1]string("foreign")[..]));
     if p.pos.len is not 1 { return !Failure.Usage("`add` needs exactly one dependency name") }
     name := p.pos[0];
@@ -202,19 +222,28 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
     }
     dep: NewDep = .Path("");
     if url? = value_of(&p, "url") {
-        if refs.len > 0 { return !Failure.Usage("`--tag`, `--branch`, `--rev` and `--version` need `--git`") }
+        if refs.len > 0 {
+            return !Failure.Usage("`--tag`, `--branch`, `--rev` and `--version` need `--git`")
+        }
         dep = NewDep.Url(url: url, sha256: value_of(&p, "sha256"), subdir: value_of(&p, "subdir"))
     } else if path? = value_of(&p, "path") {
         if refs.len > 0 or value_of(&p, "subdir") is not null {
-            return !Failure.Usage("`--tag`, `--branch`, `--rev`, `--version` and `--subdir` need `--git`")
+            return !Failure.Usage(
+                "`--tag`, `--branch`, `--rev`, `--version` and `--subdir` need `--git`",
+            )
         }
         abs := canonicalize(path) or {
-            return !fail(str.format("cannot use the path {}: No such file or directory (os error 2)", path))
+            return !fail(str.format(
+                "cannot use the path {}: No such file or directory (os error 2)",
+                path,
+            ))
         };
         dep = NewDep.Path(relative_path(root, abs))
     } else if url? = value_of(&p, "git") {
         if problem? = load.url_problem(url) { return !Failure.Usage(problem) }
-        if refs.len > 1 { return !Failure.Usage("use only one of `--tag`, `--branch`, `--rev`, `--version`") }
+        if refs.len > 1 {
+            return !Failure.Usage("use only one of `--tag`, `--branch`, `--rev`, `--version`")
+        }
         reference: ?struct { key: string, value: string } = null;
         if refs.len is 1 {
             k := refs[0];
@@ -237,7 +266,9 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
     _ = load.parse_manifest(old_text) or e => {
         return !fail(str.format("{}:{}: {}", manifest_path, e.line, e.msg))
     };
-    new_text := add_dependency(old_text, name, dep, has_flag(&p, "foreign")) or e => { return !fail(e) };
+    new_text := add_dependency(old_text, name, dep, has_flag(&p, "foreign")) or e => {
+        return !fail(e)
+    };
     // The manifest is checked as it would be written.
     _ = load.parse_manifest(new_text) or e => {
         return !fail(str.format("{}:{}: {}", manifest_path, e.line, e.msg))
@@ -248,7 +279,9 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
 
 /// Writes `new_text` as the manifest of the package at `root` and resolves its dependencies;
 /// puts `old_text` back if that fails.
-replace_manifest :: fn(root, old_text, new_text: string) -> Failure!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+replace_manifest :: fn(
+    root, old_text, new_text: string,
+) -> Failure!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     path := join(root, "gamma.toml");
     write_atomic(path, new_text) or e => { return !fail(e) };
     _ = sync(root, Options(), Refresh.None, true) or e => {
@@ -272,7 +305,9 @@ newest_version :: fn(url: string) -> Failure!?load.Version needs Alloc + Proc {
     best
 }
 
-remove :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+remove :: fn(
+    args: []const string,
+) -> Failure!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     p := try usage_failure(parse_args(args, [1]string("dir")[..], [0]string()[..]));
     if p.pos.len is not 1 { return !Failure.Usage("`remove` needs exactly one dependency name") }
     name := p.pos[0];
@@ -285,7 +320,9 @@ remove :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err
 }
 
 /// `gamma cache dir` and `gamma cache clean`.
-cache_command :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Fs + Out + Proc {
+cache_command :: fn(
+    args: []const string,
+) -> Failure!() needs Alloc + Clock + Env + Fs + Out + Proc {
     if args.len is 0 { return !Failure.Usage("`cache` needs a subcommand: `dir` or `clean`") }
     sub := args[0];
     rest := args[1..];
@@ -298,12 +335,19 @@ cache_command :: fn(args: []const string) -> Failure!() needs Alloc + Clock + En
             print("{}\n", d)
         }
         "clean" => {
-            p := try usage_failure(parse_args(rest, [1]string("older-than")[..], [2]string("all", "dry-run")[..]));
+            p := try usage_failure(parse_args(
+                rest,
+                [1]string("older-than")[..],
+                [2]string("all", "dry-run")[..],
+            ));
             if p.pos.len > 0 { return !Failure.Usage("`cache clean` takes no arguments") }
             days: u64 = 30;
             if v? = value_of(&p, "older-than") {
                 days = str.parse_int(u64, v) or {
-                    return !Failure.Usage(str.format("`--older-than` needs a number of days, not `{}`", v))
+                    return !Failure.Usage(str.format(
+                        "`--older-than` needs a number of days, not `{}`",
+                        v,
+                    ))
                 }
             }
             if has_flag(&p, "all") and value_of(&p, "older-than") is not null {
@@ -320,7 +364,8 @@ cache_command :: fn(args: []const string) -> Failure!() needs Alloc + Clock + En
             print("{} in {}\n", summary(&report, policy.dry_run), d);
             if report.failures.len > 0 { return !fail(str.join(report.failures.items, "\n")) }
         }
-        _ => !Failure.Usage(str.format("unknown `cache` subcommand `{}`: use `dir` or `clean`", sub)),
+        _ =>
+            !Failure.Usage(str.format("unknown `cache` subcommand `{}`: use `dir` or `clean`", sub)),
     }
 }
 
@@ -364,7 +409,9 @@ new_package :: fn(args: []const string, create: bool) -> Failure!() needs Alloc 
         }
         if non_empty { return !fail(str.format("the directory {} exists and is not empty", dir)) }
         if missing {
-            fs.make_dir_all(dir) or e => { return !fail(str.format("cannot create {}: {}", dir, io_message(e))) };
+            fs.make_dir_all(dir) or e => {
+                return !fail(str.format("cannot create {}: {}", dir, io_message(e)))
+            };
             created_here = true
         }
     } else if not is_dir(dir) {
@@ -382,7 +429,10 @@ new_package :: fn(args: []const string, create: bool) -> Failure!() needs Alloc 
         name = sanitize_name(dir_name);
         if problem? = load.name_problem(name, "package") {
             if created_here { _ = Fs.remove_dir(dir) }
-            return !fail(str.format("the directory name `{}` gives the package name `{}`: {}; choose one with `--name`", dir_name, name, problem))
+            return !fail(str.format(
+                "the directory name `{}` gives the package name `{}`: {}; choose one with `--name`",
+                dir_name, name, problem,
+            ))
         }
         if name is not dir_name { derived_from = dir_name }
     }
@@ -397,7 +447,10 @@ new_package :: fn(args: []const string, create: bool) -> Failure!() needs Alloc 
         if f is "gamma.toml" { existing_manifest = true }
     }
     if existing_manifest {
-        print("     Created {} in {} (the existing gamma.toml is unchanged)\n", str.join(report.created.items, ", "), dir)
+        print(
+            "     Created {} in {} (the existing gamma.toml is unchanged)\n",
+            str.join(report.created.items, ", "), dir,
+        )
     } else {
         print("     Created package `{}` in {}\n", name, dir)
     }

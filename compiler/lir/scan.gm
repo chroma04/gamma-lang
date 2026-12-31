@@ -4,8 +4,12 @@
 pub temp_uses :: fn(func: ^const Func) -> []u32 needs Alloc {
     uses := make_fill(func.temps.len, u32(0));
     visit_insts(func.body, fn(i: ^const Inst) {
-        for_each_value(&i.op, fn(v: Value) { if .Temp(t) = v { uses[t] += 1 } });
-        for_each_place(&i.op, fn(p: ^const Place) { if .Deref(t) = p.base { uses[t] += 1 } })
+        for_each_value(&i.op, fn(v: Value) {
+            if .Temp(t) = v { uses[t] += 1 }
+        });
+        for_each_place(&i.op, fn(p: ^const Place) {
+            if .Deref(t) = p.base { uses[t] += 1 }
+        })
     });
     uses
 }
@@ -13,8 +17,10 @@ pub temp_uses :: fn(func: ^const Func) -> []u32 needs Alloc {
 /// Whether instruction `op` leaves memory as it is, so the loads not computed yet may
 /// wait past it.
 pub reads_only :: fn(op: ^const Op) -> bool => match op^ {
-    .Move(_) => .Load(_) => .AddrOf(_) => .Bin(_) => .Un(_) => .Eq(_) => .Coerce(_) => .Aggregate(_) => .Str(_) => .Fill(_) => true,
-    .MakeSlice(_) => .Variant(_) => .Wrap(_) => .FnRef(_) => .Template(_) => .IsPresent(_) => .TagIs(_) => .Check(_) => .Br(_) => .BrIf(_) => true,
+    .Move(_) => .Load(_) => .AddrOf(_) => .Bin(_) => .Un(_) => .Eq(_) => .Coerce(_) =>
+        .Aggregate(_) => .Str(_) => .Fill(_) => true,
+    .MakeSlice(_) => .Variant(_) => .Wrap(_) => .FnRef(_) => .Template(_) => .IsPresent(_) =>
+        .TagIs(_) => .Check(_) => .Br(_) => .BrIf(_) => true,
     .In(_) => .BitsGet(_) => .BitsSet(_) => true,
     _ => false,
 }
@@ -25,7 +31,9 @@ pub exit_label :: fn(l: u32) -> u32 => 0x4000_0000 + l
 
 /// Whether `insts` holds a `Defer`, not counting nested lists.
 pub has_defer :: fn(insts: []const Inst) -> bool {
-    for x in insts { if x.op is .Defer(_) { return true } }
+    for x in insts {
+        if x.op is .Defer(_) { return true }
+    }
     false
 }
 

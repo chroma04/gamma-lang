@@ -23,10 +23,9 @@ download :: fn(url: string, dir: string) -> string!Download needs Alloc + Fs + P
     for a in [23]string(
         "curl", "--fail", "--silent", "--show-error", "--location", "--retry", "2",
         // A stalled server fails the download instead of hanging every build.
-        "--connect-timeout", "30", "--speed-limit", "1", "--speed-time", "60",
-        "--max-filesize", max,
-        "--proto", "=http,https,file", "--proto-redir", "=http,https",
-        "--output", path, "--", url,
+        "--connect-timeout", "30", "--speed-limit", "1", "--speed-time", "60", "--max-filesize",
+        max, "--proto", "=http,https,file", "--proto-redir", "=http,https", "--output", path, "--",
+        url,
     ) { args.push(a) }
     r := run(args.items);
     if r.code is 127 and r.err.len > 0 and not r.ok and not str.contains(r.err, "curl:") {
@@ -50,7 +49,9 @@ discard :: fn(d: Download) needs Alloc + Fs {
 
 /// The SHA-256 of the file at `path`, hexadecimal.
 file_sha256 :: fn(path: string) -> string!string needs Alloc + Fs {
-    f := Fs.open(path, fs.OpenOptions()) or e => { return !str.format("cannot read {}: {}", path, io_message(e)) };
+    f := Fs.open(path, fs.OpenOptions()) or e => {
+        return !str.format("cannot read {}: {}", path, io_message(e))
+    };
     defer Fs.close(f);
     h := sha256.init();
     buf := make(u8, 1 << 16);
@@ -84,7 +85,9 @@ pub unpack :: fn(archive: string, dest: string) -> string!() needs Alloc + Fs + 
 }
 
 unpack_into :: fn(archive, dir: string) -> string!() needs Alloc + Fs + Proc {
-    f := Fs.open(archive, fs.OpenOptions()) or e => { return !str.format("cannot read {}: {}", archive, io_message(e)) };
+    f := Fs.open(archive, fs.OpenOptions()) or e => {
+        return !str.format("cannot read {}: {}", archive, io_message(e))
+    };
     magic: [2]u8 = ---;
     n := f.read(magic[..]) or 0;
     Fs.close(f);
@@ -94,10 +97,14 @@ unpack_into :: fn(archive, dir: string) -> string!() needs Alloc + Fs + Proc {
     // The entries are checked before anything is written: their types and paths.
     names_args := [3]string("tar", "-tzf", archive);
     names_run := run(names_args[..]);
-    if not names_run.ok { return !str.format("cannot read the archive: {}", str.trim(names_run.err)) }
+    if not names_run.ok {
+        return !str.format("cannot read the archive: {}", str.trim(names_run.err))
+    }
     types_args := [3]string("tar", "-tvzf", archive);
     types_run := run(types_args[..]);
-    if not types_run.ok { return !str.format("cannot read the archive: {}", str.trim(types_run.err)) }
+    if not types_run.ok {
+        return !str.format("cannot read the archive: {}", str.trim(types_run.err))
+    }
     names := list(string);
     for line in str.lines(names_run.out) { names.push(line) }
     types := list(u8);
@@ -106,7 +113,10 @@ unpack_into :: fn(archive, dir: string) -> string!() needs Alloc + Fs + Proc {
     for i, name in enumerate(names.items) {
         count += 1;
         if count > MAX_ENTRIES {
-            return !str.format("the archive unpacks to more than {} entries, which is not allowed", MAX_ENTRIES)
+            return !str.format(
+                "the archive unpacks to more than {} entries, which is not allowed",
+                MAX_ENTRIES,
+            )
         }
         kind: u8 = types.items.get(i) or '-';
         if kind not in ('-', 'd', 'l') {
@@ -114,11 +124,16 @@ unpack_into :: fn(archive, dir: string) -> string!() needs Alloc + Fs + Proc {
             return !str.format("the archive contains {} (`{}`), which is not allowed", what, name)
         }
         if leaves_directory(name) {
-            return !str.format("the archive contains the path `{}`, which leaves its directory", name)
+            return !str.format(
+                "the archive contains the path `{}`, which leaves its directory",
+                name,
+            )
         }
     }
     // `-m`: the files get the time of unpacking, not the archive's.
-    args := [7]string("tar", "-xzmf", archive, "-C", dir, "--no-same-owner", "--no-same-permissions");
+    args := [7]string(
+        "tar", "-xzmf", archive, "-C", dir, "--no-same-owner", "--no-same-permissions",
+    );
     r := run(args[..]);
     if not r.ok { return !str.format("cannot unpack the archive: {}", str.trim(r.err)) }
     sanitize_modes(dir)

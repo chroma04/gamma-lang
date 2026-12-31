@@ -31,9 +31,7 @@ scope :: fn(input: string) -> Scope needs Alloc + Env + Fs {
 under :: fn(p, dir: string) -> bool needs Alloc => load.starts_with(p, dir)
 
 /// The source lines that carry a counter: the line of counter `i` is `points[i]`.
-CoverMap :: struct {
-    points: List(struct { file: source.FileId, line: u32 }),
-}
+CoverMap :: struct { points: List(struct { file: source.FileId, line: u32 }) }
 
 /// What instrumenting needs while it walks the bodies.
 Instrument :: struct {
@@ -49,7 +47,13 @@ Instrument :: struct {
 /// Inserts counters into the functions of the checked program whose source is a file of
 /// `scope`, and records how many there are for the code generator.
 instrument :: fn(s: ^sema.Sema, scope: ^const Scope) -> CoverMap needs Alloc + Fs {
-    cx := Instrument(s: s, scope: scope, ids: hash_map.hash_map((source.FileId, u32), u32), in_scope: hash_map.hash_map(source.FileId, bool), map: CoverMap(points: list(struct { file: source.FileId, line: u32 })));
+    cx := Instrument(
+        s: s,
+        scope: scope,
+        ids: hash_map.hash_map((source.FileId, u32), u32),
+        in_scope: hash_map.hash_map(source.FileId, bool),
+        map: CoverMap(points: list(struct { file: source.FileId, line: u32 })),
+    );
     counted := counted_fns(s);
     for f in 0..s.fns.len {
         if not counted[f] { continue }
@@ -75,7 +79,8 @@ instrument :: fn(s: ^sema.Sema, scope: ^const Scope) -> CoverMap needs Alloc + F
 /// generated (`<entry>`, `<constant>`, …; function literals and the bodies of `for` loops
 /// over iterators are written code) nor tests or benchmarks, nor written inside one.
 counted_fns :: fn(s: ^sema.Sema) -> List(bool) needs Alloc {
-    is_test :: fn(name: string) -> bool => name.starts_with("test \"") or name.starts_with("bench \"");
+    is_test :: fn(name: string) -> bool =>
+        name.starts_with("test \"") or name.starts_with("bench \"");
     tests := list(source.Span);
     for i in 0..s.fns.len {
         if not is_test(s.fns[i].name) { continue }
@@ -89,7 +94,9 @@ counted_fns :: fn(s: ^sema.Sema) -> List(bool) needs Alloc {
         generated := name.starts_with("<") and name is not "<fn>" and name is not "<for body>";
         in_test := false;
         for t in tests {
-            if t.file is sig.span.file and t.lo <= sig.span.lo and sig.span.hi <= t.hi { in_test = true }
+            if t.file is sig.span.file and t.lo <= sig.span.lo and sig.span.hi <= t.hi {
+                in_test = true
+            }
         }
         has_body := s.def_of(i.to(u32)).body is not null;
         out.push(has_body and not generated and not is_test(name) and not in_test)
@@ -192,7 +199,13 @@ percent :: fn(hit, all: usize) -> f64 => if all is 0 => 100.0 else hit.to(f64) *
 
 /// Prints the lines of each file that the tests ran, and writes them as an LCOV tracefile
 /// to `lcov` if that is given; false if the tracefile cannot be written.
-coverage_report :: fn(s: ^sema.Sema, scope: ^const Scope, map: ^const CoverMap, counts: []const u32, lcov: ?string) -> bool needs Alloc + Err + Fs + Out {
+coverage_report :: fn(
+    s: ^sema.Sema,
+    scope: ^const Scope,
+    map: ^const CoverMap,
+    counts: []const u32,
+    lcov: ?string,
+) -> bool needs Alloc + Err + Fs + Out {
     canon := hash_map.hash_map(source.FileId, string);
     all := list(Hit);
     for i, p in enumerate(map.points.items) {
@@ -221,7 +234,11 @@ coverage_report :: fn(s: ^sema.Sema, scope: ^const Scope, map: ^const CoverMap, 
     // The files, as the ranges of their lines.
     files := list(struct { lo: usize, hi: usize });
     for i, h in enumerate(lines.items) {
-        if i is 0 or lines[i - 1].path is not h.path { files.push((lo: i, hi: i + 1)) } else { files[files.len - 1].hi = i + 1 }
+        if i is 0 or lines[i - 1].path is not h.path {
+            files.push((lo: i, hi: i + 1))
+        } else {
+            files[files.len - 1].hi = i + 1
+        }
     }
     print("\n");
     if files.len is 0 {
@@ -250,9 +267,18 @@ coverage_report :: fn(s: ^sema.Sema, scope: ^const Scope, map: ^const CoverMap, 
             n := f.hi - f.lo;
             total_hit += hit;
             total_all += n;
-            print("  {} {:>5}/{:<5} {:>6}%\n", pad(names[i], width), hit, n, str.format("{:.1}", percent(hit, n)))
+            print(
+                "  {} {:>5}/{:<5} {:>6}%\n",
+                pad(names[i], width), hit, n, str.format("{:.1}", percent(hit, n)),
+            )
         }
-        print("  {} {:>5}/{:<5} {:>6}%\n", pad("total", width), total_hit, total_all, str.format("{:.1}", percent(total_hit, total_all)))
+        print(
+            "  {} {:>5}/{:<5} {:>6}%\n",
+            pad("total", width),
+            total_hit,
+            total_all,
+            str.format("{:.1}", percent(total_hit, total_all)),
+        )
     }
     out := lcov or return true;
     text := list(u8);

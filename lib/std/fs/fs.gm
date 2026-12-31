@@ -201,7 +201,7 @@ close_frames :: fn(frames: ^List(Frame)) needs Fs {
 ///     files: usize = 0;
 ///     for r in fs.walk(".") {
 ///         e := try r;
-///         if e.kind is .File { files += 1 }   // e.path is "./…"
+///         if e.kind is .File { files += 1 } // e.path is "./…"
 ///     }
 ///     print("{}\n", files > 0)
 /// }
@@ -236,9 +236,7 @@ pub walk :: fn(root: string) needs Yield(IoError!WalkEntry) + Fs + Alloc {
             continue
         };
         path.truncate(top.path_len);
-        if path.len > 0 and path[path.len - 1] is not '/' {
-            path.push('/')
-        }
+        if path.len > 0 and path[path.len - 1] is not '/' { path.push('/') }
         path.extend(buf[0..ent.len]);
         yield(WalkEntry(path: path.items, kind: ent.kind, depth: (frames.len - 1).to(u32)));
         if ent.kind is .Dir {
@@ -277,11 +275,7 @@ pub make_dir_all :: fn(path: string) -> IoError!() needs Fs {
 
 /// Whether `c` separates the names of a path: `/`, and on Windows also `\`.
 is_separator :: fn(c: u8) -> bool {
-    when @target.os is .Windows {
-        return c in ('/', '\\')
-    } else {
-        return c is '/'
-    }
+    when @target.os is .Windows { return c in ('/', '\\') } else { return c is '/' }
 }
 
 /// Removes `path` and everything in it: a file or a symbolic link is removed, a directory
@@ -294,9 +288,7 @@ is_separator :: fn(c: u8) -> bool {
 /// and all of them are closed again on every exit.
 pub remove_all :: fn(path: string) -> IoError!() needs Fs + Alloc {
     info := try Fs.lstat(path);
-    if info.kind is not .Dir {
-        return Fs.remove(path)
-    }
+    if info.kind is not .Dir { return Fs.remove(path) }
     cur := list(u8);
     defer cur.deinit();
     frames := list(Frame);
@@ -321,9 +313,7 @@ pub remove_all :: fn(path: string) -> IoError!() needs Fs + Alloc {
             continue
         };
         cur.truncate(top.path_len);
-        if cur.len > 0 and cur[cur.len - 1] is not '/' {
-            cur.push('/')
-        }
+        if cur.len > 0 and cur[cur.len - 1] is not '/' { cur.push('/') }
         cur.extend(buf[0..ent.len]);
         if ent.kind is .Dir {
             frames.reserve(1);
@@ -405,7 +395,10 @@ fill_random_hex :: fn(dst: []u8) needs Rand {
 /// `dir.len + prefix.len + TEMP_EXTRA` bytes, or a `prefix` with a separator in it (`/`, and
 /// on Windows also `\`), gives
 /// `.InvalidInput` and creates nothing. The caller closes the file and removes it.
-pub create_temp :: fn(dir, prefix: string, buf: []u8) -> IoError! struct { file: File, path: string } needs Fs + Rand {
+pub create_temp :: fn(
+    dir, prefix: string,
+    buf: []u8,
+) -> IoError!struct { file: File, path: string } needs Fs + Rand {
     n := temp_stem(dir, prefix, buf) or return !.InvalidInput;
     opts := OpenOptions(read: true, write: true, create: true, exclusive: true);
     tries: u32 = 0;

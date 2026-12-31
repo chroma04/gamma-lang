@@ -84,16 +84,14 @@ pub Var :: struct {
 /// through `Env.var`.
 pub VARS :: [_]string(
     "BLESS", "CC", "CFLAGS", "LDFLAGS", "HOME", "PATH", "TMPDIR", "TZ", "TZDIR", "USERPROFILE",
-    "LOCALAPPDATA", "XDG_CACHE_HOME", "WASI_SDK_PATH", "WASM_OPT", "GAMMA_RUNNER",
-    "GAMMA_C_UNITS", "GAMMA_STD", "GAMMA_RUNTIME", "GAMMA_CORE", "GAMMA_CACHE_DIR",
-    "GAMMA_TEST_C", "GAMMA_TEST_SAFE", "GAMMA_TEST_LANE", "GAMMA_TEST_DEBUG_INFO",
-    "GAMMA_TEST_TIMEOUT", "GAMMA_TEST_FILTER", "GAMMA_WASI_TEST",
+    "LOCALAPPDATA", "XDG_CACHE_HOME", "WASI_SDK_PATH", "WASM_OPT", "GAMMA_RUNNER", "GAMMA_C_UNITS",
+    "GAMMA_STD", "GAMMA_RUNTIME", "GAMMA_CORE", "GAMMA_CACHE_DIR", "GAMMA_TEST_C",
+    "GAMMA_TEST_SAFE", "GAMMA_TEST_LANE", "GAMMA_TEST_DEBUG_INFO", "GAMMA_TEST_TIMEOUT",
+    "GAMMA_TEST_FILTER", "GAMMA_WASI_TEST",
 )
 
 /// The `Env` that tests run under: no arguments, the variables of `Config.vars`.
-pub TestEnv :: struct {
-    vars: []const Var,
-}
+pub TestEnv :: struct { vars: []const Var }
 
 /// The `Env` handler for the tests of `cfg`.
 pub test_env :: fn(cfg: ^const Config) -> TestEnv => TestEnv(vars: cfg.vars)
@@ -125,7 +123,8 @@ pub T :: struct {
 }
 
 /// A test about to run.
-pub new_test :: fn(cfg: ^const Config, name, param: string) -> T needs Alloc => T(cfg: cfg, name: name, param: param, report: list(u8), warnings: list(u8))
+pub new_test :: fn(cfg: ^const Config, name, param: string) -> T needs Alloc =>
+    T(cfg: cfg, name: name, param: param, report: list(u8), warnings: list(u8))
 
 /// Records a failure with a message formatted like `print`'s and returns `Fail`, so that a
 /// test fails with `return !t.fail("…", …)`.
@@ -138,7 +137,13 @@ pub fail :: fn(A: type, t: ^T, const template: string, args: ..A) -> Fail needs 
 }
 
 /// Fails the test, with the message, unless `cond` holds.
-pub check :: fn(A: type, t: ^T, cond: bool, const template: string, args: ..A) -> Fail!() needs Alloc {
+pub check :: fn(
+    A: type,
+    t: ^T,
+    cond: bool,
+    const template: string,
+    args: ..A,
+) -> Fail!() needs Alloc {
     if not cond { return !t.fail(template, ..args) }
 }
 
@@ -177,7 +182,10 @@ pub diff :: fn(expected, actual: string) -> string needs Alloc {
     head: usize = 0;
     while head < e.len and head < a.len and e[head] is a[head] { head += 1 }
     tail: usize = 0;
-    while tail < e.len - head and tail < a.len - head and e[e.len - 1 - tail] is a[a.len - 1 - tail] { tail += 1 }
+    while tail < e.len - head
+        and tail < a.len - head
+        and e[e.len - 1 - tail] is a[a.len - 1 - tail]
+    { tail += 1 }
     out := list(u8);
     context :: 3;
     from := if head > context => head - context else 0;
@@ -230,9 +238,7 @@ pub scratch :: fn(t: ^T, name: string) -> Fail!string needs Alloc + Fs {
 /// Writes `text` to the file `p`, making its directory first.
 pub write :: fn(t: ^T, p: string, text: string) -> Fail!() needs Alloc + Fs {
     dir := path.dir_name(p);
-    if dir.len > 0 {
-        fs.make_dir_all(dir) or e => return !t.fail("cannot make {}: {}", dir, e)
-    }
+    if dir.len > 0 { fs.make_dir_all(dir) or e => return !t.fail("cannot make {}: {}", dir, e) }
     fs.write_all(p, text) or e => return !t.fail("cannot write {}: {}", p, e)
 }
 
@@ -265,7 +271,10 @@ pub golden :: fn(t: ^T, what, golden, actual: string) -> Fail!?string needs Allo
 pub golden_diff :: fn(t: ^T, what, golden, actual: string) -> Fail!?string needs Alloc + Fs {
     expected := (try t.read_if_exists(golden)) or "";
     if expected is actual { return null }
-    str.format("{} differs from {} (`BLESS=1` rewrites golden files):\n{}", what, golden, diff(expected, actual))
+    str.format("{} differs from {} (`BLESS=1` rewrites golden files):\n{}", what, golden, diff(
+        expected,
+        actual,
+    ))
 }
 
 /// Rewrites the golden file `golden` from `actual`; an empty `actual` does not create it.
@@ -338,13 +347,17 @@ pub size_marked_functions :: fn(c: string) -> string needs Alloc {
     for line in str.lines(c) {
         header := line.starts_with("static ") or line.starts_with("GM_NOINLINE static ");
         if not header or line.starts_with("static const ") { continue }
-        if not str.contains(line, "GM_LONG_FN ") and not str.contains(line, "GM_HUGE_FN ") { continue }
+        if not str.contains(line, "GM_LONG_FN ") and not str.contains(line, "GM_HUGE_FN ") {
+            continue
+        }
         // The name is the `gm_` identifier before the parameters.
         name := line;
         for end, ch in enumerate(line) {
             if ch is not '(' { continue }
             start := end;
-            while start > 0 and line[start - 1] is not ' ' and line[start - 1] is not '*' { start -= 1 }
+            while start > 0 and line[start - 1] is not ' ' and line[start - 1] is not '*' {
+                start -= 1
+            }
             if line[start..end].starts_with("gm_") {
                 name = line[start..end];
                 break

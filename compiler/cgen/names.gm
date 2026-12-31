@@ -19,9 +19,7 @@ source :: import "../source"
 str :: import "std/str"
 
 /// The names given so far.
-pub Namer :: struct {
-    taken: hash_map.HashMap(string, ()),
-}
+pub Namer :: struct { taken: hash_map.HashMap(string, ()) }
 
 new_namer :: fn() -> Namer needs Alloc => Namer(taken: hash_map.hash_map(string, ()))
 
@@ -69,7 +67,11 @@ sanitized :: fn(name: string, max: usize) -> string needs Alloc {
     out.reserve(name.len.min(max));
     for c in name {
         if out.len >= max { break }
-        if (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c is '_' {
+        if (c >= 'a' and c <= 'z')
+            or (c >= 'A' and c <= 'Z')
+            or (c >= '0' and c <= '9')
+            or c is '_'
+        {
             out.push(c)
         } else if c is ' ' and out.len > 0 and out[out.len - 1] is not '_' {
             out.push('_')
@@ -79,11 +81,13 @@ sanitized :: fn(name: string, max: usize) -> string needs Alloc {
 }
 
 /// A stable name `prefix` + a hash of `key`, unique among the names given.
-keyed :: fn(n: ^Namer, prefix: string, key: []const u8) -> string needs Alloc => n.unique(str.format("{}{}", prefix, hash_text(key, 10)))
+keyed :: fn(n: ^Namer, prefix: string, key: []const u8) -> string needs Alloc =>
+    n.unique(str.format("{}{}", prefix, hash_text(key, 10)))
 
 /// A stable name for an entity whose text is `content`: entities with the same text share
 /// it (the caller keeps a table by content).
-content_name :: fn(prefix: string, content: []const u8) -> string needs Alloc => str.format("{}{}", prefix, hash_text(content, 12))
+content_name :: fn(prefix: string, content: []const u8) -> string needs Alloc =>
+    str.format("{}{}", prefix, hash_text(content, 12))
 
 test "names are stable and unique" {
     a := arena.new();
@@ -115,7 +119,9 @@ module_key :: fn(g: ^const Gen, m: usize) -> string needs Alloc {
 /// `span` as a place in a key: relative to `outer` when it is inside it, so that an edit
 /// above the enclosing function leaves it unchanged; else the file and offset.
 place_key :: fn(g: ^const Gen, span: source.Span, outer: ?source.Span) -> string needs Alloc {
-    if o? = outer and o.file is span.file and span.lo >= o.lo { return str.format("+{}", span.lo - o.lo) }
+    if o? = outer and o.file is span.file and span.lo >= o.lo {
+        return str.format("+{}", span.lo - o.lo)
+    }
     str.format("{}@{}", g.prog.s.l.sm.file(span.file).path, span.lo)
 }
 
@@ -135,7 +141,12 @@ fn_key :: fn(g: ^Gen, f: u32) -> string needs Alloc {
         for t in inst.args { args.push(g.ty.show(t)) }
         key = str.format("{}({})", g.fn_key(inst.template), str.join(args.items, ", "))
     } else if p? = def.parent {
-        key = str.format("{}/{}{}", g.fn_key(p), def.name, g.place_key(def.span, g.prog.func(p).span))
+        key = str.format(
+            "{}/{}{}",
+            g.fn_key(p),
+            def.name,
+            g.place_key(def.span, g.prog.func(p).span),
+        )
     } else if def.kind is .Named and not s.def_of(f).nested {
         key = str.format("{}.{}", g.module_key(sig.module), def.name)
     } else {
@@ -152,7 +163,9 @@ fn_name :: fn(g: ^Gen, f: u32) -> string needs Alloc {
     if n? = g.fn_names[i] { return n }
     def := g.prog.func(f);
     base := str.format("gm_f_{}_{}", sanitized(def.name, 24), hash_text(g.fn_key(f), 7));
-    if def.kind is .Foreign(_) { base = str.format("gm_x_{}_{}", sanitized(def.name, 24), hash_text(g.fn_key(f), 7)) }
+    if def.kind is .Foreign(_) {
+        base = str.format("gm_x_{}_{}", sanitized(def.name, 24), hash_text(g.fn_key(f), 7))
+    }
     n := g.names.unique(base);
     g.fn_names[i] = n;
     n
@@ -216,7 +229,10 @@ handler_name :: fn(g: ^Gen, h: u32) -> string needs Alloc {
 decl_name :: fn(g: ^Gen, d: u32) -> string needs Alloc {
     if n? = g.decl_names.get(d) { return n }
     hd := g.prog.handler_decl(d);
-    n := g.names.keyed("gm_hd", str.format("{} for {}", g.prog.s.tys.show_ref(&hd.effect_), g.ty.show(hd.for_ty)));
+    n := g.names.keyed("gm_hd", str.format(
+        "{} for {}",
+        g.prog.s.tys.show_ref(&hd.effect_), g.ty.show(hd.for_ty),
+    ));
     g.decl_names.put(d, n);
     n
 }

@@ -91,8 +91,13 @@ divrem_mag :: fn(u: ^List(u64), b: []const u64, q: ^List(u64)) needs Alloc {
 }
 
 // The limbs of `b`, copied from `a`'s allocator if they share memory with `z` (or `r`).
-divisor :: fn(z: ^const Int, b: Int, other: ?^const Int) -> struct { limbs: []const u64, copy: List(u64) } needs Alloc {
-    shared := b.limbs.ptr is z.limbs.ptr or (if r? = other => b.limbs.ptr is r.limbs.ptr else false);
+divisor :: fn(
+    z: ^const Int,
+    b: Int,
+    other: ?^const Int,
+) -> struct { limbs: []const u64, copy: List(u64) } needs Alloc {
+    shared := b.limbs.ptr is z.limbs.ptr
+        or (if r? = other => b.limbs.ptr is r.limbs.ptr else false);
     if not shared { return (limbs: b.limbs.items, copy: empty(z.limbs.allocator())) }
     c := empty(z.limbs.allocator());
     errdefer c.deinit();
@@ -226,7 +231,9 @@ div_limb :: fn(z: ^Int, d: u64) -> u64 {
 /// `m` must be positive (a trap otherwise).
 pub pow_mod :: fn(z: ^Int, e: Int, m: Int) needs Alloc {
     if e.negative { trap("std/big: pow_mod with a negative exponent") }
-    if m.negative or m.limbs.len is 0 { trap("std/big: pow_mod with a modulus that is not positive") }
+    if m.negative or m.limbs.len is 0 {
+        trap("std/big: pow_mod with a modulus that is not positive")
+    }
     base := new_in(z.limbs.allocator());
     defer base.deinit();
     set(&base, z^);

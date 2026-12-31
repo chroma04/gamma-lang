@@ -18,7 +18,10 @@ align :: fn(m: ^Machine, t: Ty) -> u64 needs Alloc => m.s.layout(t).align
 offsets :: fn(m: ^Machine, t: Ty) -> []const u64 needs Alloc => m.s.layout(t).offsets
 
 /// The signedness and width of the integer type `t`.
-int_info :: fn(m: ^const Machine, t: Ty) -> ?struct { signed: bool, bits: u32 } => match m.s.tys.kind(t) {
+int_info :: fn(
+    m: ^const Machine,
+    t: Ty,
+) -> ?struct { signed: bool, bits: u32 } => match m.s.tys.kind(t) {
     .Int(signed, bits) => (signed: signed, bits: u32(bits)),
     .Usize => (signed: false, bits: (m.ptr_bytes * 8).to(u32)),
     .Isize => (signed: true, bits: (m.ptr_bytes * 8).to(u32)),
@@ -71,14 +74,11 @@ put_uint :: fn(m: ^const Machine, b: []u8, v: u128) {
     }
 }
 
-get_u64 :: fn(m: ^const Machine, b: []const u8) -> u64 => if b.len <= 8 => m.rd_word(b) else m.get_uint(b).wrap(u64)
+get_u64 :: fn(m: ^const Machine, b: []const u8) -> u64 =>
+    if b.len <= 8 => m.rd_word(b) else m.get_uint(b).wrap(u64)
 
 put_u64 :: fn(m: ^const Machine, b: []u8, v: u64) {
-    if b.len <= 8 {
-        m.wr_word(b, v)
-    } else {
-        m.put_uint(b, u128(v))
-    }
+    if b.len <= 8 { m.wr_word(b, v) } else { m.put_uint(b, u128(v)) }
 }
 
 /// The value of the integer of type `t` in `b`, sign-extended to 128 bits if it is signed.
@@ -158,7 +158,8 @@ res_types :: fn(m: ^const Machine, t: Ty) -> struct { err: Ty, ok: Ty } {
     (err: err, ok: ok)
 }
 
-res_is_err :: fn(m: ^Machine, t: Ty, b: []const u8) -> bool needs Alloc => b[us(m.offsets(t)[0])] is not 0
+res_is_err :: fn(m: ^Machine, t: Ty, b: []const u8) -> bool needs Alloc =>
+    b[us(m.offsets(t)[0])] is not 0
 
 /// The payload of the result `b` (of type `t`): its value or its error, a view of `b`.
 res_payload :: fn(m: ^Machine, t: Ty, b: []u8) -> []u8 needs Alloc {
@@ -245,7 +246,11 @@ make_variant :: fn(m: ^Machine, t: Ty, dst: []u8, variant: u32, payload: []const
 }
 
 /// The type and byte offset of field `i` of a struct, tuple or `#c_union` (not `#bits`).
-field_layout :: fn(m: ^Machine, t: Ty, i: u32) -> struct { ty: Ty, off: u64 } needs Alloc => match m.kind(t) {
+field_layout :: fn(
+    m: ^Machine,
+    t: Ty,
+    i: u32,
+) -> struct { ty: Ty, off: u64 } needs Alloc => match m.kind(t) {
     .Tuple(elems, _) => (ty: elems[us(i)], off: m.offsets(t)[us(i)]),
     .Adt(id, _) => match m.s.adts[us(id)].kind {
         .Struct(def) => (ty: def.fields[us(i)].ty, off: m.offsets(t)[us(i)]),
@@ -282,7 +287,9 @@ bits_from_raw :: fn(m: ^Machine, t: Ty, raw: u128, dst: []u8) needs Alloc {
     v := raw;
     under := t;
     if u? = m.union_def(t) { under = u.tag } else if u? = m.bits_struct_ty(t) { under = u }
-    if info? = m.int_info(under) and info.signed and w < 128 and (v >> u128(w - 1)) & 1 is 1 { v |= ~((u128(1) << u128(w)) - 1) }
+    if info? = m.int_info(under) and info.signed and w < 128 and (v >> u128(w - 1)) & 1 is 1 {
+        v |= ~((u128(1) << u128(w)) - 1)
+    }
     m.put_uint(dst, v)
 }
 
@@ -311,8 +318,19 @@ read_field :: fn(m: ^Machine, t: Ty, b: []u8, i: u32, dst: []u8) needs Alloc {
 #inline
 rd_word :: fn(m: ^const Machine, b: []const u8) -> u64 {
     if m.little {
-        if b.len is 8 { return u64(b[0]) | (u64(b[1]) << 8) | (u64(b[2]) << 16) | (u64(b[3]) << 24) | (u64(b[4]) << 32) | (u64(b[5]) << 40) | (u64(b[6]) << 48) | (u64(b[7]) << 56) }
-        if b.len is 4 { return u64(b[0]) | (u64(b[1]) << 8) | (u64(b[2]) << 16) | (u64(b[3]) << 24) }
+        if b.len is 8 {
+            return u64(b[0])
+                | (u64(b[1]) << 8)
+                | (u64(b[2]) << 16)
+                | (u64(b[3]) << 24)
+                | (u64(b[4]) << 32)
+                | (u64(b[5]) << 40)
+                | (u64(b[6]) << 48)
+                | (u64(b[7]) << 56)
+        }
+        if b.len is 4 {
+            return u64(b[0]) | (u64(b[1]) << 8) | (u64(b[2]) << 16) | (u64(b[3]) << 24)
+        }
         if b.len is 1 { return u64(b[0]) }
         if b.len is 2 { return u64(b[0]) | (u64(b[1]) << 8) }
         v: u64 = 0;
@@ -376,7 +394,13 @@ wr_word :: fn(m: ^const Machine, b: []u8, v: u64) {
 }
 
 /// The word of the `size` bytes at `addr`, aligned to `align`.
-load_word :: fn(m: ^Machine, span: source.Span, addr: u64, align: u64, size: u64) -> Flow!u64 needs Alloc {
+load_word :: fn(
+    m: ^Machine,
+    span: source.Span,
+    addr: u64,
+    align: u64,
+    size: u64,
+) -> Flow!u64 needs Alloc {
     if size is 0 { return 0 }
     b := m.mem.read(addr, size, align) or e => return !m.mem_trap(span, e);
     m.rd_word(b)

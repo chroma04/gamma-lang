@@ -95,7 +95,9 @@ has_long_list :: fn(insts: []const lir.Inst) -> bool {
     for i in insts {
         match i.op {
             .Block(_, b) => .Loop(_, b) => .DebugOnly(b) => if has_long_list(b) { return true }
-            .If(_, x, y) => .With(_, _, x, _, y) => if has_long_list(x) or has_long_list(y) { return true }
+            .If(_, x, y) => .With(_, _, x, _, y) => if has_long_list(x) or has_long_list(y) {
+                return true
+            }
             _ => {}
         }
     }
@@ -165,7 +167,10 @@ outline_code :: fn(fg: ^FnGen, emit: fn() -> Unsup!() needs sema.Load) -> Unsup!
     attrs.extend("GM_NOINLINE ");
     if fg.def.hints.fast_math { attrs.extend("GM_FAST_MATH_ATTR ") }
     attrs.extend(size_attrs(names));
-    head := str.format("static {}int {}({})", string(attrs.items), name, str.join(params.items, ", "));
+    head := str.format(
+        "static {}int {}({})",
+        string(attrs.items), name, str.join(params.items, ", "),
+    );
     fg.g.protos.write("{};\n", head);
     text := list(u8);
     text.write("{} {{\n#define F (*gm_Fp)\n", head);

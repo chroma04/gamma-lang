@@ -38,7 +38,10 @@ pub load_core :: fn(l: ^Loader, dir: string, mode: string) -> bool needs Alloc +
         if c.bind { l.bind_module(prelude, c.name, m) }
         for e in c.exports {
             d := l.lookup(m, e) or {
-                l.diags.report(source.DUMMY, str.format("core module `{}` does not declare `{}`", c.name, e));
+                l.diags.report(source.DUMMY, str.format(
+                    "core module `{}` does not declare `{}`",
+                    c.name, e,
+                ));
                 continue
             };
             l.add_named(prelude, e, d)
@@ -72,7 +75,12 @@ read_core_file :: fn(l: ^Loader, dir: string, file: string) -> ?ast.File needs A
     l.parse_text(str.format("{}{}.gm", CORE_PREFIX, file), text)
 }
 
-load_core_module :: fn(l: ^Loader, dir: string, file: string, name: string) -> ?usize needs Alloc + Fs {
+load_core_module :: fn(
+    l: ^Loader,
+    dir: string,
+    file: string,
+    name: string,
+) -> ?usize needs Alloc + Fs {
     parsed := l.read_core_file(dir, file) or return null;
     l.add_core_module(name, parsed)
 }

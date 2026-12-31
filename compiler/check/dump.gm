@@ -21,7 +21,9 @@ pub tir_dump :: fn(s: ^Sema) -> string needs Alloc {
     order := list(u32);
     for i in 0..s.fns.len {
         sig := &s.fns[i];
-        if sig.span is source.DUMMY or sig.name is "<entry>" or sig.instance is not null { continue }
+        if sig.span is source.DUMMY or sig.name is "<entry>" or sig.instance is not null {
+            continue
+        }
         if s.l.sm.file(sig.span.file).path.starts_with("<core>") { continue }
         order.push(i.to(u32))
     }
@@ -60,7 +62,14 @@ write_fn :: fn(d: ^Dump, f: u32) needs Alloc {
     d.write_line(0, head);
     for i, l in enumerate(def.locals) {
         param := def.params.index_of(i.to(u32)) is not null;
-        d.write_line(1, str.format("{} {} {}: {}{}", if param => "param" else "local", i, l.name, s.show(l.ty), if l.mutable => " mut" else ""))
+        d.write_line(1, str.format(
+            "{} {} {}: {}{}",
+            if param => "param" else "local",
+            i,
+            l.name,
+            s.show(l.ty),
+            if l.mutable => " mut" else "",
+        ))
     }
     d.write_line(1, str.format("ret {}", s.show(sig.ret)));
     if sig.effects.effects.len > 0 {
@@ -68,11 +77,7 @@ write_fn :: fn(d: ^Dump, f: u32) needs Alloc {
         for i in 0..sig.effects.effects.len { names.push(s.tys.show_ref(&sig.effects.effects[i])) }
         d.write_line(1, str.format("needs {}", str.join(names.items, " + ")))
     }
-    if b? = def.body {
-        d.write_expr(1, b)
-    } else {
-        d.write_line(1, "no body")
-    }
+    if b? = def.body { d.write_expr(1, b) } else { d.write_line(1, "no body") }
 }
 
 local_text :: fn(d: ^Dump, l: u32) -> string needs Alloc {
@@ -109,11 +114,14 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
         .Null => "null",
         .Uninit => "uninit",
         .ValueParam(p) => str.format("value-param {}", d.s.tys.param_name(p)),
-        .SizeOf(of, align) => str.format("{} {}", if align => "align-of" else "size-of", s.show(of)),
+        .SizeOf(of, align) =>
+            str.format("{} {}", if align => "align-of" else "size-of", s.show(of)),
         .OffsetOf(of, field) => str.format("offset-of {} #{}", s.show(of), field),
-        .IntLimit(of, max) => str.format("{} {}", if max => "max-value" else "min-value", s.show(of)),
+        .IntLimit(of, max) =>
+            str.format("{} {}", if max => "max-value" else "min-value", s.show(of)),
         .TypeName(of) => str.format("type-name {}", s.show(of)),
-        .TypeIs(a, b, negated) => str.format("type-is{} {} {}", if negated => "-not" else "", s.show(a), s.show(b)),
+        .TypeIs(a, b, negated) =>
+            str.format("type-is{} {} {}", if negated => "-not" else "", s.show(a), s.show(b)),
         .Const(name, span) => str.format("const {}@{}", name, s.place_text(span)),
         .Local(l) => str.format("local {}", d.local_text(l)),
         .Global(name, _) => str.format("global {}", name),
@@ -135,7 +143,12 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
             kids.push(sl.base);
             if x? = sl.lo { kids.push(x) }
             if x? = sl.hi { kids.push(x) }
-            str.format("slice{}{}{}", if sl.lo is not null => " lo" else "", if sl.hi is not null => " hi" else "", if sl.inclusive => " inclusive" else "")
+            str.format(
+                "slice{}{}{}",
+                if sl.lo is not null => " lo" else "",
+                if sl.hi is not null => " hi" else "",
+                if sl.inclusive => " inclusive" else "",
+            )
         }
         .SliceLen(x) => {
             kids.push(x);
@@ -163,7 +176,10 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
             lit := s.handlers[h];
             labels := list(string);
             for c in lit.clauses { labels.push(s.fn_label(c)) }
-            str.format("handler-ref {} [{}]", s.tys.show_ref(&lit.effect_), str.join(labels.items, ", "))
+            str.format(
+                "handler-ref {} [{}]",
+                s.tys.show_ref(&lit.effect_), str.join(labels.items, ", "),
+            )
         }
         .With(w) => {
             d.write_with(depth, w, ty);
@@ -230,7 +246,8 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
         }
         .Try(x) => {
             kids.push(x.expr);
-            if v? = x.lift => str.format("try {} lift {}", x.levels, v) else str.format("try {}", x.levels)
+            if v? = x.lift => str.format("try {} lift {}", x.levels, v)
+            else str.format("try {}", x.levels)
         }
         .Unwrap(x, is_result) => {
             kids.push(x);
@@ -291,7 +308,8 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
             if .Fn(x) = w.sink { kids.push(x) }
             if t? = w.table { kids.push(t) }
             for i in 0..w.args.len { kids.push(&w.args[i]) }
-            if w.table is null => d.write_text(w^) else str.format("write {} table", d.sink_text(w.sink))
+            if w.table is null => d.write_text(w^)
+            else str.format("write {} table", d.sink_text(w.sink))
         }
         .Template(t) => {
             h := list(u8);
@@ -337,7 +355,10 @@ write_with :: fn(d: ^Dump, depth: usize, w: tir.WithExpr, ty: string) needs Allo
                 names := list(string);
                 for i in decls {
                     hd := s.handler_decls[i];
-                    names.push(str.format("{} for {}", s.tys.show_ref(&hd.effect_), s.show(hd.for_ty)))
+                    names.push(str.format(
+                        "{} for {}",
+                        s.tys.show_ref(&hd.effect_), s.show(hd.for_ty),
+                    ))
                 }
                 d.write_line(depth + 1, str.format("handlers {}", str.join(names.items, ", ")));
                 d.write_expr(depth + 2, x)
@@ -418,12 +439,11 @@ coercion_text :: fn(c: tir.Coercion) -> string needs Alloc => match c {
 
 /// A placeholder's spec as `gamma tir` writes it.
 spec_text :: fn(spec: ^const tir.FmtSpec, out: ^List(u8)) needs Alloc {
-    out.write("FmtSpec {{ fill: {}, align: {}, plus: {}, alt: {}, zero: {}, width: {}, precision: ", spec.fill, @variant_name(spec.align), spec.plus, spec.alt, spec.zero, spec.width);
-    if p? = spec.precision {
-        out.write("Some({})", p)
-    } else {
-        out.extend("None")
-    }
+    out.write(
+        "FmtSpec {{ fill: {}, align: {}, plus: {}, alt: {}, zero: {}, width: {}, precision: ",
+        spec.fill, @variant_name(spec.align), spec.plus, spec.alt, spec.zero, spec.width,
+    );
+    if p? = spec.precision { out.write("Some({})", p) } else { out.extend("None") }
     out.write(", kind: {} }}", @variant_name(spec.kind))
 }
 
@@ -449,11 +469,7 @@ write_block :: fn(d: ^Dump, depth: usize, b: ^tir.Block) needs Alloc {
             .AssignTuple(ps, v) => {
                 d.write_line(depth, "assign-tuple");
                 for p in ps {
-                    if x? = p {
-                        d.write_expr(depth + 1, x)
-                    } else {
-                        d.write_line(depth + 1, "_")
-                    }
+                    if x? = p { d.write_expr(depth + 1, x) } else { d.write_line(depth + 1, "_") }
                 }
                 d.write_expr(depth + 1, v)
             }
@@ -509,7 +525,12 @@ write_pat :: fn(d: ^Dump, depth: usize, p: ^const tir.Pat) needs Alloc {
             d.write_expr(depth + 1, x);
             return
         }
-        .Range(lo, hi, inclusive) => str.format("pat-range {} {}{}", sema.show_int(lo), sema.show_int(hi), if inclusive => " inclusive" else ""),
+        .Range(lo, hi, inclusive) => str.format(
+            "pat-range {} {}{}",
+            sema.show_int(lo),
+            sema.show_int(hi),
+            if inclusive => " inclusive" else "",
+        ),
         .Null => "pat-null",
         .Some(q) => .Ok(q) => .Err(q) => {
             name := match p.kind {

@@ -761,7 +761,8 @@ pub PatArg :: struct {
 /// tracks scopes handles those itself.
 pub for_each_child :: fn(e: ^const Expr, f: fn(c: ^const Expr)) {
     match e.kind {
-        .Paren(x) => .Elements(x) => .Unwrap(x) => .Deref(x) => .OptionalType(x) => .ContType(x) => f(x),
+        .Paren(x) => .Elements(x) => .Unwrap(x) => .Deref(x) => .OptionalType(x) => .ContType(x) =>
+            f(x),
         .PtrType(_, x) => .SliceType(_, x) => .ManyPtrType(_, x) => .Attributed(_, x) => f(x),
         .Unary(_, x) => f(x),
         .Tuple(elems) => for i in 0..elems.len { f(&elems[i].value) }

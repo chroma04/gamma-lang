@@ -14,7 +14,8 @@ Finished :: struct {
     elapsed: u64,
 }
 
-failed_to_run :: fn(detail: string) -> Finished => Finished(failure: detail, output: detail, elapsed: 0)
+failed_to_run :: fn(detail: string) -> Finished =>
+    Finished(failure: detail, output: detail, elapsed: 0)
 
 /// Counts and prints the results.
 Report :: struct {
@@ -37,7 +38,8 @@ record :: fn(r: ^Report, t: sema.TestCase, f: Finished) needs Alloc + Out {
     word := if r.bench => "bench" else "test";
     name := str.format("\"{}\"", t.name);
     if m? = t.module { name = str.format("\"{}\" in {}", t.name, m) }
-    took: string = if r.time and not r.bench => str.format(" ({})", fmt_duration(f.elapsed)) else "";
+    took: string =
+        if r.time and not r.bench => str.format(" ({})", fmt_duration(f.elapsed)) else "";
     shown := "";
     // The line of `shown` that says where the test failed.
     failed_at: ?usize = null;
@@ -89,7 +91,9 @@ location_line :: fn(detail: string) -> ?usize {
 source_line :: fn(sm: ^const source.SourceMap, at: string) -> ?string {
     rest := at[AT.len..];
     for f in sm.files {
-        if not rest.starts_with(f.path) or rest.len <= f.path.len or rest[f.path.len] is not ':' { continue }
+        if not rest.starts_with(f.path) or rest.len <= f.path.len or rest[f.path.len] is not ':' {
+            continue
+        }
         digits := rest[f.path.len + 1..];
         end := digits.index_of(':') or continue;
         line := str.parse_int(u32, digits[..end]) or continue;
@@ -113,7 +117,9 @@ finish :: fn(r: ^const Report) -> u8 needs Alloc + Clock + Out {
     } else {
         str.format("{} passed, {} failed", r.passed, r.failed)
     };
-    if r.time { line = str.format("{} (finished in {})", line, fmt_duration(Clock.now().ns - r.started)) }
+    if r.time {
+        line = str.format("{} (finished in {})", line, fmt_duration(Clock.now().ns - r.started))
+    }
     print("{}\n", line);
     if r.failed is 0 => 0 else 1
 }
@@ -175,7 +181,10 @@ summarize :: fn(output: string) -> ?struct { line: string, rest: string } needs 
     for x in per_run { squares += (x - mean) * (x - mean) }
     var := squares / n;
     rel: f64 = if mean > 0.0 => math.sqrt(var) / mean * 100.0 else 0.0;
-    summary := str.format("{} (± {:.1}%, {} samples of {} runs)", fmt_per_run(mean), rel, samples, n_iters.sat(u64));
+    summary := str.format(
+        "{} (± {:.1}%, {} samples of {} runs)",
+        fmt_per_run(mean), rel, samples, n_iters.sat(u64),
+    );
     // What the benchmark itself wrote precedes the line; the line ends the output.
     rest := output[line_end..];
     before := output[0..at];
@@ -192,9 +201,10 @@ test "the source line of a failure" {
         sm := source.source_map();
         _ = sm.add("d/a.gm", "one\n\n    expect(x is 1)\n");
         expect_eq(source_line(&sm, "  at d/a.gm:3:5 in test \"t\""), "expect(x is 1)");
-        for at in [_]string("  at d/a.gm:2:1", "  at d/a.gm:9:1", "  at d/a.gm:0:1", "  at d/a.gm:x:1", "  at d/a.gm", "  at b.gm:1:1", "  at ") {
-            expect(source_line(&sm, at) is null, at)
-        }
+        for at in [_]string(
+            "  at d/a.gm:2:1", "  at d/a.gm:9:1", "  at d/a.gm:0:1", "  at d/a.gm:x:1",
+            "  at d/a.gm", "  at b.gm:1:1", "  at ",
+        ) { expect(source_line(&sm, at) is null, at) }
         expect_eq(location_line("  at x\nfailed\n  at y\n  called from z\n"), 2);
         expect(location_line("failed\n") is null)
     }

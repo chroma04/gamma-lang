@@ -17,18 +17,18 @@
 
 MemSock :: struct {
     open: bool,
-    peer: usize,             // the other end of the connection
-    inbox: List(u8),         // bytes the peer has sent; those before `head` have been read
+    peer: usize,     // the other end of the connection
+    inbox: List(u8), // bytes the peer has sent; those before `head` have been read
     head: usize,
-    read_shut: bool,         // `shutdown` stopped reading here: `recv` gives 0
-    write_shut: bool,        // `shutdown` stopped writing here: `send` fails, and the peer sees the end
-    peer_port: u16,          // the port of the other end, as `peer` reports it
+    read_shut: bool,  // `shutdown` stopped reading here: `recv` gives 0
+    write_shut: bool, // `shutdown` stopped writing here: `send` fails, and the peer sees the end
+    peer_port: u16,   // the port of the other end, as `peer` reports it
 }
 
 MemListener :: struct {
     open: bool,
     port: u16,
-    backlog: List(usize),    // server ends not yet accepted; those before `head` have been
+    backlog: List(usize), // server ends not yet accepted; those before `head` have been
     head: usize,
 }
 
@@ -36,8 +36,8 @@ MemNet :: struct {
     alloc: Allocator,
     socks: List(MemSock),
     listeners: List(MemListener),
-    next_port: u16,          // where the search for a free port starts
-    next_client: u16,        // the port the next client end reports as its own
+    next_port: u16,   // where the search for a free port starts
+    next_client: u16, // the port the next client end reports as its own
 }
 
 MEM_PORT_FIRST :: 49152
@@ -47,7 +47,13 @@ MEM_CLIENT_FIRST :: 32768
 mem_net :: fn() -> MemNet {
     a := heap_allocator();
     return with trapping(a) {
-        MemNet(alloc: a, socks: list(MemSock), listeners: list(MemListener), next_port: MEM_PORT_FIRST, next_client: MEM_CLIENT_FIRST)
+        MemNet(
+            alloc: a,
+            socks: list(MemSock),
+            listeners: list(MemListener),
+            next_port: MEM_PORT_FIRST,
+            next_client: MEM_CLIENT_FIRST,
+        )
     }
 }
 
@@ -105,15 +111,11 @@ mem_listen :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Listener {
         return !.Other(ERR_ADDRINUSE)
     }
     a := n.alloc;
-    l := with trapping(a) {
-        MemListener(open: true, port: p, backlog: list(usize), head: 0)
-    };
+    l := with trapping(a) { MemListener(open: true, port: p, backlog: list(usize), head: 0) };
     with (handler Alloc {
         current() => n.alloc,
         exhausted(_, _) => return !.NoSpace,
-    }) {
-        n.listeners.push(l)
-    }
+    }) { n.listeners.push(l) }
     Listener(handle: n.listeners.items.len.to(i64))
 }
 
@@ -129,8 +131,28 @@ mem_connect :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Socket {
     cport := n.next_client;
     n.next_client = if cport is 49151 { MEM_CLIENT_FIRST } else { cport + 1 };
     a := n.alloc;
-    c := with trapping(a) { MemSock(open: true, peer: client + 1, inbox: list(u8), head: 0, read_shut: false, write_shut: false, peer_port: port) };
-    s := with trapping(a) { MemSock(open: true, peer: client, inbox: list(u8), head: 0, read_shut: false, write_shut: false, peer_port: cport) };
+    c := with trapping(a) {
+        MemSock(
+            open: true,
+            peer: client + 1,
+            inbox: list(u8),
+            head: 0,
+            read_shut: false,
+            write_shut: false,
+            peer_port: port,
+        )
+    };
+    s := with trapping(a) {
+        MemSock(
+            open: true,
+            peer: client,
+            inbox: list(u8),
+            head: 0,
+            read_shut: false,
+            write_shut: false,
+            peer_port: cport,
+        )
+    };
     // Running out undoes what was added, so the table holds both ends or neither.
     pushed := 0;
     with (handler Alloc {
@@ -249,9 +271,7 @@ mem_peer :: fn(n: ^MemNet, s: Socket, buf: []u8) -> IoError!usize {
 
 mem_close_listener :: fn(n: ^MemNet, l: Listener) {
     p := get_listener(n, l) or return;
-    for i in p.head..p.backlog.items.len {
-        close_end(&n.socks.items[p.backlog.items[i]])
-    }
+    for i in p.head..p.backlog.items.len { close_end(&n.socks.items[p.backlog.items[i]]) }
     p.open = false;
     p.backlog.deinit();
     p.head = 0

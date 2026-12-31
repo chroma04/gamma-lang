@@ -45,13 +45,36 @@ pub generate :: fn(seed: u64) -> Arrays needs Alloc {
         mul := 1 + 2 * r.below(500);
         for name in [_]string("m", "c") {
             if l.is_float() {
-                run.write("            {}[i] = (i * {} % 41).to({}) - 20.5;\n", name, mul + if name is "m" => 0 else 6, ty)
-            } else if small { run.write("            {}[i] = (i * {} % 23).wrap({});\n", name, mul + if name is "m" => 0 else 6, ty) } else {
-                run.write("            {}[i] = (((i.to(u64) +% k) *% {}) >> {}).wrap({});\n", name, 0x9E37_79B9_7F4A_7C15 ~ u64(mul), 3 + r.below(20), ty)
+                run.write(
+                    "            {}[i] = (i * {} % 41).to({}) - 20.5;\n",
+                    name,
+                    mul + if name is "m" => 0 else 6,
+                    ty,
+                )
+            } else if small {
+                run.write(
+                    "            {}[i] = (i * {} % 23).wrap({});\n",
+                    name,
+                    mul + if name is "m" => 0 else 6,
+                    ty,
+                )
+            } else {
+                run.write(
+                    "            {}[i] = (((i.to(u64) +% k) *% {}) >> {}).wrap({});\n",
+                    name,
+                    0x9E37_79B9_7F4A_7C15 ~ u64(mul),
+                    3 + r.below(20),
+                    ty,
+                )
             }
         }
         run.extend("        }\n");
-        if not l.is_float() and r.chance(40) { run.write("        m[{}] = @{}_value({});\n", r.below(len), r.pick([_]string("max", "min")[..]), ty) }
+        if not l.is_float() and r.chance(40) {
+            run.write(
+                "        m[{}] = @{}_value({});\n",
+                r.below(len), r.pick([_]string("max", "min")[..]), ty,
+            )
+        }
         s.extend(l.one_loop(k));
         for _ in 0..2 + r.below(3) {
             n := r.below(len - 20);
@@ -59,14 +82,36 @@ pub generate :: fn(seed: u64) -> Arrays needs Alloc {
             from := r.below(18);
             // Of the same array, or of two.
             same := r.chance(40);
-            w := if l.is_float() => str.format("{}.5", r.below(9)) else str.format("{}", r.below(100));
-            run.write("        print(\"ar{} {{}}\\n\", ar_{}(m[{}..{}], {}[{}..{}], c[{}..], {}));\n", k, k, to, to + n, if same => "m" else "c", from, from + n + r.below(2), r.below(3), w)
+            w :=
+                if l.is_float() => str.format("{}.5", r.below(9))
+                else str.format("{}", r.below(100));
+            run.write(
+                "        print(\"ar{} {{}}\\n\", ar_{}(m[{}..{}], {}[{}..{}], c[{}..], {}));\n",
+                k,
+                k,
+                to,
+                to + n,
+                if same => "m" else "c",
+                from,
+                from + n + r.below(2),
+                r.below(3),
+                w,
+            )
         }
-        run.write("        print(\"ar{} {{}}\\n\", ar_fold{}(m[..]))\n    }}\n", k, if l.is_float() => str.format("_{}", ty) else "")
+        run.write(
+            "        print(\"ar{} {{}}\\n\", ar_fold{}(m[..]))\n    }}\n",
+            k,
+            if l.is_float() => str.format("_{}", ty) else "",
+        )
     }
     s.extend("ar_fold :: fn(T: type, a: []const T) -> u64 where Int(T) {\n    h: u64 = 7;\n    for x in a { h = (h ~ x.wrap(u64)) *% 1099511628211 }\n    h\n}\n");
     // The sign of a NaN is not specified.
-    for bits in [_]usize(32, 64) { s.write("ar_fold_f{} :: fn(a: []const f{}) -> u64 {{\n    h: u64 = 7;\n    for x in a {{ h = (h ~ if x.is_nan() => 1 else x.bits(u{}).to(u64)) *% 1099511628211 }}\n    h\n}}\n", bits, bits, bits) }
+    for bits in [_]usize(32, 64) {
+        s.write(
+            "ar_fold_f{} :: fn(a: []const f{}) -> u64 {{\n    h: u64 = 7;\n    for x in a {{ h = (h ~ if x.is_nan() => 1 else x.bits(u{}).to(u64)) *% 1099511628211 }}\n    h\n}}\n",
+            bits, bits, bits,
+        )
+    }
     s.extend("ar_run :: fn(k: u64) needs Out {\n");
     s.extend(run.items);
     s.extend("}\n");
@@ -77,41 +122,86 @@ pub generate :: fn(seed: u64) -> Arrays needs Alloc {
 /// least as long, and `b` longer than that by more than any index.
 one_loop :: fn(l: ^const Loop, k: usize) -> string needs Alloc {
     s := list(u8);
-    s.write("#noinline\nar_{} :: fn(d: []{}, a, b: []const {}, w: {}) -> u64 {{\n    s: u64 = 1;\n", k, l.ty, l.ty, l.ty);
+    s.write(
+        "#noinline\nar_{} :: fn(d: []{}, a, b: []const {}, w: {}) -> u64 {{\n    s: u64 = 1;\n",
+        k, l.ty, l.ty, l.ty,
+    );
     kind := if l.is_float() => l.r.below(5) else l.r.below(13);
     from := if l.r.chance(25) => 1 + l.r.below(3) else usize(0);
-    head := str.format("    for i in {}..d.len {{\n        x := a[i{}];\n        y := {}[i{}];\n", from, if from > 0 and l.r.chance(50) => " - 1" else "", l.r.pick([_]string("b", "b", "d")[..]), if from > 0 and l.r.chance(30) => " - 1" else "");
+    head := str.format(
+        "    for i in {}..d.len {{\n        x := a[i{}];\n        y := {}[i{}];\n",
+        from,
+        if from > 0 and l.r.chance(50) => " - 1" else "",
+        l.r.pick([_]string("b", "b", "d")[..]),
+        if from > 0 and l.r.chance(30) => " - 1" else "",
+    );
     match kind {
         // Elements.
         0..3 => s.write("{}        d[i] = {}\n    }}\n", head, l.value(3)),
         // Some elements.
-        3 => s.write("{}        z := d[i];\n        if {} {{ d[i] = {} }}\n    }}\n    s +%= 1;\n", head, l.condition(2), l.value(2)),
-        4 => s.write("{}        z := d[i];\n        if {} {{ d[i] = {} }} else if {} {{ d[i] = {} }}\n        if z < x {{ d[i] = y }}\n    }}\n", head, l.condition(1), l.value(2), l.condition(1), l.value(1)),
+        3 => s.write(
+            "{}        z := d[i];\n        if {} {{ d[i] = {} }}\n    }}\n    s +%= 1;\n",
+            head, l.condition(2), l.value(2),
+        ),
+        4 => s.write(
+            "{}        z := d[i];\n        if {} {{ d[i] = {} }} else if {} {{ d[i] = {} }}\n        if z < x {{ d[i] = y }}\n    }}\n",
+            head, l.condition(1), l.value(2), l.condition(1), l.value(1),
+        ),
         // Counts.
         5 => {
             t := l.r.pick([_]string("usize", "u32", "u64", "i32")[..]);
-            s.write("    n: {} = 3;\n    m: {} = 0;\n{}        if {} {{ n += 1 }}\n        if {} {{ m +%= 2 }}\n    }}\n    s = n.wrap(u64) *% 1000 +% m.wrap(u64);\n", t, l.r.pick(INT_TYPES[..]), head, l.condition(2), l.condition(1))
+            s.write(
+                "    n: {} = 3;\n    m: {} = 0;\n{}        if {} {{ n += 1 }}\n        if {} {{ m +%= 2 }}\n    }}\n    s = n.wrap(u64) *% 1000 +% m.wrap(u64);\n",
+                t, l.r.pick(INT_TYPES[..]), head, l.condition(2), l.condition(1),
+            )
         }
         // Sums.
         6 => {
             t := l.r.pick([_]string("i64", "u64", "u32", "i32")[..]);
-            s.write("    n: {} = {};\n{}        n {} {}.wrap({})\n    }}\n    s = n.wrap(u64);\n", t, l.r.below(9), head, l.plus(), l.value(2), t)
+            s.write(
+                "    n: {} = {};\n{}        n {} {}.wrap({})\n    }}\n    s = n.wrap(u64);\n",
+                t, l.r.below(9), head, l.plus(), l.value(2), t,
+            )
         }
         7 => {
             t := l.r.pick([_]string("i64", "u64", "i32")[..]);
-            s.write("    n: {} = 0;\n{}        if {} {{ n {} {}.wrap({}) }}\n    }}\n    s = n.wrap(u64);\n", t, head, l.condition(1), l.plus(), l.value(1), t)
+            s.write(
+                "    n: {} = 0;\n{}        if {} {{ n {} {}.wrap({}) }}\n    }}\n    s = n.wrap(u64);\n",
+                t, head, l.condition(1), l.plus(), l.value(1), t,
+            )
         }
         // The smallest and the largest.
-        8 => s.write("    n := w;\n    m := w;\n{}        z := {};\n        if z {} n {{ n = z }}\n        m = m.{}(x)\n    }}\n    s = n.wrap(u64) *% 1000 +% m.wrap(u64);\n", head, l.value(2), l.r.pick([_]string("<", ">", "<=", ">=")[..]), l.r.pick([_]string("min", "max")[..])),
+        8 => s.write(
+            "    n := w;\n    m := w;\n{}        z := {};\n        if z {} n {{ n = z }}\n        m = m.{}(x)\n    }}\n    s = n.wrap(u64) *% 1000 +% m.wrap(u64);\n",
+            head,
+            l.value(2),
+            l.r.pick([_]string("<", ">", "<=", ">=")[..]),
+            l.r.pick([_]string("min", "max")[..]),
+        ),
         // Stops early.
-        9 => s.write("{}        if {} {{ return i.to(u64) }}\n    }}\n    s = 1000;\n", head, l.condition(2)),
-        10 => s.write("    i: usize = {};\n    while i < d.len and i < a.len and {} {} {} {{ i += 1 }}\n    s = i.to(u64);\n", from, l.r.pick([_]string("a[i]", "d[i]")[..]), l.r.pick([_]string("is", "is not", "<=", ">")[..]), l.r.pick([_]string("b[i]", "w")[..])),
+        9 => s.write(
+            "{}        if {} {{ return i.to(u64) }}\n    }}\n    s = 1000;\n",
+            head, l.condition(2),
+        ),
+        10 => s.write(
+            "    i: usize = {};\n    while i < d.len and i < a.len and {} {} {} {{ i += 1 }}\n    s = i.to(u64);\n",
+            from,
+            l.r.pick([_]string("a[i]", "d[i]")[..]),
+            l.r.pick([_]string("is", "is not", "<=", ">")[..]),
+            l.r.pick([_]string("b[i]", "w")[..]),
+        ),
         // Neighbours, at an index with a part that does not change, in an order that matters.
-        11 => s.write("    k := d.len % 5;\n    if d.len > 9 {{\n        for i in 0..d.len - 9 {{\n            x := a[i + k];\n            y := {}[i + k + {}];\n            s = (s *% 31) ~ {}.wrap(u64)\n        }}\n    }}\n", l.r.pick([_]string("a", "a", "d")[..]), l.r.below(4), l.value(2)),
+        11 => s.write(
+            "    k := d.len % 5;\n    if d.len > 9 {{\n        for i in 0..d.len - 9 {{\n            x := a[i + k];\n            y := {}[i + k + {}];\n            s = (s *% 31) ~ {}.wrap(u64)\n        }}\n    }}\n",
+            l.r.pick([_]string("a", "a", "d")[..]), l.r.below(4), l.value(2),
+        ),
         // Rows of a table.
         _ => {
             n := 1 + l.r.below(6);
-            s.write("    n := d.len / {};\n    for k in 0..{} {{\n        for j in 0..n {{\n            x := a[k * n + j];\n            y := b[j];\n            d[k * n + j] = {}\n        }}\n    }}\n", n, n, l.value(2))
+            s.write(
+                "    n := d.len / {};\n    for k in 0..{} {{\n        for j in 0..n {{\n            x := a[k * n + j];\n            y := b[j];\n            d[k * n + j] = {}\n        }}\n    }}\n",
+                n, n, l.value(2),
+            )
         }
     }
     s.extend("    s\n}\n");
@@ -124,7 +214,8 @@ plus :: fn(l: ^const Loop) -> string => if l.r.chance(l.checked) => "+=" else "+
 value :: fn(l: ^const Loop, depth: usize) -> string needs Alloc {
     if depth is 0 or (depth < 3 and l.r.chance(15)) {
         if l.r.chance(70) { return l.r.pick([_]string("x", "x", "y", "w")[..]) }
-        return if l.is_float() => str.format("{}(1.25)", l.ty) else str.format("{}({})", l.ty, l.r.below(100))
+        return if l.is_float() => str.format("{}(1.25)", l.ty)
+            else str.format("{}({})", l.ty, l.r.below(100))
     }
     a := l.value(depth - 1);
     b := l.value(depth - 1);
@@ -136,7 +227,10 @@ value :: fn(l: ^const Loop, depth: usize) -> string needs Alloc {
     }
     match l.r.below(12) {
         0..3 => str.format("({} {} {})", a, l.r.pick([_]string("+%", "-%")[..]), b),
-        3 => if l.r.chance(l.checked) => str.format("({} {} {})", a, l.r.pick([_]string("+", "-", "*")[..]), b) else str.format("({} & {})", a, b),
+        3 =>
+            if l.r.chance(l.checked) =>
+                str.format("({} {} {})", a, l.r.pick([_]string("+", "-", "*")[..]), b)
+            else str.format("({} & {})", a, b),
         4 => str.format("({} *% {})", a, b),
         5 => str.format("({} {} {})", a, l.r.pick([_]string("&", "|", "~")[..]), b),
         6 => str.format("({} >> {})", a, l.r.below(8)),
@@ -148,6 +242,16 @@ value :: fn(l: ^const Loop, depth: usize) -> string needs Alloc {
 }
 
 condition :: fn(l: ^const Loop, depth: usize) -> string needs Alloc {
-    if depth > 1 and l.r.chance(40) { return str.format("({} {} {})", l.condition(depth - 1), l.r.pick([_]string("and", "or")[..]), l.condition(depth - 1)) }
-    str.format("({} {} {})", l.value(depth / 2), l.r.pick([_]string("<", ">", "<=", ">=", "is", "is not")[..]), l.value(depth / 2))
+    if depth > 1 and l.r.chance(40) {
+        return str.format(
+            "({} {} {})",
+            l.condition(depth - 1), l.r.pick([_]string("and", "or")[..]), l.condition(depth - 1),
+        )
+    }
+    str.format(
+        "({} {} {})",
+        l.value(depth / 2),
+        l.r.pick([_]string("<", ">", "<=", ">=", "is", "is not")[..]),
+        l.value(depth / 2),
+    )
 }

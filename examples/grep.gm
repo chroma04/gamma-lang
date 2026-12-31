@@ -79,11 +79,7 @@ main :: fn() needs Alloc + Env + Err + Fs + Out {
                 _ => { opts.count_only = true }
             }
             .Pos(p) => {
-                if pattern is null {
-                    pattern = p
-                } else {
-                    files.push(p)
-                }
+                if pattern is null { pattern = p } else { files.push(p) }
             }
             .Unknown(u) => {
                 eprint("grep: unknown option {}\n", u);
@@ -123,9 +119,7 @@ main :: fn() needs Alloc + Env + Err + Fs + Out {
 // Runs `search` on `file` with the program's output captured, and returns what it printed.
 run :: fn(buf: []u8, file, pattern: string, opts: Options) -> string needs Fs + Alloc + Test {
     cap := io.Capture(buf: buf);
-    with &cap {
-        _ = ok(search(file, pattern, opts))
-    }
+    with &cap { _ = ok(search(file, pattern, opts)) }
     io.text(&cap)
 }
 

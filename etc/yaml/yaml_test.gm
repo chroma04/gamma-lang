@@ -20,7 +20,7 @@ test "scalars of the core schema" {
     r := doc.root();
     expect(r.get("a")?.is_null());
     expect(r.get("b")?.is_null());
-    expect(not r.get("c")?.is_null());                  // quoted: a string
+    expect(not r.get("c")?.is_null()); // quoted: a string
     expect_eq(r.get("d")?.as_bool(), null);
     expect_eq(r.get("d")?.text()?, "true");
     expect_eq(r.get("e")?.as_bool()?, true);
@@ -109,7 +109,8 @@ test "running out of memory releases the document" {
     for text in [_]string(
         \\a: [1, two, {b: "c"}]
         \\d: long
-        , `a: [1, two`,
+        ,
+        `a: [1, two`,
         \\- &x !!str one
         \\- &y [*x, !!int 2]
         \\- {*x : &z {k: v}, w: *z}

@@ -16,11 +16,7 @@ crc_table :: fn(poly: u32) -> [256]u32 {
         c := n;
         k: u32 = 0;
         while k < 8 {
-            if c & 1 is 1 {
-                c = (c >> 1) ~ poly
-            } else {
-                c = c >> 1
-            }
+            if c & 1 is 1 { c = (c >> 1) ~ poly } else { c = c >> 1 }
             k += 1
         }
         table[n] = c;
@@ -63,11 +59,11 @@ It is *required* (and failure is a compile error) for:
 It is *opportunistic* for an immutable local `x :: e` whose initializer is a constant expression: it is evaluated at compile time if that succeeds within the step budget, and otherwise at run time without error. A failing check is still an error, because the same call would fail at run time.
 
 ```gamma continued
-LINE_MAX :: 256                          // an untyped constant, used as an array length
+LINE_MAX :: 256 // an untyped constant, used as an array length
 
 lookup_demo :: fn() -> u32 {
-    buf: [LINE_MAX]u8 = ---;             // array length: required at compile time
-    table :: crc_table(0x82F63B78);      // opportunistic: computed now if it fits the budget
+    buf: [LINE_MAX]u8 = ---;        // array length: required at compile time
+    table :: crc_table(0x82F63B78); // opportunistic: computed now if it fits the budget
     buf[0] = 1;
     table[1] +% u32(buf[0])
 }
@@ -81,13 +77,13 @@ square :: fn(x: usize) -> usize => x * x
 local_demo :: fn() -> usize {
     K :: 4;
     S :: square(3);
-    Row :: [K]u16;                       // a local type alias built from a local constant
+    Row :: [K]u16; // a local type alias built from a local constant
     @static_assert(K is 4, "K is four");
-    grid := [S]bool(..true);         // array length from a computed constant
+    grid := [S]bool(..true); // array length from a computed constant
     row: Row = Row(..2);
-    total := grid.len + row.len;         // 9 + 4
+    total := grid.len + row.len; // 9 + 4
     when K is 4 { total += 1 }
-    total                                // 14
+    total // 14
 }
 ```
 
@@ -112,7 +108,11 @@ A compile-time value that becomes part of the program (a top-level constant, a `
 So a table built at compile time is returned **by value** (`[256]u32`) rather than as a pointer to a buffer the function allocated. Other constants can then refer to it through `const` slices. Arrays written in the initializer itself are static, so a table of slices needs no separate constant for each one:
 
 ```gamma
-Tool :: struct { name: string, flags: []const string }
+Tool :: struct {
+    name: string,
+    flags: []const string,
+}
+
 TOOLS :: [_]Tool(
     (name: "cc", flags: [_]string("-O2", "-Wall")),
     (name: "ld", flags: [_]string("-static")),
@@ -162,16 +162,12 @@ when @target.ptr_bits is 64 {
 Stats :: struct {
     hits: u32 = 0,
     when @target.mode is .Debug {
-        trace: u32 = 0,               // this field exists only in Debug builds
+        trace: u32 = 0, // this field exists only in Debug builds
     }
 }
 
 mode_demo :: fn() needs Out {
-    when @target.mode is .Fast {
-        print("checks are off\n")
-    } else {
-        print("checks are on\n")
-    }
+    when @target.mode is .Fast { print("checks are off\n") } else { print("checks are on\n") }
 }
 ```
 

@@ -23,6 +23,7 @@ WASM_V128: u8 : 'v'
 /// The global variables that the code uses, as the symbols of a `Fix` of kind `WasmGlobal`: the
 /// stack pointer, which is the C compiler's too, and the second word of a function's result.
 GLOBAL_SP: u32 : 0
+
 GLOBAL_SECOND: u32 : 1
 
 /// The largest copy that is done without a call.
@@ -199,7 +200,9 @@ lines_of :: fn(f: ^const Fn) -> []u32 needs Alloc {
 }
 
 /// With debug information, says that the code to come is for the instruction `v`.
-code_for :: fn(e: ^Wasm, v: u32) needs Alloc { if e.lines.len > 0 { e.at_line(e.lines[v]) } }
+code_for :: fn(e: ^Wasm, v: u32) needs Alloc {
+    if e.lines.len > 0 { e.at_line(e.lines[v]) }
+}
 
 /// Says that the code to come is from the place of the `Line` `v`.
 at_line :: fn(e: ^Wasm, v: u32) needs Alloc {
@@ -298,7 +301,8 @@ prepare_wasm :: fn(f: ^Fn, m: ^Module) needs Alloc {
                     if mt_size(i.ty) is 8 {
                         if b2 is NONE { b2 = add(Ins(op: .Iconst, imm: i.imm)) }
                         h := add(Ins(op: if i.cc is .Ult => .MulHiU else .MulHiS, a: i.a, b: b2));
-                        if i.cc is .Ult => _ = add(Ins(op: .Check, cc: .Ne, a: h, imm: 0, x: i.x)) else {
+                        if i.cc is .Ult => _ = add(Ins(op: .Check, cc: .Ne, a: h, imm: 0, x: i.x))
+                        else {
                             s := add(Ins(op: .Sar, a: p, imm: 63));
                             _ = add(Ins(op: .Check, cc: .Ne, a: h, b: s, x: i.x))
                         }
@@ -309,7 +313,12 @@ prepare_wasm :: fn(f: ^Fn, m: ^Module) needs Alloc {
                     f.ins[v] = Ins(op: .Or, a: p, imm: 0)
                 }
                 .AddO => .SubO => if mt_size(i.ty) < 8 {
-                    r := add(Ins(op: if i.op is .AddO => .Add else .Sub, a: i.a, b: i.b, imm: i.imm));
+                    r := add(Ins(
+                        op: if i.op is .AddO => .Add else .Sub,
+                        a: i.a,
+                        b: i.b,
+                        imm: i.imm,
+                    ));
                     x := add(Ins(op: .Ext, ty: i.ty, a: r));
                     _ = add(Ins(op: .Check, cc: .Ne, a: x, b: r, x: i.x));
                     f.ins[v] = Ins(op: .Or, a: r, imm: 0)
@@ -320,7 +329,9 @@ prepare_wasm :: fn(f: ^Fn, m: ^Module) needs Alloc {
         }
         f.blocks[b].ins = out
     }
-    for k in 0..f.slots.len { if f.slots[k].align > 16 { f.slots[k].size += f.slots[k].align } }
+    for k in 0..f.slots.len {
+        if f.slots[k].align > 16 { f.slots[k].size += f.slots[k].align }
+    }
     remove_dead(f)
 }
 
@@ -335,7 +346,9 @@ split_switches :: fn(f: ^Fn) needs Alloc {
         made := list((u32, u32));
         to :: fn(s: u32) -> u32 needs Alloc {
             if f.ins[f.blocks[s].ins[0]].op is not .Phi { return s }
-            for x in made { if x.0 is s { return x.1 } }
+            for x in made {
+                if x.0 is s { return x.1 }
+            }
             t := f.new_block();
             f.blocks[t].ins.push(f.new_ins(Ins(op: .Jmp, x: s)));
             f.blocks[t].cold = f.blocks[s].cold;
@@ -364,7 +377,8 @@ split_switches :: fn(f: ^Fn) needs Alloc {
 
 /// Whether instruction `i` changes memory, or ends what may be moved past it.
 wasm_effect :: fn(i: ^const Ins) -> bool => match i.op {
-    .Store => .TlsStore => .MemCopy => .MemZero => .Call => .AtomicSwap => .AtomicAdd => .AtomicCas => .Fence => true,
+    .Store => .TlsStore => .MemCopy => .MemZero => .Call => .AtomicSwap => .AtomicAdd =>
+        .AtomicCas => .Fence => true,
     .Load => i.n is not 0,
     _ => false,
 }
@@ -372,7 +386,8 @@ wasm_effect :: fn(i: ^const Ins) -> bool => match i.op {
 /// Whether the code of `i` reads its operands more than once, or after it has begun to write its
 /// result.
 reads_twice :: fn(f: ^const Fn, i: ^const Ins) -> bool => match i.op {
-    .MemCopy => .MemZero => .AddO => .SubO => .AtomicSwap => .AtomicAdd => .AtomicCas => .Switch => true,
+    .MemCopy => .MemZero => .AddO => .SubO => .AtomicSwap => .AtomicAdd => .AtomicCas => .Switch =>
+        true,
     // The message has the numbers.
     .Check => f.sites[i.x].kind is not .Msg,
     _ => false,
@@ -388,13 +403,17 @@ choose_trees :: fn(e: ^Wasm) needs Alloc {
         for v in f.blocks[b].ins {
             i := f.ins[v];
             if i.op is not .Phi { break }
-            for k, x in enumerate(args_of(f, &i)) { if x is not NONE { ends[x] = f.blocks[b].preds[k] } }
+            for k, x in enumerate(args_of(f, &i)) {
+                if x is not NONE { ends[x] = f.blocks[b].preds[k] }
+            }
         }
     }
     for b in f.order {
         xs := f.blocks[b].ins.items;
         effects := make_fill(xs.len + 1, u32(0));
-        for k, v in enumerate(xs) { effects[k + 1] = effects[k] + (if wasm_effect(&f.ins[v]) => 1 else 0) }
+        for k, v in enumerate(xs) {
+            effects[k + 1] = effects[k] + (if wasm_effect(&f.ins[v]) => 1 else 0)
+        }
         k := xs.len;
         while k > 0 {
             k -= 1;
@@ -404,7 +423,8 @@ choose_trees :: fn(e: ^Wasm) needs Alloc {
             at := k.to(u32);
             if e.uses[v] is 1 and ends[v] is b { reader[v] = (xs.len - 1).to(u32) }
             if e.uses[v] is 1 and reader[v] is not NONE {
-                movable := (is_pure(i.op) and not is_wasm_const(i)) or i.op in (.DivU, .DivS, .RemU, .RemS);
+                movable := (is_pure(i.op) and not is_wasm_const(i))
+                    or i.op in (.DivU, .DivS, .RemU, .RemS);
                 reads := (i.op is .Load and i.n is 0) or i.op is .TlsLoad;
                 if movable or (reads and effects[reader[v]] is effects[k + 1]) {
                     e.tree[v] = true;
@@ -412,7 +432,9 @@ choose_trees :: fn(e: ^Wasm) needs Alloc {
                 }
             }
             twice := reads_twice(f, i);
-            for_each_operand(f, i, fn(x: u32) { if not twice { reader[x] = at } })
+            for_each_operand(f, i, fn(x: u32) {
+                if not twice { reader[x] = at }
+            })
         }
         // (A value read in another block, or by an instruction that reads it twice, has no reader.)
     }
@@ -427,7 +449,8 @@ WASM_STEP: u32 : 2
 choose_homes :: fn(e: ^Wasm) needs Alloc {
     f := e.f;
     n := f.ins.len;
-    needs_home :: fn(v: u32) -> bool => not e.tree[v] and not is_wasm_const(&f.ins[v]) and has_value(&f.ins[v]) and e.uses[v] > 0;
+    needs_home :: fn(v: u32) -> bool =>
+        not e.tree[v] and not is_wasm_const(&f.ins[v]) and has_value(&f.ins[v]) and e.uses[v] > 0;
     start := make_fill(n, NONE);
     end := make_fill(n, u32(0));
     block_of := make_fill(n, NONE);
@@ -477,11 +500,14 @@ choose_homes :: fn(e: ^Wasm) needs Alloc {
             v := xs[k];
             i := &f.ins[v];
             if i.op is .Phi { continue }
-            roots[k] = if e.tree[v] => where_.get(v) or to[b] - WASM_STEP else at + k.to(u32) * WASM_STEP;
+            roots[k] =
+                if e.tree[v] => where_.get(v) or to[b] - WASM_STEP else at + k.to(u32) * WASM_STEP;
             r := roots[k];
             late: u32 = if reads_twice(f, i) => 1 else 0;
             for_each_operand(f, i, fn(x: u32) needs Alloc {
-                if e.tree[x] { where_.put(x, r) } else if needs_home(x) {
+                if e.tree[x] {
+                    where_.put(x, r)
+                } else if needs_home(x) {
                     end[x] = end[x].max(r + late);
                     if block_of[x] is not b { reads.push((x, b)) }
                 }
@@ -502,7 +528,10 @@ choose_homes :: fn(e: ^Wasm) needs Alloc {
     }
     reads.items.sort_by(fn(a, b: ^const (u32, u32)) -> bool => a.0 < b.0);
     for r in reads { carry(r.0, r.1) }
-    values.items.sort_by(fn(a, b: ^const u32) -> bool => start[a^] < start[b^] or (start[a^] is start[b^] and a^ < b^));
+    values.items.sort_by(
+        fn(a, b: ^const u32) -> bool =>
+            start[a^] < start[b^] or (start[a^] is start[b^] and a^ < b^),
+    );
     // The value whose variable each would have, to save a move.
     partner := make_fill(n, NONE);
     for b in f.order {
@@ -524,12 +553,16 @@ choose_homes :: fn(e: ^Wasm) needs Alloc {
         t := wasm_type(i);
         fits :: fn(l: u32) -> bool => e.types[l] is t and until[l] <= start[v];
         l := NONE;
-        if i.op is .Param and e.types[i.x] is t { l = i.x } else {
+        if i.op is .Param and e.types[i.x] is t {
+            l = i.x
+        } else {
             if partner[v] is not NONE {
                 h := e.home[partner[v]];
                 if h is not NONE and fits(h) { l = h }
             }
-            for k in f.params.len..e.types.len { if l is NONE and fits(k.to(u32)) { l = k.to(u32) } }
+            for k in f.params.len..e.types.len {
+                if l is NONE and fits(k.to(u32)) { l = k.to(u32) }
+            }
             if l is NONE {
                 l = e.types.len.to(u32);
                 e.types.push(t);
@@ -586,10 +619,14 @@ shape :: fn(e: ^Wasm) -> bool needs Alloc {
             if e.dom.num[s] <= e.dom.num[b] {
                 e.loops[s] = true;
                 if not e.dom.dominates(s, b) { ok = false }
-            } else if t.op is .Switch { e.merges[s] = true }
+            } else if t.op is .Switch {
+                e.merges[s] = true
+            }
         });
         n: usize = 0;
-        for p in f.blocks[b].preds { if e.dom.num[p] < e.dom.num[b] { n += 1 } }
+        for p in f.blocks[b].preds {
+            if e.dom.num[p] < e.dom.num[b] { n += 1 }
+        }
         if n > 1 { e.merges[b] = true }
         if b is not f.order[0] { e.children[e.dom.idom[b]].push(b) }
     }
@@ -601,6 +638,7 @@ shape :: fn(e: ^Wasm) -> bool needs Alloc {
 // ---------------------------------------------------------------------------------
 
 W_UNREACHABLE: u8 : 0x00
+
 W_BLOCK: u8 : 0x02
 W_LOOP: u8 : 0x03
 W_IF: u8 : 0x04
@@ -652,8 +690,10 @@ W_I64_SHL: u8 : 0x86
 W_I64_SHR_S: u8 : 0x87
 W_I64_SHR_U: u8 : 0x88
 W_I64_ROTL: u8 : 0x89
+
 /// The first of the operations on floats of 32 bits, `abs`; those of 64 bits come 14 later.
 W_F32_ABS: u8 : 0x8b
+
 W_WRAP: u8 : 0xa7
 W_EXTEND_S: u8 : 0xac
 W_EXTEND_U: u8 : 0xad
@@ -726,7 +766,8 @@ widen :: fn(e: ^Wasm, sign: bool) needs Alloc {
 }
 
 /// The other way.
-wrap :: fn(e: ^Wasm) needs Alloc => if e.extend_end is e.out.len => e.take_back(e.out.len - 1) else e.op(W_WRAP)
+wrap :: fn(e: ^Wasm) needs Alloc =>
+    if e.extend_end is e.out.len => e.take_back(e.out.len - 1) else e.op(W_WRAP)
 
 /// Pushes value `v` in its own type.
 push_value :: fn(e: ^Wasm, v: u32) needs Alloc {
@@ -849,7 +890,7 @@ retype :: fn(e: ^Wasm, s: u8, t: u8) needs Alloc {
         k where k is WASM_F64 => e.op_v(if vector_ => V_LANE64 else V_SPLAT64),
         k where k is WASM_F32 => e.op_v(if vector_ => V_LANE32 else V_SPLAT32),
         _ => trap("native: a vector is expected"),
-    };
+    }
     if vector_ { e.op(0) }
 }
 
@@ -913,7 +954,8 @@ wasm_fcompare :: fn(e: ^Wasm, i: ^const Ins) needs Alloc {
 }
 
 /// Pushes the second operand of `i`.
-second :: fn(e: ^Wasm, i: ^const Ins) needs Alloc => if i.b is NONE => e.const64(i.imm) else e.push_value(i.b)
+second :: fn(e: ^Wasm, i: ^const Ins) needs Alloc =>
+    if i.b is NONE => e.const64(i.imm) else e.push_value(i.b)
 
 /// The largest offset in an instruction that the rest of the address does not have to be checked
 /// for: no address of the program is as low.
@@ -934,7 +976,9 @@ wasm_address :: fn(e: ^Wasm, i: ^const Ins) -> i64 needs Alloc {
     } else if a.op is .Add and a.b is NONE and e.tree[i.a] {
         e.push32(a.a);
         n += a.imm
-    } else { e.push32(i.a) }
+    } else {
+        e.push32(i.a)
+    }
     if i.b is not NONE {
         e.push32(i.b);
         if i.scale > 1 {
@@ -958,7 +1002,9 @@ memarg :: fn(e: ^Wasm, offset: i64) needs Alloc {
 
 /// Loads a value of type `t` from the address that is pushed, plus `offset`.
 load_from :: fn(e: ^Wasm, t: Mt, offset: i64) needs Alloc {
-    if t is .V128 { e.op_v(0) } else {
+    if t is .V128 {
+        e.op_v(0)
+    } else {
         e.op(match t {
             .U8 => 0x31,
             .S8 => 0x30,
@@ -1046,7 +1092,8 @@ wasm_value :: fn(e: ^Wasm, v: u32, i: ^const Ins) needs Alloc {
         .DivU => two(W_I64_DIV_S + 1),
         .RemS => two(W_I64_DIV_S + 2),
         .RemU => two(W_I64_DIV_S + 3),
-        .Rotl => if mt_size(i.ty) is 8 => two(W_I64_ROTL) else {
+        .Rotl => if mt_size(i.ty) is 8 => two(W_I64_ROTL)
+        else {
             e.push32(i.a);
             if i.b is NONE => e.const32(i.imm) else e.push32(i.b);
             e.op(W_I32_ROTL);
@@ -1202,40 +1249,12 @@ V_ADD64: u32 : 206
 
 /// The vector operations that WebAssembly has as they are, by their codes on x86-64.
 VECTOR_OPS_WASM :: [_](u32, u32)(
-    (PAND, 78),
-    (POR, 80),
-    (PXOR, 81),
-    (PSUBB, 113),
-    (PSUBB + 1, 145),
-    (PSUBB + 2, 177),
-    (PSUBB + 3, 209),
-    (PADDB, 110),
-    (PADDB + 1, 142),
-    (PADDB + 2, 174),
-    (PADDQ, 206),
-    (PMULLW, 149),
-    (PMULLD, 181),
-    (PSUBUSW, 147),
-    (PMINUB, 119),
-    (PMAXUB, 121),
-    (PMINSW, 150),
-    (PMAXSW, 152),
-    (PCMPEQB, 35),
-    (PCMPEQB + 1, 45),
-    (PCMPEQB + 2, 55),
-    (PCMPGTB, 39),
-    (PCMPGTB + 1, 49),
-    (PCMPGTB + 2, 59),
-    (PACKSSDW, 133),
-    (PACKSSWB, 101),
-    (PACKUSWB, 102),
-    (ADDPS, 228),
-    (ADDPD, 240),
-    (SUBPS, 229),
-    (SUBPD, 241),
-    (MULPS, 230),
-    (MULPD, 242),
-    (DIVPS, 231),
+    (PAND, 78), (POR, 80), (PXOR, 81), (PSUBB, 113), (PSUBB + 1, 145), (PSUBB + 2, 177),
+    (PSUBB + 3, 209), (PADDB, 110), (PADDB + 1, 142), (PADDB + 2, 174), (PADDQ, 206), (PMULLW, 149),
+    (PMULLD, 181), (PSUBUSW, 147), (PMINUB, 119), (PMAXUB, 121), (PMINSW, 150), (PMAXSW, 152),
+    (PCMPEQB, 35), (PCMPEQB + 1, 45), (PCMPEQB + 2, 55), (PCMPGTB, 39), (PCMPGTB + 1, 49),
+    (PCMPGTB + 2, 59), (PACKSSDW, 133), (PACKSSWB, 101), (PACKUSWB, 102), (ADDPS, 228),
+    (ADDPD, 240), (SUBPS, 229), (SUBPD, 241), (MULPS, 230), (MULPD, 242), (DIVPS, 231),
     (DIVPD, 243),
 )
 
@@ -1274,7 +1293,9 @@ vector_wasm :: fn(e: ^Wasm, i: ^const Ins) needs Alloc {
         if t is WASM_V128 {
             e.op_v(V_LANE_I64);
             e.op(0)
-        } else { e.op(0xbd) }
+        } else {
+            e.op(0xbd)
+        }
         e.op(W_WRAP);
         first: u32 = match size {
             1 => 139,
@@ -1284,11 +1305,15 @@ vector_wasm :: fn(e: ^Wasm, i: ^const Ins) needs Alloc {
         return e.op_v(first + (if kind is PSLLW => 0 else if kind is PSRAW => 1 else 2))
     }
     e.push_as(i.b, WASM_V128);
-    for x in VECTOR_OPS_WASM { if x.0 is i.x { return e.op_v(x.1) } }
+    for x in VECTOR_OPS_WASM {
+        if x.0 is i.x { return e.op_v(x.1) }
+    }
     // The others put lanes of `n` bytes of the two together, each by its number in both.
     lanes :: fn(n: u8, of: []const u8) needs Alloc {
         e.op_v(V_SHUFFLE);
-        for l in of { for k in 0..n { e.op(l * n + k) } }
+        for l in of {
+            for k in 0..n { e.op(l * n + k) }
+        }
     };
     imm := (i.imm & 0xff).to(u8);
     match i.x {
@@ -1296,7 +1321,8 @@ vector_wasm :: fn(e: ^Wasm, i: ^const Ins) needs Alloc {
         k where k is UNPCKHPD => lanes(8, [_]u8(1, 3)[..]),
         k where k is MOVSD => lanes(8, [_]u8(2, 1)[..]),
         k where k is SHUFPD => lanes(8, [_]u8(imm & 1, 2 + (imm >> 1 & 1))[..]),
-        k where k is SHUFPS => lanes(4, [_]u8(imm & 3, imm >> 2 & 3, 4 + (imm >> 4 & 3), 4 + (imm >> 6))[..]),
+        k where k is SHUFPS =>
+            lanes(4, [_]u8(imm & 3, imm >> 2 & 3, 4 + (imm >> 4 & 3), 4 + (imm >> 6))[..]),
         k where k is CMPPD or k is CMPPS => e.op_v((if k is CMPPD => 71 else 65) + (match imm {
             0 => u32(0),
             1 => 2,
@@ -1304,8 +1330,10 @@ vector_wasm :: fn(e: ^Wasm, i: ^const Ins) needs Alloc {
             4 => 1,
             _ => trap("native: an unknown comparison of vectors"),
         })),
-        k where k >= PUNPCKLBW and k < PUNPCKLBW + 3 => interleave(e, u8(1) << (k - PUNPCKLBW).to(u8), false),
-        k where k >= PUNPCKHBW and k < PUNPCKHBW + 3 => interleave(e, u8(1) << (k - PUNPCKHBW).to(u8), true),
+        k where k >= PUNPCKLBW and k < PUNPCKLBW + 3 =>
+            interleave(e, u8(1) << (k - PUNPCKLBW).to(u8), false),
+        k where k >= PUNPCKHBW and k < PUNPCKHBW + 3 =>
+            interleave(e, u8(1) << (k - PUNPCKHBW).to(u8), true),
         _ => trap(str.format("native: an unknown vector operation {:x}", i.x)),
     }
 }
@@ -1316,7 +1344,9 @@ interleave :: fn(e: ^Wasm, n: u8, high_: bool) needs Alloc {
     e.op_v(V_SHUFFLE);
     from: u8 = if high_ => 8 else 0;
     for k in 0..8 / n {
-        for half in [_]u8(0, 16) { for j in 0..n { e.op(from + half + k * n + j) } }
+        for half in [_]u8(0, 16) {
+            for j in 0..n { e.op(from + half + k * n + j) }
+        }
     }
 }
 
@@ -1410,7 +1440,9 @@ statement :: fn(e: ^Wasm, v: u32, i: ^const Ins) needs Alloc {
                     _ => 0x37,
                 });
                 e.memarg(0)
-            } else { e.store_to(i.ty, i.c, 0, 0) }
+            } else {
+                e.store_to(i.ty, i.c, 0, 0)
+            }
             if i.op is .AtomicCas { e.op(W_END) }
         }
         .Call => e.call_wasm(v, i),
@@ -1421,7 +1453,11 @@ statement :: fn(e: ^Wasm, v: u32, i: ^const Ins) needs Alloc {
             if i.ty is .F32 {
                 e.op(W_WRAP);
                 e.op(0xbe)
-            } else if i.ty is .F64 { e.op(0xbf) } else { insist(i.ty is not .V128) }
+            } else if i.ty is .F64 {
+                e.op(0xbf)
+            } else {
+                insist(i.ty is not .V128)
+            }
             e.keep_value(v)
         }
         .Phi => .Fence => .Line => .Nop => {}
@@ -1517,15 +1553,19 @@ wasm_move :: fn(e: ^Wasm, i: ^const Ins) needs Alloc {
         e.op(W_DROP);
         return
     }
-    place :: fn(v: u32, off: i64) -> i64 needs Alloc => e.wasm_address(&Ins(op: .Load, a: v, imm: off));
+    place :: fn(v: u32, off: i64) -> i64 needs Alloc =>
+        e.wasm_address(&Ins(op: .Load, a: v, imm: off));
     at: i64 = 0;
     while at < n {
-        t: Mt = if n - at >= 8 => .I64 else if n - at >= 4 => .U32 else if n - at >= 2 => .U16 else .U8;
+        t: Mt =
+            if n - at >= 8 => .I64 else if n - at >= 4 => .U32 else if n - at >= 2 => .U16 else .U8;
         to := place(i.a, at);
         if copies {
             from := place(i.b, at);
             e.load_from(t, from)
-        } else { e.const64(0) }
+        } else {
+            e.const64(0)
+        }
         e.op(match mt_size(t) {
             1 => 0x3c,
             2 => 0x3d,
@@ -1569,7 +1609,10 @@ call_wasm :: fn(e: ^Wasm, v: u32, i: ^const Ins) needs Alloc {
         // What the function returns may not be wanted.
         unwanted := not result and known.len > 0 and known is not string(sig.items);
         if (if unwanted => known[..known.len - 1] else known) is not string(sig.items) {
-            trap(str.format("native: `{}` is of type {}, but is called as {} in `{}`", e.m.syms[s].name, known, string(sig.items), e.m.syms[e.f.sym].name))
+            trap(str.format(
+                "native: `{}` is of type {}, but is called as {} in `{}`",
+                e.m.syms[s].name, known, string(sig.items), e.m.syms[e.f.sym].name,
+            ))
         }
         e.op(W_CALL);
         e.fix(.WasmFunc, s);
@@ -1608,7 +1651,9 @@ enter :: fn(e: ^Wasm) needs Alloc {
         e.const32(0);
         e.op(0x48);
         e.op(W_I32_OR)
-    } else { e.op(W_I32_LT_U) }
+    } else {
+        e.op(W_I32_LT_U)
+    }
     e.op(W_IF);
     e.op(0x40);
     e.call_runtime("gm_stack_overflow");
@@ -1651,7 +1696,9 @@ depth_of :: fn(e: ^const Wasm, b: u32, s: u32) -> ?u32 {
     k := e.inside.len;
     while k > 0 {
         k -= 1;
-        if e.inside[k].to is s and e.inside[k].loops is back { return (e.inside.len - 1 - k).to(u32) }
+        if e.inside[k].to is s and e.inside[k].loops is back {
+            return (e.inside.len - 1 - k).to(u32)
+        }
     }
     trap("native: a jump out of the constructs of WebAssembly")
 }
@@ -1673,7 +1720,9 @@ structured :: fn(e: ^Wasm) needs Alloc {
                 }
                 // Those that several jumps go to follow, the last outermost.
                 after := list(u32);
-                for c in e.children[b] { if e.merges[c] { after.push(c) } }
+                for c in e.children[b] {
+                    if e.merges[c] { after.push(c) }
+                }
                 after.items.sort_by(fn(x, y: ^const u32) -> bool => e.dom.num[x^] > e.dom.num[y^]);
                 for c in after {
                     e.open(c, false);
@@ -1708,7 +1757,8 @@ body :: fn(e: ^Wasm, b: u32) needs Alloc {
             x := t.x;
             n := t.n;
             // Whether the way to `s` is only a jump.
-            only_jump :: fn(s: u32) -> bool => (e.dom.num[s] <= e.dom.num[b] or e.merges[s]) and not e.moves_to(b, s);
+            only_jump :: fn(s: u32) -> bool =>
+                (e.dom.num[s] <= e.dom.num[b] or e.merges[s]) and not e.moves_to(b, s);
             if only_jump(x) {
                 e.test(&t, false);
                 e.op_n(W_BR_IF, e.depth_of(b, x)?);
@@ -1754,7 +1804,11 @@ wasm_finish :: fn(e: ^Wasm, t: ^const Ins) needs Alloc {
                 if k is WASM_F32 {
                     e.op(0xbc);
                     e.widen(false)
-                } else if k is WASM_F64 { e.op(0xbd) } else { insist(k is WASM_I64) }
+                } else if k is WASM_F64 {
+                    e.op(0xbd)
+                } else {
+                    insist(k is WASM_I64)
+                }
                 e.op(W_GLOBAL_SET);
                 e.fix(.WasmGlobal, GLOBAL_SECOND)
             }
@@ -1811,7 +1865,9 @@ test :: fn(e: ^Wasm, t: ^const Ins, flip: bool) needs Alloc {
 /// The place of block `b` among the predecessors of `s`.
 pred_place :: fn(f: ^const Fn, b: u32, s: u32) -> usize {
     slot: usize = 0;
-    for k, p in enumerate(f.blocks[s].preds.items) { if p is b { slot = k } }
+    for k, p in enumerate(f.blocks[s].preds.items) {
+        if p is b { slot = k }
+    }
     slot
 }
 

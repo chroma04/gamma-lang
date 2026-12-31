@@ -50,7 +50,8 @@ declaration :: fn(p: ^Fmt) -> Shape needs Alloc {
             p.when_declarations();
             return .Braces
         }
-        .Ident("handler") where p.kind(1) is .Ident(_) or p.kind(1) is .Punct(.LParen) => return p.handler(),
+        .Ident("handler") where p.kind(1) is .Ident(_) or p.kind(1) is .Punct(.LParen) =>
+            return p.handler(),
         .Ident(_) where p.kind(1) is .Str(_) => {
             p.tok();
             p.tok();
@@ -153,9 +154,13 @@ tests :: fn(p: ^const Fmt, begin: usize) -> bool {
         after := if i > begin => p.toks[i - 1].kind else TokenKind.Punct(.LParen);
         match p.toks[i].kind {
             .Punct(.LParen) => if after is .Ident(_) { return true }
-            .Punct(.Dot) => if after in (.Punct(.LParen), .Punct(.Comma), .Punct(.Colon)) { return true }
-            .Punct(.Question) => .Punct(.Bang) => .Punct(.Minus) => .Punct(.DotDot) => .Punct(.DotDotEq) => return true,
-            .Str(_) => .Float(_) => .Keyword(.Null) => .Keyword(.True) => .Keyword(.False) => return true,
+            .Punct(.Dot) => if after in (.Punct(.LParen), .Punct(.Comma), .Punct(.Colon)) {
+                return true
+            }
+            .Punct(.Question) => .Punct(.Bang) => .Punct(.Minus) => .Punct(.DotDot) =>
+                .Punct(.DotDotEq) => return true,
+            .Str(_) => .Float(_) => .Keyword(.Null) => .Keyword(.True) => .Keyword(.False) =>
+                return true,
             .Int(_) => if after is not .Punct(.Dot) { return true }
             _ => {}
         }
@@ -232,7 +237,8 @@ declares_after_attribute :: fn(p: ^const Fmt) -> bool {
         i += 1;
         if kind_at(p.toks, i) is .Punct(.LParen) { i = usize(p.mate[i]) + 1 }
     }
-    kind_at(p.toks, i) is .Ident(_) and kind_at(p.toks, i + 1) in (.Punct(.ColonColon), .Punct(.ColonEq), .Punct(.Colon))
+    kind_at(p.toks, i) is .Ident(_)
+        and kind_at(p.toks, i + 1) in (.Punct(.ColonColon), .Punct(.ColonEq), .Punct(.Colon))
 }
 
 /// `{ … }` with statements, in a group of its own.
@@ -337,7 +343,11 @@ condition :: fn(p: ^Fmt) -> u32 needs Alloc {
     m := p.mark();
     p.chain = 0;
     p.condition_part();
-    g := if p.chain is not 0 and p.ops[p.ops.len - 1].kind is .Close and p.ops[p.ops.len - 1].arg is p.chain => p.chain else 0;
+    g :=
+        if p.chain is not 0
+            and p.ops[p.ops.len - 1].kind is .Close
+            and p.ops[p.ops.len - 1].arg is p.chain => p.chain
+        else 0;
     if p.at_kw(.And) {
         g = p.open_at(m);
         p.indent(g);
@@ -562,7 +572,9 @@ parameter :: fn(p: ^Fmt) -> Shape needs Alloc {
 names :: fn(p: ^Fmt) -> bool needs Alloc {
     n: usize = 0;
     while p.kind(n) in (.Ident(_), .Underscore) and p.kind(n + 1) is .Punct(.Comma) { n += 2 }
-    if p.kind(n) not in (.Ident(_), .Underscore) or p.kind(n + 1) is not .Punct(.Colon) { return false }
+    if p.kind(n) not in (.Ident(_), .Underscore) or p.kind(n + 1) is not .Punct(.Colon) {
+        return false
+    }
     for _ in 0..n + 1 { p.tok() }
     p.tight(true, false);
     p.tok();
@@ -607,7 +619,11 @@ type_literal :: fn(p: ^Fmt) -> Shape needs Alloc {
     declared := p.declared is p.cur;
     k := p.kind();
     p.tok();
-    if p.at(.LParen) { p.parameters() } else if not p.at(.LBrace) and not p.at_word("where") { _ = p.head() }
+    if p.at(.LParen) {
+        p.parameters()
+    } else if not p.at(.LBrace) and not p.at_word("where") {
+        _ = p.head()
+    }
     // `enum(T: type) u8`
     if p.kind() is not .Punct(.LBrace) and not p.at_word("where") { _ = p.head() }
     p.constraints();

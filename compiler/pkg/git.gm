@@ -12,9 +12,7 @@
 // cache cleaner deletes.
 
 /// The directories where fetched packages live.
-pub Store :: struct {
-    base: string,
-}
+pub Store :: struct { base: string }
 
 /// A directory name for a repository: the last segment of its URL and a hash of the URL.
 repo_dir_name :: fn(url: string) -> string needs Alloc {
@@ -33,7 +31,9 @@ repo_dir_name :: fn(url: string) -> string needs Alloc {
     }
     clean := make(u8, last.len);
     for k, c in enumerate(last) {
-        clean[k] = if c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c in ('-', '_', '.') => c else '_'
+        clean[k] =
+            if c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c in ('-', '_', '.') => c
+            else '_'
     }
     start: usize = 0;
     while start < clean.len and clean[start] is '.' { start += 1 }
@@ -48,7 +48,8 @@ store_for_package :: fn(root: string) -> Store needs Alloc + Env {
 }
 
 /// The bare mirror of the repository with the normalized URL `url`.
-db :: fn(s: ^const Store, url: string) -> string needs Alloc => join(join(s.base, "db"), repo_dir_name(url))
+db :: fn(s: ^const Store, url: string) -> string needs Alloc =>
+    join(join(s.base, "db"), repo_dir_name(url))
 
 /// The directory archives are downloaded into before they are unpacked.
 downloads :: fn(s: ^const Store) -> string needs Alloc => join(s.base, "url")
@@ -58,18 +59,25 @@ archive_dir :: fn(s: ^const Store, url, sha: string) -> string needs Alloc =>
     join(join(join(s.base, "url"), repo_dir_name(url)), sha[0..if sha.len < 16 => sha.len else 16])
 
 /// Where revision `rev` of the repository is checked out.
-checkout_dir :: fn(s: ^const Store, url, rev: string) -> string needs Alloc =>
-    join(join(join(s.base, "checkouts"), repo_dir_name(url)), rev[0..if rev.len < 12 => rev.len else 12])
+checkout_dir :: fn(s: ^const Store, url, rev: string) -> string needs Alloc => join(
+    join(join(s.base, "checkouts"), repo_dir_name(url)),
+    rev[0..if rev.len < 12 => rev.len else 12],
+)
 
 /// Variables of the caller's environment that would point git at another repository,
 /// index or object store than the one given (set, for example, inside a git hook).
 GIT_LOCATION_VARS :: [6]string(
-    "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR",
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR",
 )
 
 /// Runs `git` with `args` (in the repository `git_dir` if given) and returns its standard
 /// output. `env` are `NAME=value` entries added to the environment.
-git :: fn(git_dir: ?string, args: []const string, env: []const string) -> string!string needs Alloc + Proc {
+git :: fn(
+    git_dir: ?string,
+    args: []const string,
+    env: []const string,
+) -> string!string needs Alloc + Proc {
     argv := list(string);
     argv.push("env");
     for v in GIT_LOCATION_VARS {
@@ -89,7 +97,11 @@ git :: fn(git_dir: ?string, args: []const string, env: []const string) -> string
     }
     argv.extend(args);
     r := run(argv.items);
-    if r.code is 127 and (str.contains(r.err, "No such file") or r.err.len is 0 or str.contains(r.err, "not found")) {
+    if r.code is 127
+        and (str.contains(r.err, "No such file")
+            or r.err.len is 0
+            or str.contains(r.err, "not found"))
+    {
         return !"cannot run `git` (is it installed?): file or directory not found"
     }
     if r.ok { return r.out }
@@ -123,12 +135,23 @@ fetch_mirror :: fn(db: string, url: string) -> string!() needs Alloc + Fs + Proc
         init_args := [4]string("init", "-q", "--bare", db);
         _ = try git(null, init_args[..], empty_slice(string))
     }
-    args := [9]string("fetch", "-q", "--force", "--prune", "--", url, "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*", "+HEAD:refs/gamma/head");
-    _ = git(db, args[..], [0]string()[..]) or e => { return !str.format("cannot fetch {}: {}", url, e) }
+    args := [9]string(
+        "fetch", "-q", "--force", "--prune", "--", url, "+refs/heads/*:refs/heads/*",
+        "+refs/tags/*:refs/tags/*", "+HEAD:refs/gamma/head",
+    );
+    _ = git(db, args[..], [0]string()[..]) or e => {
+        return !str.format("cannot fetch {}: {}", url, e)
+    }
 }
 
 list_refs :: fn(db: string) -> string!Refs needs Alloc + Proc {
-    args := [5]string("for-each-ref", "--format=%(refname)%09%(objectname)%09%(*objectname)", "refs/heads", "refs/tags", "refs/gamma");
+    args := [5]string(
+        "for-each-ref",
+        "--format=%(refname)%09%(objectname)%09%(*objectname)",
+        "refs/heads",
+        "refs/tags",
+        "refs/gamma",
+    );
     out := try git(db, args[..], empty_slice(string));
     refs := Refs(tags: list(RefName), branches: list(RefName));
     for line in str.lines(out) {
@@ -163,7 +186,9 @@ rev_parse :: fn(db: string, rev: string) -> ?string needs Alloc + Proc {
 /// The names of the tags of the repository at `url`, without cloning it.
 remote_tags :: fn(url: string) -> string!List(string) needs Alloc + Proc {
     args := [5]string("ls-remote", "--tags", "--refs", "--", url);
-    out := git(null, args[..], [0]string()[..]) or e => { return !str.format("cannot list {}: {}", url, e) };
+    out := git(null, args[..], [0]string()[..]) or e => {
+        return !str.format("cannot list {}: {}", url, e)
+    };
     tags := list(string);
     for line in str.lines(out) {
         parts := list(string);
@@ -184,7 +209,9 @@ checkout :: fn(db: string, rev: string, dest: string) -> string!() needs Alloc +
     tmp := private_name(parent_dir, "checkout");
     index := str.format("{}.index", tmp);
     Fs.make_dir(tmp) or e => { return !str.format("cannot create {}: {}", tmp, io_message(e)) };
-    args := [10]string("-c", "core.bare=false", "--work-tree", tmp, "checkout", "-q", "-f", rev, "--", ".");
+    args := [10]string(
+        "-c", "core.bare=false", "--work-tree", tmp, "checkout", "-q", "-f", rev, "--", ".",
+    );
     env := [1]string(str.format("GIT_INDEX_FILE={}", index));
     res := git(db, args[..], env[..]);
     _ = fs.remove_all(index);
@@ -213,7 +240,9 @@ TreeEntry :: struct {
 
 link_target :: fn(path: string) -> string!string needs Alloc + Fs {
     buf := make(u8, 4096);
-    n := Fs.read_link(path, buf) or e => { return !str.format("cannot read {}: {}", path, io_message(e)) };
+    n := Fs.read_link(path, buf) or e => {
+        return !str.format("cannot read {}: {}", path, io_message(e))
+    };
     string(buf[0..n])
 }
 
@@ -258,8 +287,7 @@ path_names :: fn(p: string) -> List(string) needs Alloc {
 check_link :: fn(rel, target: string) -> string!() needs Alloc {
     outside := str.format(
         "the package contains the symbolic link `{}` -> `{}`, which points outside the package; links must stay inside the package directory",
-        rel,
-        target,
+        rel, target,
     );
     if target.starts_with("/") { return !outside }
     depth: usize = 0;
@@ -281,18 +309,22 @@ check_link :: fn(rel, target: string) -> string!() needs Alloc {
 /// cannot climb out of the tree. `scopes` are the hashed directories as path components
 /// (one empty list for the whole tree); a link may not lead into, or pass through, a part
 /// of the tree that is not hashed.
-check_link_chains :: fn(entries: []const TreeEntry, scopes: []const List(string)) -> string!() needs Alloc {
+check_link_chains :: fn(
+    entries: []const TreeEntry,
+    scopes: []const List(string),
+) -> string!() needs Alloc {
     for e in entries {
         target := e.link or continue;
         dir := list(string);
         for c in str.split(e.rel, "/") { dir.push(c) }
         _ = dir.pop();
         hops: u32 = 0;
-        if not resolve_within(&dir, target, entries, scopes, &hops) or not inside_scope(dir.items, scopes) {
+        if not resolve_within(&dir, target, entries, scopes, &hops)
+            or not inside_scope(dir.items, scopes)
+        {
             return !str.format(
                 "the package contains the symbolic link `{}` -> `{}`, which points outside the package through other links; links must stay inside the package directory",
-                e.rel,
-                target,
+                e.rel, target,
             )
         }
     }
@@ -337,7 +369,13 @@ link_at :: fn(entries: []const TreeEntry, at: []const string) -> ?string needs A
 /// following the links among `entries`, and leaves the result in `at`. False if the path
 /// leaves the tree or the hashed directories `scopes` (other than to a directory above one),
 /// is absolute, or takes more than 40 link hops.
-resolve_within :: fn(at: ^List(string), target: string, entries: []const TreeEntry, scopes: []const List(string), hops: ^u32) -> bool needs Alloc {
+resolve_within :: fn(
+    at: ^List(string),
+    target: string,
+    entries: []const TreeEntry,
+    scopes: []const List(string),
+    hops: ^u32,
+) -> bool needs Alloc {
     if target.starts_with("/") { return false }
     for c in path_names(target) {
         if c is ".." {
@@ -392,7 +430,9 @@ scoped_checksum :: fn(root: string, dirs: []const string) -> string!string needs
             h.update(le_bytes(target.len)[..]);
             h.update(target)
         } else {
-            data := fs.read_all(e.path) or err => { return !str.format("cannot read {}: {}", e.path, read_message(err)) };
+            data := fs.read_all(e.path) or err => {
+                return !str.format("cannot read {}: {}", e.path, read_message(err))
+            };
             h.update(le_bytes(data.len)[..]);
             h.update(data)
         }
@@ -437,13 +477,20 @@ pub make_read_only :: fn(root: string) needs Alloc + Fs {
 /// Restores the owner's write permission in the tree at `root` (and read and search
 /// permission of directories), as needed to delete it.
 make_writable :: fn(root: string) needs Alloc + Fs {
-    walk_modes(root, fn(mode: u32, is_dir: bool) -> u32 => mode | (if is_dir => u32(0o700) else u32(0o600)))
+    walk_modes(
+        root,
+        fn(mode: u32, is_dir: bool) -> u32 => mode | (if is_dir => u32(0o700) else u32(0o600)),
+    )
 }
 
 /// Normalizes the permissions of an unpacked tree: the owner can read and write
 /// everything, and special bits (setuid, sticky) are dropped.
 sanitize_modes :: fn(root: string) needs Alloc + Fs {
-    walk_modes(root, fn(mode: u32, is_dir: bool) -> u32 => (mode & 0o777) | (if is_dir => u32(0o700) else u32(0o600)))
+    walk_modes(
+        root,
+        fn(mode: u32, is_dir: bool) -> u32 =>
+            (mode & 0o777) | (if is_dir => u32(0o700) else u32(0o600)),
+    )
 }
 
 /// Deletes the tree at `path`, which may be read-only.
@@ -459,9 +506,7 @@ stamp_of :: fn(dir: string) -> string needs Alloc => str.format("{}.used", dir)
 /// Records that the checkout `dir` is in use now.
 mark_used :: fn(dir: string) needs Alloc + Clock + Fs {
     p := stamp_of(dir);
-    if f! = Fs.open(p, fs.OpenOptions(read: false, write: true, create: true)) {
-        Fs.close(f)
-    }
+    if f! = Fs.open(p, fs.OpenOptions(read: false, write: true, create: true)) { Fs.close(f) }
     _ = Fs.set_modified(p, Clock.wall())
 }
 

@@ -7,10 +7,12 @@ hash_map :: import "std/collections/hash_map"
 /// What the program is made of besides functions: the stack pointer, which is the linker's, and the
 /// second word of a function's result.
 SP_NAME: string : "__stack_pointer"
+
 SECOND_NAME: string : "gm_second"
 
 // The numbers of the sections, and of the relocations.
 WS_CUSTOM: u8 : 0
+
 WS_TYPE: u8 : 1
 WS_IMPORT: u8 : 2
 WS_FUNCTION: u8 : 3
@@ -29,6 +31,7 @@ WR_SECTION_OFFSET: u8 : 9
 
 // What a symbol is, and its flags.
 WK_FUNC: u8 : 0
+
 WK_DATA: u8 : 1
 WK_GLOBAL: u8 : 2
 WK_SECTION: u8 : 3
@@ -67,7 +70,12 @@ put_custom :: fn(out: ^List(u8), name: string, body: []const u8) needs Alloc {
 }
 
 /// Appends the relocations of section number `section`.
-put_relocs :: fn(out: ^List(u8), name: string, section: u64, relocs: []const WasmReloc) needs Alloc {
+put_relocs :: fn(
+    out: ^List(u8),
+    name: string,
+    section: u64,
+    relocs: []const WasmReloc,
+) needs Alloc {
     if relocs.len is 0 { return }
     b := list(u8);
     put_uleb(&b, section);
@@ -76,7 +84,9 @@ put_relocs :: fn(out: ^List(u8), name: string, section: u64, relocs: []const Was
         b.push(r.kind);
         put_uleb(&b, u64(r.at));
         put_uleb(&b, u64(r.index));
-        if r.kind in (WR_MEM_SLEB, WR_MEM_I32, WR_FUNC_OFFSET, WR_SECTION_OFFSET) { put_sleb(&b, r.addend) }
+        if r.kind in (WR_MEM_SLEB, WR_MEM_I32, WR_FUNC_OFFSET, WR_SECTION_OFFSET) {
+            put_sleb(&b, r.addend)
+        }
     }
     put_custom(out, name, b.items)
 }
@@ -84,6 +94,7 @@ put_relocs :: fn(out: ^List(u8), name: string, section: u64, relocs: []const Was
 /// The numbers of the sections of code and data, and of the first with debug information, by their
 /// order in the file.
 CODE_AT: u64 : 4
+
 DATA_AT: u64 : 5
 DEBUG_AT: u64 : 6
 
@@ -91,11 +102,19 @@ DEBUG_AT: u64 : 6
 write_wasm :: fn(m: ^Module, code: []const Code, debug: []const Section) -> List(u8) needs Alloc {
     n := m.syms.len;
     used := make_fill(n, false);
-    for c in code { for x in c.fixes { if x.kind not in (.WasmType, .WasmGlobal) { used[x.sym] = true } } }
-    for d in m.data { for r in d.relocs { used[r.sym] = true } }
+    for c in code {
+        for x in c.fixes {
+            if x.kind not in (.WasmType, .WasmGlobal) { used[x.sym] = true }
+        }
+    }
+    for d in m.data {
+        for r in d.relocs { used[r.sym] = true }
+    }
     // A function that is declared as one from elsewhere may be one that the program exports.
     own := hash_map.hash_map(string, u32);
-    for k, x in enumerate(m.syms.items) { if x.kind is not .Extern and x.global { own.put(x.name, k.to(u32)) } }
+    for k, x in enumerate(m.syms.items) {
+        if x.kind is not .Extern and x.global { own.put(x.name, k.to(u32)) }
+    }
     of := make_fill(n, u32(0));
     for k, x in enumerate(m.syms.items) {
         of[k] = if x.kind is .Extern => own.get(x.name) or k.to(u32) else k.to(u32);
@@ -153,7 +172,9 @@ write_wasm :: fn(m: ^Module, code: []const Code, debug: []const Section) -> List
     segment_count: u32 = 0;
     data_relocs := list(WasmReloc);
     pieces: u64 = 0;
-    for x in m.syms { if x.kind is .Data(_) { pieces += 1 } }
+    for x in m.syms {
+        if x.kind is .Data(_) { pieces += 1 }
+    }
     put_uleb(&data, pieces);
     for k, x in enumerate(m.syms.items) {
         flags := if x.exported => WF_EXPORTED else if x.global => WF_HIDDEN else WF_LOCAL;
@@ -178,7 +199,13 @@ write_wasm :: fn(m: ^Module, code: []const Code, debug: []const Section) -> List
                 put_uleb(&table, size);
                 segment_count += 1;
                 zero := d.relocs.len is 0 and all_zero(d.bytes.items);
-                put_name(&segments, str.format("{}.{}", if zero and not d.constant => ".bss" else if d.constant => ".rodata" else ".data", name));
+                put_name(&segments, str.format(
+                    "{}.{}",
+                    if zero and not d.constant => ".bss"
+                    else if d.constant => ".rodata"
+                    else ".data",
+                    name,
+                ));
                 put_uleb(&segments, u64(@ctz(d.align)));
                 put_uleb(&segments, 0);
                 data.extend([_]u8(0, W_I32_CONST, 0, W_END)[..]);
@@ -188,7 +215,12 @@ write_wasm :: fn(m: ^Module, code: []const Code, debug: []const Section) -> List
                 for _ in u64(d.bytes.len)..size { data.push(0) }
                 for r in d.relocs {
                     is_fn := m.is_function(r.sym);
-                    data_relocs.push(WasmReloc(kind: if is_fn => WR_TABLE_I32 else WR_MEM_I32, at: from + r.at.to(usize), index: r.sym, addend: r.addend));
+                    data_relocs.push(WasmReloc(
+                        kind: if is_fn => WR_TABLE_I32 else WR_MEM_I32,
+                        at: from + r.at.to(usize),
+                        index: r.sym,
+                        addend: r.addend,
+                    ));
                     insist(not is_fn or r.addend is 0)
                 }
             }
@@ -211,7 +243,12 @@ write_wasm :: fn(m: ^Module, code: []const Code, debug: []const Section) -> List
                 .WasmGlobal => (WR_GLOBAL, if x.sym is GLOBAL_SP => sp else second_),
                 _ => trap("native: a place in another machine's code"),
             };
-            code_relocs.push(WasmReloc(kind: kind, at: from + usize(x.at), index: index, addend: x.addend))
+            code_relocs.push(WasmReloc(
+                kind: kind,
+                at: from + usize(x.at),
+                index: index,
+                addend: x.addend,
+            ))
         }
     }
     // The sections of debug information have symbols, too.
@@ -259,7 +296,9 @@ write_wasm :: fn(m: ^Module, code: []const Code, debug: []const Section) -> List
     for k, s in enumerate(debug) {
         relocs := list(WasmReloc);
         for r in s.relocs {
-            (kind, index) := if r.section => (WR_SECTION_OFFSET, debug_symbols + r.sym) else (if m.is_function(r.sym) => WR_FUNC_OFFSET else WR_MEM_I32, number[r.sym]);
+            (kind, index) :=
+                if r.section => (WR_SECTION_OFFSET, debug_symbols + r.sym)
+                else (if m.is_function(r.sym) => WR_FUNC_OFFSET else WR_MEM_I32, number[r.sym]);
             relocs.push(WasmReloc(kind: kind, at: r.at.to(usize), index: index, addend: r.addend))
         }
         // (In the order of their places, as the linker wants them.)

@@ -42,7 +42,13 @@ parse_inlines :: fn(t: ^Tree, refs: []const RefDef) needs Alloc {
         match t.nodes[id].kind {
             .Paragraph => .Heading => .TableCell => {
                 content := str.trim(t.nodes[id].content.items);
-                p := Inliner(t: t, refs: refs, subject: content, delims: list(Delim), brackets: list(Bracket));
+                p := Inliner(
+                    t: t,
+                    refs: refs,
+                    subject: content,
+                    delims: list(Delim),
+                    brackets: list(Bracket),
+                );
                 p.parse_into(id)
             }
             _ => {}
@@ -153,7 +159,9 @@ parse_backticks :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
             lit: string = contents.items;
             if lit.len > 0 and lit[0] is ' ' and lit[lit.len - 1] is ' ' {
                 all_space := true;
-                for b in lit { if b is not ' ' { all_space = false } }
+                for b in lit {
+                    if b is not ' ' { all_space = false }
+                }
                 if not all_space { lit = lit[1..lit.len - 1] }
             }
             id := p.t.new_text(.Code, lit);
@@ -227,11 +235,7 @@ remove_delimiter :: fn(p: ^Inliner, d: usize) {
     prev := p.delims[d].previous;
     next := p.delims[d].next;
     if pr? = prev { p.delims[pr].next = next }
-    if nx? = next {
-        p.delims[nx].previous = prev
-    } else {
-        p.delimiters = prev
-    }
+    if nx? = next { p.delims[nx].previous = prev } else { p.delimiters = prev }
 }
 
 remove_delimiters_between :: fn(p: ^Inliner, bottom, top: usize) {
@@ -272,7 +276,9 @@ process_emphasis :: fn(p: ^Inliner, stack_bottom: ?usize) needs Alloc {
         found: ?usize = null;
         while o? = opener {
             if o is stack_bottom or o is openers_bottom[slot] { break }
-            odd_match := (p.delims[cl].can_open or p.delims[o].can_close) and p.delims[cl].origdelims % 3 is not 0 and (p.delims[o].origdelims + p.delims[cl].origdelims) % 3 is 0;
+            odd_match := (p.delims[cl].can_open or p.delims[o].can_close)
+                and p.delims[cl].origdelims % 3 is not 0
+                and (p.delims[o].origdelims + p.delims[cl].origdelims) % 3 is 0;
             if p.delims[o].cc is cc and p.delims[o].can_open and not odd_match {
                 found = o;
                 break
@@ -301,7 +307,8 @@ process_emphasis :: fn(p: ^Inliner, stack_bottom: ?usize) needs Alloc {
                 p.t.nodes[opener_node].literal = ol[0..ol.len - use];
                 cl_lit := p.t.nodes[closer_node].literal;
                 p.t.nodes[closer_node].literal = cl_lit[0..cl_lit.len - use];
-                kind: Kind = if cc is '~' => Kind.Strike else if use is 1 => Kind.Emph else Kind.Strong;
+                kind: Kind =
+                    if cc is '~' => Kind.Strike else if use is 1 => Kind.Emph else Kind.Strong;
                 emph := p.t.new_node(kind);
                 tmp := p.t.nodes[opener_node].next;
                 while tm? = tmp {
@@ -620,7 +627,11 @@ parse_autolink :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
     if at > i and s.get(at) is '@' {
         k := at + 1;
         while k < s.len and (is_ascii_alnum(s[k]) or s[k] in ('.', '-')) { k += 1 }
-        if k > at + 1 and s.get(k) is '>' and is_ascii_alnum(s[at + 1]) and is_ascii_alnum(s[k - 1]) {
+        if k > at + 1
+            and s.get(k) is '>'
+            and is_ascii_alnum(s[at + 1])
+            and is_ascii_alnum(s[k - 1])
+        {
             text := s[i..k];
             p.add_autolink(block, text, text);
             p.t.nodes[p.t.nodes[block].last?].email = true;
@@ -665,11 +676,7 @@ parse_reference :: fn(s: string, refs: ^List(RefDef)) -> usize needs Alloc {
     label_len := p.parse_link_label();
     if label_len is 0 { return 0 }
     raw_label := s[0..label_len];
-    if p.subject.get(p.pos) is ':' {
-        p.pos += 1
-    } else {
-        return 0
-    }
+    if p.subject.get(p.pos) is ':' { p.pos += 1 } else { return 0 }
     p.spnl();
     dest := p.parse_link_destination() or return 0;
     before_title := p.pos;
@@ -686,7 +693,9 @@ parse_reference :: fn(s: string, refs: ^List(RefDef)) -> usize needs Alloc {
     }
     key := normalize_label(raw_label[1..raw_label.len - 1]);
     if key.len is 0 { return 0 }
-    for r in refs { if r.label is key { return p.pos } }
+    for r in refs {
+        if r.label is key { return p.pos }
+    }
     refs.push(RefDef(label: key, dest: dest, title: title or ""));
     p.pos
 }

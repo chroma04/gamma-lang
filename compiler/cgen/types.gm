@@ -115,7 +115,8 @@ is_signed_integer :: fn(ty: ^const CTypes, t: Ty) -> bool => ty.s.tys.is_signed_
 is_float :: fn(ty: ^const CTypes, t: Ty) -> bool => ty.s.tys.kind(t) is .Float(_)
 
 /// A `#simd` or `#vec` array (§5.6.2, §5.6.3).
-is_vector :: fn(ty: ^const CTypes, t: Ty) -> bool => ty.s.tys.kind(t) in (.Array(_, _, .Simd), .Array(_, _, .Math))
+is_vector :: fn(ty: ^const CTypes, t: Ty) -> bool =>
+    ty.s.tys.kind(t) in (.Array(_, _, .Simd), .Array(_, _, .Math))
 
 unit_ty :: fn(ty: ^CTypes) -> Ty needs Alloc => ty.s.tys.unit()
 
@@ -185,7 +186,12 @@ make_cty :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc => match ty.repr(t) {
         name := blob_name(s, a, kind);
         if ty.blob_names.get(name) is null {
             ty.blob_names.put(name, true);
-            ty.blobs.push(BlobDef(size: s, align: a, kind: kind, text: ty.blob_typedef(s, a, kind, name)))
+            ty.blobs.push(BlobDef(
+                size: s,
+                align: a,
+                kind: kind,
+                text: ty.blob_typedef(s, a, kind, name),
+            ))
         }
         name
     }
@@ -230,7 +236,10 @@ make_typed :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
                 // write them to memory one by one only to read them back as a vector (a store that
                 // the processor cannot forward: 3 times the time of `spectralnorm` in Safe mode).
                 size := ty.size(t);
-                members := str.format("union {{ {} a[{}]; {} v __attribute__((vector_size({}))); }};", ec, len, ec, size);
+                members := str.format(
+                    "union {{ {} a[{}]; {} v __attribute__((vector_size({}))); }};",
+                    ec, len, ec, size,
+                );
                 // (The alignment of a vector type in C may be less than its size.)
                 return ty.define_typed(t, members, named.items, ty.align(elem))
             }
@@ -239,34 +248,78 @@ make_typed :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
         }
         .Tuple(elems, _) => {
             offs := ty.offsets(t);
-            for i, ft in enumerate(elems) { items.push(Member(cty: ty.cty(ft), size: ty.size(ft), align: ty.align(ft), explicit: null, off: offs[i])) }
+            for i, ft in enumerate(elems) {
+                items.push(Member(
+                    cty: ty.cty(ft),
+                    size: ty.size(ft),
+                    align: ty.align(ft),
+                    explicit: null,
+                    off: offs[i],
+                ))
+            }
         }
         .Optional(inner) => {
             offs := ty.offsets(t);
-            items.push(Member(cty: ty.cty(inner), size: ty.size(inner), align: ty.align(inner), explicit: null, off: offs[0]));
+            items.push(Member(
+                cty: ty.cty(inner),
+                size: ty.size(inner),
+                align: ty.align(inner),
+                explicit: null,
+                off: offs[0],
+            ));
             items.push(Member(cty: "uint8_t", size: 1, align: 1, explicit: null, off: offs[1]))
         }
         .Result(err, ok) => {
             offs := ty.offsets(t);
             items.push(Member(cty: "uint8_t", size: 1, align: 1, explicit: null, off: offs[0]));
             pair := [2]Ty(err, ok);
-            if p? = ty.payload_union(pair[..]) { items.push(Member(cty: p.cty, size: p.size, align: p.align, explicit: null, off: offs[1])) }
+            if p? = ty.payload_union(pair[..]) {
+                items.push(Member(
+                    cty: p.cty,
+                    size: p.size,
+                    align: p.align,
+                    explicit: null,
+                    off: offs[1],
+                ))
+            }
         }
         .Adt(id, _) => match ty.s.adts[id].kind {
             .Struct(def) => {
                 if def.packed or def.bits is not null { return null }
                 offs := ty.offsets(t);
-                for i, f in enumerate(def.fields) { items.push(Member(cty: ty.cty(f.ty), size: ty.size(f.ty), align: ty.align(f.ty), explicit: f.align, off: offs[i])) }
+                for i, f in enumerate(def.fields) {
+                    items.push(Member(
+                        cty: ty.cty(f.ty),
+                        size: ty.size(f.ty),
+                        align: ty.align(f.ty),
+                        explicit: f.align,
+                        off: offs[i],
+                    ))
+                }
             }
             .Union(tag, variants) => {
                 offs := ty.offsets(t);
-                items.push(Member(cty: ty.cty(tag), size: ty.size(tag), align: ty.align(tag), explicit: null, off: offs[0]));
+                items.push(Member(
+                    cty: ty.cty(tag),
+                    size: ty.size(tag),
+                    align: ty.align(tag),
+                    explicit: null,
+                    off: offs[0],
+                ));
                 payloads := list(Ty);
                 for v in variants {
                     if pt? = v.payload { payloads.push(pt) }
                 }
                 if offs.len > 1 {
-                    if p? = ty.payload_union(payloads.items) { items.push(Member(cty: p.cty, size: p.size, align: p.align, explicit: null, off: offs[1])) }
+                    if p? = ty.payload_union(payloads.items) {
+                        items.push(Member(
+                            cty: p.cty,
+                            size: p.size,
+                            align: p.align,
+                            explicit: null,
+                            off: offs[1],
+                        ))
+                    }
                 }
             }
             .CUnion(_) => return null,
@@ -312,12 +365,22 @@ payload_union :: fn(ty: ^CTypes, tys: []const Ty) -> ?PayloadUnion needs Alloc {
         }
     }
     if members.len is 0 { return null }
-    PayloadUnion(cty: str.format("union {{ {} }}", str.join(members.items, " ")), size: size, align: align)
+    PayloadUnion(
+        cty: str.format("union {{ {} }}", str.join(members.items, " ")),
+        size: size,
+        align: align,
+    )
 }
 
 /// Defines (or finds) the struct with `members` for `t`, whose named members sit at the
 /// given offsets and whose members' own alignment is `natural`.
-define_typed :: fn(ty: ^CTypes, t: Ty, members: string, named: []const NamedOffset, natural: u64) -> string needs Alloc {
+define_typed :: fn(
+    ty: ^CTypes,
+    t: Ty,
+    members: string,
+    named: []const NamedOffset,
+    natural: u64,
+) -> string needs Alloc {
     size := ty.size(t);
     al := ty.align(t);
     attr: string = if al > natural => str.format(" __attribute__((aligned({})))", al) else "";
@@ -325,7 +388,10 @@ define_typed :: fn(ty: ^CTypes, t: Ty, members: string, named: []const NamedOffs
     if n? = ty.typed_by_shape.get(shape) { return n }
     name := content_name("gm_t", shape);
     ty.typed_defs.write("typedef struct{} {{ {} }} {};\n", attr, members, name);
-    ty.typed_defs.write("_Static_assert(sizeof({}) == {} && _Alignof({}) == {}", name, size, name, al);
+    ty.typed_defs.write(
+        "_Static_assert(sizeof({}) == {} && _Alignof({}) == {}",
+        name, size, name, al,
+    );
     for m in named { ty.typed_defs.write(" && offsetof({}, {}) == {}", name, m.name, m.off) }
     ty.typed_defs.write(", {});\n", assert_message(str.format("layout of `{}`", ty.show(t))));
     ty.typed_by_shape.put(shape, name);
@@ -334,11 +400,22 @@ define_typed :: fn(ty: ^CTypes, t: Ty, members: string, named: []const NamedOffs
 
 /// The name of a GCC/Clang vector type of `n` lanes of the C type `lane` (`tag` names it,
 /// as `u8` or `f32`), each `bytes` wide, declared once.
-vector_typedef :: fn(ty: ^CTypes, lane: string, tag: string, n: u64, bytes: u64) -> string needs Alloc {
+vector_typedef :: fn(
+    ty: ^CTypes,
+    lane: string,
+    tag: string,
+    n: u64,
+    bytes: u64,
+) -> string needs Alloc {
     name := str.format("gm_v{}{}", n, tag);
     if ty.vector_names.get(name) is null {
         ty.vector_names.put(name, true);
-        ty.typed_defs.write("typedef {} {} __attribute__((vector_size({})));\n", lane, name, n * bytes)
+        ty.typed_defs.write(
+            "typedef {} {} __attribute__((vector_size({})));\n",
+            lane,
+            name,
+            n * bytes,
+        )
     }
     name
 }
@@ -378,7 +455,9 @@ make_mirror :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
         field_names := list(string);
         for f in fields { field_names.push(f.name) }
         taken := hash_map.hash_map(string, bool);
-        for i, n in enumerate(unique_members(field_names.items, &taken)) { names.push(n or str.format("f{}", i)) }
+        for i, n in enumerate(unique_members(field_names.items, &taken)) {
+            names.push(n or str.format("f{}", i))
+        }
     } else {
         for i in 0..fields.len { names.push(str.format("f{}", i)) }
     }
@@ -396,18 +475,28 @@ make_mirror :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
     attrs := list(string);
     if packed { attrs.push("packed") }
     if a? = explicit { attrs.push(str.format("aligned({})", a)) }
-    attr_text: string = if attrs.len is 0 => "" else str.format(" __attribute__(({}))", str.join(attrs.items, ", "));
+    attr_text: string =
+        if attrs.len is 0 => ""
+        else str.format(" __attribute__(({}))", str.join(attrs.items, ", "));
     // Named after its text: types with the same mirror share it.
     content := str.format("{}{} {}", keyword, attr_text, str.join(members.items, " "));
     if n? = ty.mirror_names.get(content) { return n }
     name := content_name("gm_cs", content);
     ty.mirror_names.put(content, name);
-    ty.mirror_defs.write("typedef {} {}{} {{ {} }} {};\n", keyword, attr_text, name, str.join(members.items, " "), name);
+    ty.mirror_defs.write(
+        "typedef {} {}{} {{ {} }} {};\n",
+        keyword, attr_text, name, str.join(members.items, " "), name,
+    );
     // The C compiler must agree with the Gamma layout.
-    ty.mirror_defs.write("_Static_assert(sizeof({}) == {} && _Alignof({}) == {}", name, ty.size(t), name, ty.align(t));
+    ty.mirror_defs.write(
+        "_Static_assert(sizeof({}) == {} && _Alignof({}) == {}",
+        name, ty.size(t), name, ty.align(t),
+    );
     offs := ty.offsets(t);
     for i in 0..fields.len {
-        if i < offs.len { ty.mirror_defs.write(" && offsetof({}, {}) == {}", name, names[i], offs[i]) }
+        if i < offs.len {
+            ty.mirror_defs.write(" && offsetof({}, {}) == {}", name, names[i], offs[i])
+        }
     }
     ty.mirror_defs.write(", {});\n", assert_message(str.format("layout of `{}`", ty.show(t))));
     name
@@ -448,7 +537,8 @@ by_ref :: fn(ty: ^CTypes, t: Ty) -> bool needs Alloc => ty.repr(t) is .Blob and 
 
 /// The C type of a parameter of type `t` of a Gamma function (not of a plain C
 /// signature): an address if `by_ref`.
-param_cty :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc => if ty.by_ref(t) => "const void *" else ty.cty(t)
+param_cty :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc =>
+    if ty.by_ref(t) => "const void *" else ty.cty(t)
 
 /// The C type of `t` in the plain C calling convention: its mirror if it has one.
 plain_cty :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
@@ -589,9 +679,15 @@ desc :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
                     parts := list(string);
                     for v in variants {
                         p: string = if pt? = v.payload => ty.desc(pt) else "NULL";
-                        parts.push(str.format("{{{}, {}, {}}}", c_string(v.name), bigint.to_decimal(v.tag), p))
+                        parts.push(str.format(
+                            "{{{}, {}, {}}}",
+                            c_string(v.name), bigint.to_decimal(v.tag), p,
+                        ))
                     }
-                    ty.desc_parts.write("static const gm_variant {}_v[] = {{{}}};\n", i, str.join(parts.items, ", "));
+                    ty.desc_parts.write("static const gm_variant {}_v[] = {{{}}};\n", i, str.join(
+                        parts.items,
+                        ", ",
+                    ));
                     f.push("kind = GM_K_UNION");
                     f.push(str.format("nvariants = {}", variants.len));
                     f.push(str.format("variants = {}_v", i));
@@ -635,14 +731,15 @@ bit_width :: fn(ty: ^CTypes, t: Ty) -> u32 needs Alloc => ty.s.field_bits(t)
 bits_layout :: fn(ty: ^CTypes, t: Ty) -> ?BitsLayout needs Alloc => ty.s.bits_layout(t)
 
 /// The descriptor definitions, in dependency-safe order.
-descriptors :: fn(ty: ^const CTypes) -> string needs Alloc => str.format("{}{}{}", ty.desc_fwd.items, ty.desc_parts.items, ty.desc_defs.items)
+descriptors :: fn(ty: ^const CTypes) -> string needs Alloc =>
+    str.format("{}{}{}", ty.desc_fwd.items, ty.desc_parts.items, ty.desc_defs.items)
 
 int_cty :: fn(signed: bool, storage: u64) -> string => match storage {
     1 => if signed { "int8_t" } else { "uint8_t" }
     2 => if signed { "int16_t" } else { "uint16_t" }
     4 => if signed { "int32_t" } else { "uint32_t" }
     8 => if signed { "int64_t" } else { "uint64_t" }
-    _ => if signed => "__int128" else "unsigned __int128"
+    _ => if signed => "__int128" else "unsigned __int128",
 }
 
 blob_name :: fn(size: u64, align: u64, kind: BlobKind) -> string needs Alloc => match kind {
@@ -652,10 +749,7 @@ blob_name :: fn(size: u64, align: u64, kind: BlobKind) -> string needs Alloc => 
 
 /// What a blob is made of in C: plain bytes (`Bytes`), or bytes paired with an InvisiCap
 /// capability shadow array (`SafeBlob`) for pointer-bearing aggregates in Safe builds.
-pub BlobKind :: enum {
-    Bytes,
-    SafeBlob,
-}
+pub BlobKind :: enum { Bytes, SafeBlob }
 
 /// A blob typedef: what it is sorted by, and its text.
 BlobDef :: struct {
@@ -685,11 +779,20 @@ blob_kind :: fn(ty: ^CTypes, t: Ty, s: u64, a: u64) -> BlobKind needs Alloc {
 }
 
 /// The typedef of a blob.
-blob_typedef :: fn(ty: ^CTypes, s: u64, a: u64, kind: BlobKind, name: string) -> string needs Alloc {
+blob_typedef :: fn(
+    ty: ^CTypes,
+    s: u64,
+    a: u64,
+    kind: BlobKind,
+    name: string,
+) -> string needs Alloc {
     pb := ty.lay.target.ptr_bytes;
     match kind {
         .Bytes => str.format("typedef struct {{ _Alignas({}) uint8_t b[{}]; }} {};\n", a, s, name),
-        .SafeBlob => str.format("typedef struct {{ _Alignas({}) uint8_t b[{}]; uint64_t c[{}]; }} {};\n", a, s, (s / pb).max(1), name),
+        .SafeBlob => str.format(
+            "typedef struct {{ _Alignas({}) uint8_t b[{}]; uint64_t c[{}]; }} {};\n",
+            a, s, (s / pb).max(1), name,
+        ),
     }
 }
 

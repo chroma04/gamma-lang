@@ -45,7 +45,13 @@ next_term :: fn(s: ^Spigot, k: i64) needs Alloc {
 
 main :: fn() needs Out + Env + Alloc {
     n := str.parse_int(u32, Env.args().get(1) or "27") or 27;
-    s := Spigot(num: big.from_i64(1), acc: big.from_i64(0), den: big.from_i64(1), t1: big.new(), t2: big.new());
+    s := Spigot(
+        num: big.from_i64(1),
+        acc: big.from_i64(0),
+        den: big.from_i64(1),
+        t1: big.new(),
+        t2: big.new(),
+    );
     defer {
         s.num.deinit();
         s.acc.deinit();

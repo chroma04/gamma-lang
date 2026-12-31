@@ -19,7 +19,10 @@ pub Plan :: struct {
 
 /// The edits to make for `diags`, by file, sorted by position and not overlapping, and
 /// how many fixes they come from. `editable` says which files may be changed.
-pub plan :: fn(diags: []const ^const diag.Diagnostic, editable: fn(f: source.FileId) -> bool) -> Plan needs Alloc {
+pub plan :: fn(
+    diags: []const ^const diag.Diagnostic,
+    editable: fn(f: source.FileId) -> bool,
+) -> Plan needs Alloc {
     p := Plan(files: list(FileEdits), count: 0);
     for d in diags {
         if d.fixes.len is not 1 { continue }
@@ -41,7 +44,9 @@ pub plan :: fn(diags: []const ^const diag.Diagnostic, editable: fn(f: source.Fil
         for e in fix.edits {
             edits := p.edits_of(e.span.file);
             at: usize = 0;
-            while at < edits.len and (edits[at].span.lo, edits[at].span.hi) <= (e.span.lo, e.span.hi) { at += 1 }
+            while at < edits.len
+                and (edits[at].span.lo, edits[at].span.hi) <= (e.span.lo, e.span.hi)
+            { at += 1 }
             edits.insert(at, e)
         }
         p.count += 1
@@ -58,7 +63,11 @@ edits_of :: fn(p: ^Plan, file: source.FileId) -> ^List(diag.Edit) needs Alloc {
     &p.files[mut_at].edits
 }
 
-same_edit :: fn(a, b: diag.Edit) -> bool => a.span.file is b.span.file and a.span.lo is b.span.lo and a.span.hi is b.span.hi and a.text is b.text
+same_edit :: fn(a, b: diag.Edit) -> bool =>
+    a.span.file is b.span.file
+        and a.span.lo is b.span.lo
+        and a.span.hi is b.span.hi
+        and a.text is b.text
 
 /// Whether `e` is planned already.
 planned :: fn(p: ^const Plan, e: diag.Edit) -> bool {
@@ -91,7 +100,10 @@ fits :: fn(p: ^const Plan, fix: ^const diag.Fix) -> bool {
 }
 
 overlap :: fn(a, b: diag.Edit) -> bool =>
-    a.span.file is b.span.file and ((a.span.lo < b.span.hi and b.span.lo < a.span.hi) or a.span.lo is b.span.lo or a.span.hi is b.span.hi)
+    a.span.file is b.span.file
+        and ((a.span.lo < b.span.hi and b.span.lo < a.span.hi)
+            or a.span.lo is b.span.lo
+            or a.span.hi is b.span.hi)
 
 /// `text` with `edits` (sorted by position, not overlapping) made.
 pub apply :: fn(text: string, edits: []const diag.Edit) -> string needs Alloc {
@@ -126,14 +138,19 @@ pub Setup :: struct {
 pub own_files :: fn(path: string) -> string!string needs Alloc + Fs {
     if root? = load.find_package_root(path) { return root }
     abs := load.absolute_path(path);
-    if not (load.is_dir(abs) or load.is_file(abs)) { return !str.format("cannot read `{}`: No such file or directory (os error 2)", path) }
+    if not (load.is_dir(abs) or load.is_file(abs)) {
+        return !str.format("cannot read `{}`: No such file or directory (os error 2)", path)
+    }
     if load.is_dir(abs) { return abs }
     load.parent(abs) or abs
 }
 
 /// `gamma fix`: checks the program and applies the fixes of its diagnostics, again until
 /// none is left to apply (a fix can let checking go further), then reports what is left.
-pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+pub command :: fn(
+    path: string,
+    setup: Setup,
+) -> u8 needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     outer := Alloc.current();
     dir := own_files(path) or e => {
         eprint("gamma: {}\n", e);
@@ -170,7 +187,10 @@ pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + 
             if round < 10 {
                 todo := list(^const diag.Diagnostic);
                 for i in 0..diags.list.len { todo.push(&diags.list[i]) }
-                p := plan(todo.items, fn(f: source.FileId) -> bool => editable(dir, std_root, sm.file(f).path));
+                p := plan(
+                    todo.items,
+                    fn(f: source.FileId) -> bool => editable(dir, std_root, sm.file(f).path),
+                );
                 n = p.count;
                 if n > 0 {
                     for fe in p.files {
@@ -190,7 +210,10 @@ pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + 
             if n is 0 {
                 diag.render_all(&sm, &diags, setup.format);
                 if fixes > 0 and setup.format is not .Json {
-                    eprint("gamma: applied {} fix{} in {} file{}\n", fixes, plural_es(fixes), files.len, plural_s(files.len))
+                    eprint(
+                        "gamma: applied {} fix{} in {} file{}\n",
+                        fixes, plural_es(fixes), files.len, plural_s(files.len),
+                    )
                 }
                 return if ok => 0 else 1
             }

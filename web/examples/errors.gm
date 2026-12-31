@@ -1,7 +1,11 @@
 //! Failures are values: `?T` may be absent, `E!T` may be an error of type `E`. `try`
 //! passes an error up, widening it into the caller's error type; `or` supplies a default.
 
-ParseError :: enum { Empty, BadDigit(usize), TooLarge }
+ParseError :: enum {
+    Empty,
+    BadDigit(usize),
+    TooLarge,
+}
 
 parse_port :: fn(s: string) -> ParseError!u16 {
     if s.len is 0 { return !.Empty }
@@ -14,11 +18,14 @@ parse_port :: fn(s: string) -> ParseError!u16 {
     n.to(u16)
 }
 
-ConfigError :: enum { Parse(ParseError), Missing }
+ConfigError :: enum {
+    Parse(ParseError),
+    Missing,
+}
 
 port_of :: fn(value: ?string) -> ConfigError!u16 {
     s := value or return !.Missing;
-    try parse_port(s)                     // a ParseError becomes ConfigError.Parse
+    try parse_port(s) // a ParseError becomes ConfigError.Parse
 }
 
 main :: fn() needs Out {

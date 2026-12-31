@@ -13,7 +13,12 @@ types :: import "../types"
 /// What editors need to know about the checked module rooted at `root` (a directory, or a
 /// single `.gm` file), whose declarations are resolved and bodies checked in `s`, with the
 /// parsed files collected by the loader in `parsed`.
-pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize, parsed: []const load.Parsed) -> IdeIndex needs Alloc {
+pub build :: fn(
+    s: ^sema.Sema,
+    root: string,
+    root_mod: ?usize,
+    parsed: []const load.Parsed,
+) -> IdeIndex needs Alloc {
     facts := collect_facts(s);
     ix := index();
     for r in facts.refs { ix.refs.push(r) }
@@ -66,7 +71,9 @@ pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize, parsed: []const l
             members = value_members(s, ty).items;
             by_type.put(ty, members)
         }
-        if members.len > 0 and not ix.receivers.contains(kv.key) { ix.receivers.put(kv.key, members) }
+        if members.len > 0 and not ix.receivers.contains(kv.key) {
+            ix.receivers.put(kv.key, members)
+        }
     }
     for i in 0..ix.scopes.len {
         sc := &ix.scopes[i];

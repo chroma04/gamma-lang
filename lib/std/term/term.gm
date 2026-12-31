@@ -5,10 +5,10 @@
 //! term :: import "std/term"
 //!
 //! main :: fn() needs Env + Err + Out {
-//!     p := term.painter();                        // colors only on a terminal
+//!     p := term.painter(); // colors only on a terminal
 //!     p.print(term.Style(fg: .Green, bold: true), "ok");
 //!     print(" 3 tests passed\n");
-//!     e := term.error_painter();                  // standard error may go elsewhere
+//!     e := term.error_painter(); // standard error may go elsewhere
 //!     e.eprint(term.Style(fg: .Yellow), "warning: {} skipped\n", 1)
 //! }
 //! ```
@@ -28,8 +28,22 @@ str :: import "std/str"
 /// suit any theme; `Index` is one of the 256 colors of the extended palette and `Rgb` a
 /// 24-bit color, which most terminals but not all support.
 pub Color :: enum {
-    Black, Red, Green, Yellow, Blue, Magenta, Cyan, White,
-    BrightBlack, BrightRed, BrightGreen, BrightYellow, BrightBlue, BrightMagenta, BrightCyan, BrightWhite,
+    Black,
+    Red,
+    Green,
+    Yellow,
+    Blue,
+    Magenta,
+    Cyan,
+    White,
+    BrightBlack,
+    BrightRed,
+    BrightGreen,
+    BrightYellow,
+    BrightBlue,
+    BrightMagenta,
+    BrightCyan,
+    BrightWhite,
     Index(u8),
     Rgb(r: u8, g: u8, b: u8),
 }
@@ -95,7 +109,7 @@ color :: fn(b: ^str.Builder, c: Color, base: u8) {
 pub sgr :: fn(style: Style, buf: []u8) -> string {
     assert(buf.len >= SGR_MAX, "term.sgr: buffer too small");
     b := str.builder(buf);
-    b.push("\x1b[0");                            // reset first, so the result does not depend on what came before
+    b.push("\x1b[0"); // reset first, so the result does not depend on what came before
     if style.bold { b.push(";1") }
     if style.dim { b.push(";2") }
     if style.italic { b.push(";3") }
@@ -130,23 +144,30 @@ pub color_enabled :: fn(terminal: bool) -> bool needs Env {
     }
     if not terminal { return false }
     if t? = Env.var("TERM") { return t is not "dumb" }
-    true                                        // Windows consoles set no TERM
+    true // Windows consoles set no TERM
 }
 
 /// Prints styled text, or plain text when disabled.
-pub Painter :: struct {
-    pub enabled: bool,
-}
+pub Painter :: struct { pub enabled: bool }
 
 /// The usual painter for standard output: enabled if `color_enabled` says so for it.
-pub painter :: fn() -> Painter needs Env + Out => Painter(enabled: color_enabled(Out.terminal() is not null))
+pub painter :: fn() -> Painter needs Env + Out =>
+    Painter(enabled: color_enabled(Out.terminal() is not null))
 
 /// The usual painter for standard error, which is often a terminal when standard output is
 /// not: enabled if `color_enabled` says so for it.
-pub error_painter :: fn() -> Painter needs Env + Err => Painter(enabled: color_enabled(Err.terminal() is not null))
+pub error_painter :: fn() -> Painter needs Env + Err =>
+    Painter(enabled: color_enabled(Err.terminal() is not null))
 
 // Writes formatted text to `sink` between the sequence of `style` and `RESET`.
-styled :: fn(A: type, p: Painter, style: Style, sink: fn(bytes: []const u8), const template: string, args: ..A) {
+styled :: fn(
+    A: type,
+    p: Painter,
+    style: Style,
+    sink: fn(bytes: []const u8),
+    const template: string,
+    args: ..A,
+) {
     buf: [SGR_MAX]u8 = ---;
     seq := if p.enabled => sgr(style, buf[..]) else "";
     if seq.len > 0 { sink(seq) }
@@ -166,18 +187,29 @@ pub eprint :: fn(A: type, p: Painter, style: Style, const template: string, args
 }
 
 /// Appends formatted text in `style` to `out`.
-pub write :: fn(A: type, p: Painter, out: ^List(u8), style: Style, const template: string, args: ..A) needs Alloc {
+pub write :: fn(
+    A: type,
+    p: Painter,
+    out: ^List(u8),
+    style: Style,
+    const template: string,
+    args: ..A,
+) needs Alloc {
     styled(p, style, fn(bytes) => out.extend(bytes), template, ..args)
 }
 
 /// Clears the whole screen (the cursor does not move).
 pub CLEAR_SCREEN :: "\x1b[2J"
+
 /// Clears the line the cursor is on.
 pub CLEAR_LINE :: "\x1b[2K"
+
 /// Moves the cursor to the top left corner.
 pub HOME :: "\x1b[H"
+
 /// Hides the cursor, for drawing without flicker; show it again before exiting.
 pub HIDE_CURSOR :: "\x1b[?25l"
+
 /// Shows the cursor.
 pub SHOW_CURSOR :: "\x1b[?25h"
 

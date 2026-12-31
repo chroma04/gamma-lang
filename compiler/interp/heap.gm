@@ -7,11 +7,21 @@
 /// The largest alignment a heap allocation can get.
 MAX_HEAP_ALIGN: u64 : 1 << 32
 
-memory_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, args: []^Node, v: [][]u8, res_ty: Ty, dst: []u8) -> Flow!() needs Run => match op {
+memory_builtin :: fn(
+    m: ^Machine,
+    span: source.Span,
+    op: tir.Builtin,
+    args: []^Node,
+    v: [][]u8,
+    res_ty: Ty,
+    dst: []u8,
+) -> Flow!() needs Run => match op {
     .HeapAlloc => {
         size := m.get_u64(v[0]);
         al := m.get_u64(v[1]).max(1);
-        if al & (al - 1) is not 0 { return !m.trap(span, str.format("allocation alignment {} is not a power of two", al)) }
+        if al & (al - 1) is not 0 {
+            return !m.trap(span, str.format("allocation alignment {} is not a power of two", al))
+        }
         // No host aligns blocks beyond what an address space can hold: such a request is
         // one the host cannot serve.
         if al > MAX_HEAP_ALIGN {
@@ -36,15 +46,29 @@ memory_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, args: []^N
     .HeapFree => {
         p := m.ptr_of(v[0]);
         size := m.get_u64(v[1]);
-        d := m.mem.describe(p) or return !m.trap(span, str.format("invalid free of {:#x}: not the start of a live heap block of {} bytes", p, size));
+        d := m.mem.describe(p)
+            or return !m.trap(span, str.format(
+                "invalid free of {:#x}: not the start of a live heap block of {} bytes",
+                p, size,
+            ));
         if d.kind is .Heap and d.live and d.base is p and d.size is size {
             _ = m.mem.kill(p);
             return
         }
-        if d.kind is .Heap and not d.live { return !m.trap(span, str.format("double free of heap block {:#x}", p)) }
+        if d.kind is .Heap and not d.live {
+            return !m.trap(span, str.format("double free of heap block {:#x}", p))
+        }
         // A whole block freed with the wrong size, such as a slice of it.
-        if d.kind is .Heap and d.base is p { return !m.trap(span, str.format("invalid free of {:#x}: the heap block there has {} bytes, not {}", p, d.size, size)) }
-        !m.trap(span, str.format("invalid free of {:#x}: not the start of a live heap block of {} bytes", p, size))
+        if d.kind is .Heap and d.base is p {
+            return !m.trap(span, str.format(
+                "invalid free of {:#x}: the heap block there has {} bytes, not {}",
+                p, d.size, size,
+            ))
+        }
+        !m.trap(span, str.format(
+            "invalid free of {:#x}: not the start of a live heap block of {} bytes",
+            p, size,
+        ))
     }
     // The interpreter's blocks do not move: the caller allocates and copies.
     .HeapRemap => dst.fill(0),
@@ -59,7 +83,13 @@ memory_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, args: []^N
         line := m.get_u64(v[4]);
         column := m.get_u64(v[5]);
         if op is .AllocTag {
-            m.alloc_tags.put(p, AllocTag(owner: owner, vt: vt, file: (ptr: file.ptr, len: file.len), line: line, column: column));
+            m.alloc_tags.put(p, AllocTag(
+                owner: owner,
+                vt: vt,
+                file: (ptr: file.ptr, len: file.len),
+                line: line,
+                column: column,
+            ));
             return
         }
         tag := m.alloc_tags.get(p) or return;
@@ -67,12 +97,19 @@ memory_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, args: []^N
         if tag.owner is not owner or tag.vt is not vt {
             at := try m.tag_site(span, tag.file, tag.line, tag.column);
             here := try m.tag_site(span, (ptr: file.ptr, len: file.len), line, column);
-            return !m.trap(span, str.format("memory allocated at {} is freed at {} through a different allocator", at, here))
+            return !m.trap(span, str.format(
+                "memory allocated at {} is freed at {} through a different allocator",
+                at, here,
+            ))
         }
     }
-    .AtomicLoad => .AtomicStore => .AtomicSwap => .AtomicCas => .AtomicRmw(_) => .VolatileLoad => .VolatileStore => {
+    .AtomicLoad => .AtomicStore => .AtomicSwap => .AtomicCas => .AtomicRmw(_) => .VolatileLoad =>
+        .VolatileStore => {
         addr := m.ptr_of(v[0]);
-        .Ptr(_, ty) = m.kind(args[0].ty) else return !m.trap(span, "internal error: an atomic access through a value that is not a pointer");
+        .Ptr(_, ty) = m.kind(args[0].ty) else return !m.trap(
+            span,
+            "internal error: an atomic access through a value that is not a pointer",
+        );
         al := m.align(ty);
         old := m.tmp(m.size(ty));
         try m.load_at(span, addr, al, old);
@@ -101,8 +138,14 @@ memory_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, args: []^N
                     .And => x & y,
                     .Or => x | y,
                     .Xor => x ~ y,
-                    .Max => if (signed and y.bits(i128) > x.bits(i128)) or (not signed and y > x) { y } else { x }
-                    .Min => if (signed and y.bits(i128) < x.bits(i128)) or (not signed and y < x) => y else x
+                    .Max => if (signed and y.bits(i128) > x.bits(i128)) or (not signed and y > x) {
+                        y
+                    } else {
+                        x
+                    }
+                    .Min =>
+                        if (signed and y.bits(i128) < x.bits(i128)) or (not signed and y < x) => y
+                        else x,
                 };
                 nb := m.tmp(m.size(ty));
                 m.put_uint(nb, r);
@@ -114,7 +157,10 @@ memory_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, args: []^N
     }
     .Fence => {}
     .CopyElems => {
-        .Slice(_, elem) = m.kind(args[0].ty) else return !m.trap(span, "internal error: a copy between non-slices");
+        .Slice(_, elem) = m.kind(args[0].ty) else return !m.trap(
+            span,
+            "internal error: a copy between non-slices",
+        );
         d := m.slice_parts(v[0]);
         s := m.slice_parts(v[1]);
         n := d.len * m.size(elem);
@@ -138,19 +184,36 @@ memory_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, args: []^N
     .VecLoad => .VecStore => {
         vt := if op is .VecLoad => res_ty else args[0].ty;
         sp := m.slice_parts(if op is .VecLoad => v[0] else v[1]);
-        .Array(n, lane, _) = m.kind(vt) else return !m.trap(span, "internal error: a vector access of a non-vector");
+        .Array(n, lane, _) = m.kind(vt) else return !m.trap(
+            span,
+            "internal error: a vector access of a non-vector",
+        );
         if sp.len < n and not m.fast() {
             what := if op is .VecLoad => "load" else "store";
-            return !m.trap(span, str.format("vector {} of {} lanes with a slice of {} elements", what, n, sp.len))
+            return !m.trap(span, str.format(
+                "vector {} of {} lanes with a slice of {} elements",
+                what, n, sp.len,
+            ))
         }
         al := m.align(lane);
-        if op is .VecLoad => try m.load_at(span, sp.ptr, al, dst) else try m.store_at(span, sp.ptr, al, v[0])
+        if op is .VecLoad => try m.load_at(span, sp.ptr, al, dst)
+        else try m.store_at(span, sp.ptr, al, v[0])
     }
     _ => !m.trap(span, "internal error: not a memory builtin"),
 }
 
 /// `file:line:column` of an allocation tag, the file name read from the program's memory.
-tag_site :: fn(m: ^Machine, span: source.Span, file: struct { ptr: u64, len: u64 }, line: u64, column: u64) -> Flow!string needs Alloc {
-    name := if file.len is 0 { "" } else { m.mem.read(file.ptr, file.len, 1) or e => return !m.mem_trap(span, e) };
+tag_site :: fn(
+    m: ^Machine,
+    span: source.Span,
+    file: struct { ptr: u64, len: u64 },
+    line: u64,
+    column: u64,
+) -> Flow!string needs Alloc {
+    name := if file.len is 0 {
+        ""
+    } else {
+        m.mem.read(file.ptr, file.len, 1) or e => return !m.mem_trap(span, e)
+    };
     str.format("{}:{}:{}", name, line, column)
 }

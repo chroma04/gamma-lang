@@ -13,14 +13,28 @@ SENTINEL :: "@@gamma-repl-replay-done@@"
 /// starts at byte `lo` and is `input` long) are shown with positions relative to the
 /// input; errors elsewhere in the source are shown against the whole text; other
 /// warnings are left out.
-render_region :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics, file: source.FileId, lo: u32, input: string, format: diag.Format) -> string needs Alloc {
+render_region :: fn(
+    sm: ^const source.SourceMap,
+    diags: ^const diag.Diagnostics,
+    file: source.FileId,
+    lo: u32,
+    input: string,
+    format: diag.Format,
+) -> string needs Alloc {
     a := arena.new();
     defer a.deinit();
     text := with a.allocator() { region_text(sm, diags, file, lo, input, format) };
     dupe(text)
 }
 
-region_text :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics, file: source.FileId, lo: u32, input: string, format: diag.Format) -> string needs Alloc {
+region_text :: fn(
+    sm: ^const source.SourceMap,
+    diags: ^const diag.Diagnostics,
+    file: source.FileId,
+    lo: u32,
+    input: string,
+    format: diag.Format,
+) -> string needs Alloc {
     hi := lo + input.len.to(u32);
     view := source.source_map();
     _ = view.add("<repl>", input);
@@ -48,7 +62,9 @@ region_text :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics, f
         if not inside and d.severity is not .Error { continue }
         labels := list(diag.Label);
         for l in d.labels {
-            if s? = remap(l.span, file, lo, hi, input.len, inside) { labels.push(diag.Label(span: s, message: l.message)) }
+            if s? = remap(l.span, file, lo, hi, input.len, inside) {
+                labels.push(diag.Label(span: s, message: l.message))
+            }
         }
         nd := diag.Diagnostic(
             severity: d.severity,
@@ -65,7 +81,13 @@ region_text :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics, f
 }
 
 /// `s` as a span of the view source map (the input is file 0, the whole text file 1).
-remap :: fn(s: source.Span, file: source.FileId, lo, hi: u32, input_len: usize, inside: bool) -> ?source.Span {
+remap :: fn(
+    s: source.Span,
+    file: source.FileId,
+    lo, hi: u32,
+    input_len: usize,
+    inside: bool,
+) -> ?source.Span {
     if s is source.DUMMY or s.file is not file { return null }
     if inside {
         a := s.lo.max(lo);

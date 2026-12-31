@@ -34,7 +34,8 @@ pub CleanReport :: struct {
 
 report_is_empty :: fn(r: ^const CleanReport) -> bool => r.checkouts + r.mirrors + r.builds is 0
 
-plural :: fn(n: usize, one, many: string) -> string needs Alloc => str.format("{} {}", n, if n is 1 => one else many)
+plural :: fn(n: usize, one, many: string) -> string needs Alloc =>
+    str.format("{} {}", n, if n is 1 => one else many)
 
 /// One line for the user.
 summary :: fn(r: ^const CleanReport, dry_run: bool) -> string needs Alloc {
@@ -264,7 +265,10 @@ test "the summary counts what was removed" {
     defer ar.deinit();
     with ar.allocator() {
         r := CleanReport(checkouts: 1, mirrors: 2, builds: 1, bytes: 2048, failures: list(string));
-        expect_eq(summary(&r, false), "Removed 1 package checkout, 2 repository mirrors, 1 cached build (2.0 KiB freed)");
+        expect_eq(
+            summary(&r, false),
+            "Removed 1 package checkout, 2 repository mirrors, 1 cached build (2.0 KiB freed)",
+        );
         expect(summary(&r, true).starts_with("Would remove 1 package checkout"));
         empty := CleanReport(checkouts: 0, mirrors: 0, builds: 0, bytes: 0, failures: list(string));
         expect(report_is_empty(&empty))

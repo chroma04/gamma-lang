@@ -12,9 +12,7 @@ Renamed :: struct {
 }
 
 /// The files a workspace edit changes, by path, and their new text.
-Edited :: struct {
-    files: List(Renamed),
-}
+Edited :: struct { files: List(Renamed) }
 
 /// The text of the file `rel` in `e`; fails the test if the edit does not change it.
 file :: fn(e: ^const Edited, t: ^kit.T, rel: string) -> kit.Fail!string needs Alloc {
@@ -38,7 +36,13 @@ expect_in :: fn(e: ^const Edited, t: ^kit.T, rel, needle: string) -> kit.Fail!()
 /// Fails the test if the new text of any changed file contains `needle`.
 expect_nowhere :: fn(e: ^const Edited, t: ^kit.T, needle: string) -> kit.Fail!() needs Alloc {
     for f in e.files {
-        try t.check(not str.contains(f.text, needle), "{} still contains {}:\n{}", f.path, kit.quote(needle), f.text)
+        try t.check(
+            not str.contains(f.text, needle),
+            "{} still contains {}:\n{}",
+            f.path,
+            kit.quote(needle),
+            f.text,
+        )
     }
 }
 
@@ -102,7 +106,12 @@ rename_params :: fn(path: string, line, character: u64, new: string) -> string n
     at_with(path, line, character, str.format("\"newName\":{}", jq(new)))
 
 /// Renames and returns the edited files.
-renamed :: fn(l: ^Lsp, dir, path: string, line, character: u64, new: string) -> kit.Fail!Edited needs kit.Run {
+renamed :: fn(
+    l: ^Lsp,
+    dir, path: string,
+    line, character: u64,
+    new: string,
+) -> kit.Fail!Edited needs kit.Run {
     edit := try l.result("textDocument/rename", rename_params(path, line, character, new));
     apply_edit(l.t, edit, dir)
 }
@@ -116,11 +125,21 @@ error_message :: fn(l: ^Lsp, method, params: string) -> kit.Fail!string needs ki
 }
 
 /// The message of the error that a rename fails with.
-rename_error :: fn(l: ^Lsp, path: string, line, character: u64, new: string) -> kit.Fail!string needs kit.Run =>
+rename_error :: fn(
+    l: ^Lsp,
+    path: string,
+    line, character: u64,
+    new: string,
+) -> kit.Fail!string needs kit.Run =>
     error_message(l, "textDocument/rename", rename_params(path, line, character, new))
 
 /// Fails the test unless renaming at the place to `new` fails with a message containing `needle`.
-expect_rename_error :: fn(l: ^Lsp, path: string, line, character: u64, new, needle: string) -> kit.Fail!() needs kit.Run {
+expect_rename_error :: fn(
+    l: ^Lsp,
+    path: string,
+    line, character: u64,
+    new, needle: string,
+) -> kit.Fail!() needs kit.Run {
     msg := try rename_error(l, path, line, character, new);
     l.t.expect_contains(str.format("the error of renaming to {}", kit.quote(new)), msg, needle)
 }
@@ -129,7 +148,12 @@ rename_is_advertised :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     l := try start(t);
     defer l.stop();
     caps := try l.initialize();
-    try expect_bool(t, "prepareProvider", dig(caps, "capabilities.renameProvider.prepareProvider"), true);
+    try expect_bool(
+        t,
+        "prepareProvider",
+        dig(caps, "capabilities.renameProvider.prepareProvider"),
+        true,
+    );
     try l.shutdown()
 }
 
@@ -142,7 +166,12 @@ rename_a_function_in_every_module_that_uses_it :: fn(t: ^kit.T) -> kit.Fail!() n
     try l.open_file(p.main);
     prep := try l.result("textDocument/prepareRename", at(p.main, 4, 16));
     try expect_string(t, "the placeholder", field(prep, "placeholder"), "double");
-    try expect_json(t, "the range", field(prep, "range"), "{\"start\": {\"line\": 4, \"character\": 14}, \"end\": {\"line\": 4, \"character\": 20}}");
+    try expect_json(
+        t,
+        "the range",
+        field(prep, "range"),
+        "{\"start\": {\"line\": 4, \"character\": 14}, \"end\": {\"line\": 4, \"character\": 20}}",
+    );
     files := try renamed(&l, dir, p.main, 4, 16, "twice");
     try t.expect_text("the changed files", "app/app.gm,main.gm,util/util.gm", files.names());
     try files.expect_in(t, "main.gm", "d := util.twice(p.x)");
@@ -271,15 +300,26 @@ rename_refuses_names_outside_the_package :: fn(t: ^kit.T) -> kit.Fail!() needs k
     msg := try error_message(&l, "textDocument/prepareRename", at(core, 1, 11));
     try t.expect_contains("the error of prepareRename", msg, "core library");
     // The standard library.
-    text := "str :: import \"std/str\"\n\nmain :: fn() {\n    n := str.trim(\" a \");\n    _ = n\n}\n";
+    text :=
+        "str :: import \"std/str\"\n\nmain :: fn() {\n    n := str.trim(\" a \");\n    _ = n\n}\n";
     user := try put(t, dir, "user/main.gm", text);
     try l.open(user, text);
     try expect_rename_error(&l, user, 3, 15, "cut", "standard library");
     // A dependency on a path outside the package.
     _ = try put(t, dir, "dep/gamma.toml", "name = \"dep\"\nversion = \"0.1.0\"\n");
     _ = try put(t, dir, "dep/dep.gm", "pub triple :: fn(n: i32) -> i32 => n * 3\n");
-    _ = try put(t, dir, "app/gamma.toml", "name = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\ndep = { path = \"../dep\" }\n");
-    main := try put(t, dir, "app/main.gm", "dep :: import \"dep\"\n\nmain :: fn() {\n    _ = dep.triple(2)\n}\n");
+    _ = try put(
+        t,
+        dir,
+        "app/gamma.toml",
+        "name = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\ndep = { path = \"../dep\" }\n",
+    );
+    main := try put(
+        t,
+        dir,
+        "app/main.gm",
+        "dep :: import \"dep\"\n\nmain :: fn() {\n    _ = dep.triple(2)\n}\n",
+    );
     try l.open_file(main);
     try expect_rename_error(&l, main, 3, 14, "thrice", "dependency");
     msg = try error_message(&l, "textDocument/prepareRename", at(main, 3, 14));

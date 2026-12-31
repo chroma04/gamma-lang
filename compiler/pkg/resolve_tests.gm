@@ -1,6 +1,7 @@
 // Unit tests for dependency version and ref selection.
 
-req_of :: fn(who: string, spec: load.GitSpec) -> Req => Req(requirer: who, dep: "d", url: "u", spec: spec)
+req_of :: fn(who: string, spec: load.GitSpec) -> Req =>
+    Req(requirer: who, dep: "d", url: "u", spec: spec)
 
 vr :: fn(text: string) -> load.GitSpec needs Alloc {
     r := load.parse_version_req(text) or return load.GitSpec.Default;
@@ -15,7 +16,9 @@ rep :: fn(s: string, n: usize) -> string needs Alloc {
 
 test_refs :: fn() -> Refs needs Alloc {
     refs := Refs(tags: list(RefName), branches: list(RefName));
-    names := [7]string("v1.0.0", "v1.2.0", "1.2.5", "v1.10.0", "v2.0.0", "v2.1.0-beta.1", "nightly");
+    names := [7]string(
+        "v1.0.0", "v1.2.0", "1.2.5", "v1.10.0", "v2.0.0", "v2.1.0-beta.1", "nightly",
+    );
     for i, n in enumerate(names) {
         refs.tags.push(RefName(name: n, rev: str.format("{:0>40}", i + 1)))
     }
@@ -72,10 +75,19 @@ test "conflicts name both requirers" {
     with ar.allocator() {
         two := [2]Req(req_of("alpha", vr("^1")), req_of("beta", vr("^2")));
         e := version_of_pick(two[..]);
-        expect(str.contains(e, "alpha") and str.contains(e, "beta") and str.contains(e, "no version tag"));
-        pins := [2]Req(req_of("alpha", load.GitSpec.Tag("v1.0.0")), req_of("beta", load.GitSpec.Branch("main")));
+        expect(
+            str.contains(e, "alpha")
+                and str.contains(e, "beta")
+                and str.contains(e, "no version tag"),
+        );
+        pins := [2]Req(
+            req_of("alpha", load.GitSpec.Tag("v1.0.0")),
+            req_of("beta", load.GitSpec.Branch("main")),
+        );
         e = version_of_pick(pins[..]);
-        expect(str.contains(e, "conflicting") and str.contains(e, "alpha") and str.contains(e, "beta"));
+        expect(
+            str.contains(e, "conflicting") and str.contains(e, "alpha") and str.contains(e, "beta"),
+        );
         mixed := [2]Req(req_of("alpha", load.GitSpec.Branch("main")), req_of("beta", vr("1")));
         expect(str.contains(version_of_pick(mixed[..]), "conflicting"));
         missing := [1]Req(req_of("a", load.GitSpec.Tag("nope")));
@@ -98,7 +110,10 @@ test "pins and defaults" {
         db := [2]Req(req_of("a", load.GitSpec.Default), req_of("b", load.GitSpec.Branch("main")));
         c = picked(db[..]) or return;
         expect_eq(c.reference, "branch=main");
-        same := [2]Req(req_of("a", load.GitSpec.Tag("v1.0.0")), req_of("b", load.GitSpec.Tag("v1.0.0")));
+        same := [2]Req(
+            req_of("a", load.GitSpec.Tag("v1.0.0")),
+            req_of("b", load.GitSpec.Tag("v1.0.0")),
+        );
         c = picked(same[..]) or return;
         expect_eq(c.reference, "tag=v1.0.0")
     }

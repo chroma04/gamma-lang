@@ -29,4 +29,6 @@ body :: fn(input: string) needs Alloc {
 
 entry :: fn(data: [^]const u8, size: usize) -> c.c_int needs Sys => harness.exec(data, size, body)
 
-main :: fn() needs Alloc + Env + Sys { harness.run(entry) }
+main :: fn() needs Alloc + Env + Sys {
+    harness.run(entry)
+}

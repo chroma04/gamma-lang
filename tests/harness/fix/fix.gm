@@ -5,27 +5,70 @@ kit :: import "../kit"
 str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
-    out.push(kit.Test(name: "fix_applies_every_single_fix_until_the_program_checks", run: fix_applies_every_single_fix));
-    out.push(kit.Test(name: "fix_leaves_ambiguous_diagnostics_and_reports_them", run: fix_leaves_ambiguous_diagnostics));
-    out.push(kit.Test(name: "fix_changes_only_the_files_of_the_package", run: fix_changes_only_the_files_of_the_package));
-    out.push(kit.Test(name: "json_diagnostics_have_locations_and_fixes", run: json_diagnostics_have_locations_and_fixes));
-    out.push(kit.Test(name: "fix_raw_strings_of_several_lines", run: fix_raw_strings_of_several_lines));
-    out.push(kit.Test(name: "fix_stray_braces_chained_comparisons_and_assignment_in_conditions", run: fix_stray_braces_chained_comparisons));
-    out.push(kit.Test(name: "fix_passes_a_missing_clause_on_to_the_outer_handler", run: fix_forwarding_clause));
-    out.push(kit.Test(name: "json_fixes_of_try_in_a_test_and_a_stray_brace", run: json_fixes_of_try_in_a_test_and_a_stray_brace));
+    out.push(kit.Test(
+        name: "fix_applies_every_single_fix_until_the_program_checks",
+        run: fix_applies_every_single_fix,
+    ));
+    out.push(kit.Test(
+        name: "fix_leaves_ambiguous_diagnostics_and_reports_them",
+        run: fix_leaves_ambiguous_diagnostics,
+    ));
+    out.push(kit.Test(
+        name: "fix_changes_only_the_files_of_the_package",
+        run: fix_changes_only_the_files_of_the_package,
+    ));
+    out.push(kit.Test(
+        name: "json_diagnostics_have_locations_and_fixes",
+        run: json_diagnostics_have_locations_and_fixes,
+    ));
+    out.push(kit.Test(
+        name: "fix_raw_strings_of_several_lines",
+        run: fix_raw_strings_of_several_lines,
+    ));
+    out.push(kit.Test(
+        name: "fix_stray_braces_chained_comparisons_and_assignment_in_conditions",
+        run: fix_stray_braces_chained_comparisons,
+    ));
+    out.push(kit.Test(
+        name: "fix_passes_a_missing_clause_on_to_the_outer_handler",
+        run: fix_forwarding_clause,
+    ));
+    out.push(kit.Test(
+        name: "json_fixes_of_try_in_a_test_and_a_stray_brace",
+        run: json_fixes_of_try_in_a_test_and_a_stray_brace,
+    ));
     out.push(kit.Test(name: "fix_c_style_equality_operators", run: fix_c_style_equality_operators));
     out.push(kit.Test(name: "fix_pattern_bindings_with_else", run: fix_pattern_bindings_with_else));
     out.push(kit.Test(name: "fix_enum_tag_conversions", run: fix_enum_tag_conversions));
-    out.push(kit.Test(name: "fix_parenthesizes_type_literals", run: fix_parenthesizes_type_literals));
-    out.push(kit.Test(name: "chained_comparisons_with_side_effects_or_under_not_are_left_alone", run: chained_comparisons_are_left_alone));
-    out.push(kit.Test(name: "fix_adds_the_import_and_the_module_prefix_of_std_names", run: fix_adds_the_import_and_the_module_prefix));
-    out.push(kit.Test(name: "fix_qualifies_effect_operations", run: fix_qualifies_effect_operations));
-    out.push(kit.Test(name: "fix_adds_undeclared_effects_to_signatures", run: fix_adds_undeclared_effects));
-    out.push(kit.Test(name: "effects_not_named_as_written_get_no_needs_fix", run: effects_not_named_as_written))
+    out.push(kit.Test(
+        name: "fix_parenthesizes_type_literals",
+        run: fix_parenthesizes_type_literals,
+    ));
+    out.push(kit.Test(
+        name: "chained_comparisons_with_side_effects_or_under_not_are_left_alone",
+        run: chained_comparisons_are_left_alone,
+    ));
+    out.push(kit.Test(
+        name: "fix_adds_the_import_and_the_module_prefix_of_std_names",
+        run: fix_adds_the_import_and_the_module_prefix,
+    ));
+    out.push(kit.Test(
+        name: "fix_qualifies_effect_operations",
+        run: fix_qualifies_effect_operations,
+    ));
+    out.push(kit.Test(
+        name: "fix_adds_undeclared_effects_to_signatures",
+        run: fix_adds_undeclared_effects,
+    ));
+    out.push(kit.Test(
+        name: "effects_not_named_as_written_get_no_needs_fix",
+        run: effects_not_named_as_written,
+    ))
 }
 
 /// Runs `gamma` with `args` in `dir`.
-run_in :: fn(t: ^kit.T, dir: string, args: []const string) -> kit.Fail!kit.Output needs kit.Run => t.run(t.gamma_in(dir, args))
+run_in :: fn(t: ^kit.T, dir: string, args: []const string) -> kit.Fail!kit.Output needs kit.Run =>
+    t.run(t.gamma_in(dir, args))
 
 /// A program with one mistake of each kind that has a single fix.
 BROKEN ::
@@ -115,14 +158,22 @@ fix_changes_only_the_files_of_the_package :: fn(t: ^kit.T) -> kit.Fail!() needs 
     try t.write(kit.join(outside, "gamma.toml"), "[package]\nname = \"lib\"\n");
     try t.write(kit.join(outside, "lib.gm"), lib);
     pkg := kit.join(d, "pkg");
-    try t.write(kit.join(pkg, "gamma.toml"), "[package]\nname = \"p\"\n\n[dependencies]\nlib = { path = \"../outside\" }\n");
-    try t.write(kit.join(pkg, "main.gm"), "lib :: import \"lib\"\n\nmain :: fn() {\n    _ = lib.f() + 0B1\n}\n");
+    try t.write(
+        kit.join(pkg, "gamma.toml"),
+        "[package]\nname = \"p\"\n\n[dependencies]\nlib = { path = \"../outside\" }\n",
+    );
+    try t.write(
+        kit.join(pkg, "main.gm"),
+        "lib :: import \"lib\"\n\nmain :: fn() {\n    _ = lib.f() + 0B1\n}\n",
+    );
     out := try run_in(t, pkg, [_]string("fix", "main.gm"));
     try t.check(not out.success(), "{}", out.err);
     try t.expect_contains("stderr", out.err, "radix prefixes must be lowercase");
     try t.expect_contains("stderr", out.err, "applied 1 fix in 1 file");
     try t.expect_contains("the fixed file", try t.read(kit.join(pkg, "main.gm")), "+ 0b1");
-    try t.expect_text("the module outside the package", lib, try t.read(kit.join(outside, "lib.gm")))
+    try t.expect_text("the module outside the package", lib, try t.read(
+        kit.join(outside, "lib.gm"),
+    ))
 }
 
 /// The member `key` of the object `v`.
@@ -162,7 +213,11 @@ json_diagnostics_have_locations_and_fixes :: fn(t: ^kit.T) -> kit.Fail!() needs 
     try t.check(count is 1, "one JSON object per line expected:\n{}", out.err);
     e := try first_json(t, out.err);
     try t.check(string_is(e, "severity", "error"), "severity:\n{}", out.err);
-    try t.check(string_is(e, "message", "`&&` is not an operator; use `and`"), "message:\n{}", out.err);
+    try t.check(
+        string_is(e, "message", "`&&` is not an operator; use `and`"),
+        "message:\n{}",
+        out.err,
+    );
     try t.check(string_is(e, "file", "main.gm"), "file:\n{}", out.err);
     try t.check(int_is(e, "line", 2) and int_is(e, "column", 12), "line and column:\n{}", out.err);
     try t.check(int_is(e, "offset", 26) and int_is(e, "end_offset", 28), "offsets:\n{}", out.err);
@@ -257,9 +312,17 @@ json_fixes_of_try_in_a_test_and_a_stray_brace :: fn(t: ^kit.T) -> kit.Fail!() ne
     first := json.at(edits, 0) or return !t.fail("no first edit:\n{}", out.err);
     second := json.at(edits, 1) or return !t.fail("no second edit:\n{}", out.err);
     at := str.find(src, "try f()") or return !t.fail("no `try f()` in the source");
-    try t.check(int_is(first, "offset", at) and int_is(first, "end_offset", at + 4), "first edit:\n{}", out.err);
+    try t.check(
+        int_is(first, "offset", at) and int_is(first, "end_offset", at + 4),
+        "first edit:\n{}",
+        out.err,
+    );
     try t.check(string_is(first, "text", "ok("), "first edit text:\n{}", out.err);
-    try t.check(int_is(second, "offset", at + 7) and string_is(second, "text", ")"), "second edit:\n{}", out.err);
+    try t.check(
+        int_is(second, "offset", at + 7) and string_is(second, "text", ")"),
+        "second edit:\n{}",
+        out.err,
+    );
 
     src2 := "main :: fn() needs Out {\n    print(\"a}\\n\")\n}\n";
     try t.write(main_gm, src2);
@@ -271,7 +334,11 @@ json_fixes_of_try_in_a_test_and_a_stray_brace :: fn(t: ^kit.T) -> kit.Fail!() ne
     edits2 := member(fix2, "edits") or return !t.fail("no edits:\n{}", out2.err);
     edit := json.at(edits2, 0) or return !t.fail("no edit:\n{}", out2.err);
     brace := str.find(src2, "}") or return !t.fail("no brace in the source");
-    try t.check(int_is(edit, "offset", brace) and int_is(edit, "end_offset", brace + 1), "edit offsets:\n{}", out2.err);
+    try t.check(
+        int_is(edit, "offset", brace) and int_is(edit, "end_offset", brace + 1),
+        "edit offsets:\n{}",
+        out2.err,
+    );
     try t.check(string_is(edit, "text", "}}"), "edit text:\n{}", out2.err)
 }
 
@@ -383,7 +450,11 @@ fix_adds_undeclared_effects :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try run_in(t, d, [_]string("fix", "main.gm"));
     try t.check(not out.success(), "the effect `Log` that main cannot have was not reported");
     try t.expect_text("the fixed program", fixed, try t.read(main_gm));
-    try t.expect_contains("stderr", out.err, "performs the effect `Log`, which the function does not declare");
+    try t.expect_contains(
+        "stderr",
+        out.err,
+        "performs the effect `Log`, which the function does not declare",
+    );
     try t.check(str.count(out.err, "error:") is 1, "{}", out.err)
 }
 
@@ -392,7 +463,10 @@ fix_adds_undeclared_effects :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 effects_not_named_as_written :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     d := try t.scratch(t.name);
     try t.write(kit.join(d, "lg/lg.gm"), "pub Log :: effect {\n    log: fn(msg: string),\n}\n");
-    try t.write(kit.join(d, "main.gm"), "lg :: import \"./lg\"\n\nmain :: fn() {\n    lg.Log.log(\"x\")\n}\n");
+    try t.write(
+        kit.join(d, "main.gm"),
+        "lg :: import \"./lg\"\n\nmain :: fn() {\n    lg.Log.log(\"x\")\n}\n",
+    );
     out := try run_in(t, d, [_]string("check", "--diag-format=json", "main.gm"));
     try t.check(not out.success(), "the program was accepted");
     try t.expect_contains("diagnostics", out.err, "does not declare");

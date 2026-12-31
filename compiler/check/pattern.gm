@@ -22,7 +22,12 @@ Pat :: tir.Pat
 
 /// Binds the names of pattern `p` at the error type, for a pattern that could not be
 /// checked.
-bind_unchecked :: fn(cx: ^FnCx, p: ^const ast.Pattern, ctx: PatCtx, binds: ^List(PatBind)) needs Load {
+bind_unchecked :: fn(
+    cx: ^FnCx,
+    p: ^const ast.Pattern,
+    ctx: PatCtx,
+    binds: ^List(PatBind),
+) needs Load {
     match p.kind {
         .Bind(name) => if ctx is not .IsTest and not bound(binds, name.name) {
             id := cx.new_local(name.name, cx.s.tys.error(), false, name.span);
@@ -47,7 +52,13 @@ bound :: fn(binds: ^const List(PatBind), name: string) -> bool {
 
 /// Checks `p` against a scrutinee of type `ty`. The names it binds are collected into
 /// `binds`; the caller declares them afterwards.
-pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds: ^List(PatBind)) -> ^Pat needs Load {
+pattern :: fn(
+    cx: ^FnCx,
+    p: ^const ast.Pattern,
+    ty0: Ty,
+    ctx: PatCtx,
+    binds: ^List(PatBind),
+) -> ^Pat needs Load {
     tys := &cx.s.tys;
     ty := cx.infer.resolve(cx.s, ty0);
     if tys.is_error(ty) {
@@ -55,9 +66,7 @@ pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds: ^Li
         return tir.mk_pat(ty, .Wild, p.span)
     }
     // A bare name binds any value as it is (§9.3).
-    if .Bind(name) = p.kind {
-        return cx.bind_pattern(name, ty, ctx, binds, p.span)
-    }
+    if .Bind(name) = p.kind { return cx.bind_pattern(name, ty, ctx, binds, p.span) }
     if r? = cx.shape_pattern(p, ty, ctx, binds) { return r }
     // Patterns that test a value are matched against the present or successful value of
     // an optional or a result (§9.3).
@@ -77,13 +86,28 @@ pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds: ^Li
 
 /// `p?` against an optional or `p!` against a result (§9.3): one level unwrapped, and `p`
 /// matched against what it holds. `null` if `p` is not a shape pattern.
-shape_pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty: Ty, ctx: PatCtx, binds: ^List(PatBind)) -> ?^Pat needs Load {
+shape_pattern :: fn(
+    cx: ^FnCx,
+    p: ^const ast.Pattern,
+    ty: Ty,
+    ctx: PatCtx,
+    binds: ^List(PatBind),
+) -> ?^Pat needs Load {
     tys := &cx.s.tys;
     match p.kind {
         .Present(inner) => {
             .Optional(t) = tys.kind(ty) else {
-                d := diag.error(p.span, str.format("`p?` matches a present optional, but this is `{}`", cx.show(ty)));
-                if tys.kind(ty) is .Result(_) { d.add_fix("write `!`", source.Span(file: p.span.file, lo: p.span.hi - 1, hi: p.span.hi), "!") }
+                d := diag.error(p.span, str.format(
+                    "`p?` matches a present optional, but this is `{}`",
+                    cx.show(ty),
+                ));
+                if tys.kind(ty) is .Result(_) {
+                    d.add_fix(
+                        "write `!`",
+                        source.Span(file: p.span.file, lo: p.span.hi - 1, hi: p.span.hi),
+                        "!",
+                    )
+                }
                 cx.s.emit(d);
                 cx.bind_unchecked(inner, ctx, binds);
                 return tir.mk_pat(ty, .Wild, p.span)
@@ -92,8 +116,17 @@ shape_pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty: Ty, ctx: PatCtx, binds
         }
         .Success(inner) => {
             .Result(_, ok) = tys.kind(ty) else {
-                d := diag.error(p.span, str.format("`p!` matches a successful result, but this is `{}`", cx.show(ty)));
-                if tys.kind(ty) is .Optional(_) { d.add_fix("write `?`", source.Span(file: p.span.file, lo: p.span.hi - 1, hi: p.span.hi), "?") }
+                d := diag.error(p.span, str.format(
+                    "`p!` matches a successful result, but this is `{}`",
+                    cx.show(ty),
+                ));
+                if tys.kind(ty) is .Optional(_) {
+                    d.add_fix(
+                        "write `?`",
+                        source.Span(file: p.span.file, lo: p.span.hi - 1, hi: p.span.hi),
+                        "?",
+                    )
+                }
                 cx.s.emit(d);
                 cx.bind_unchecked(inner, ctx, binds);
                 return tir.mk_pat(ty, .Wild, p.span)
@@ -105,13 +138,26 @@ shape_pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty: Ty, ctx: PatCtx, binds
 }
 
 /// The binding of `name` to a value of type `ty`, by the pattern at `span`.
-bind_pattern :: fn(cx: ^FnCx, name: ast.Ident, ty: Ty, ctx: PatCtx, binds: ^List(PatBind), span: source.Span) -> ^Pat needs Load {
+bind_pattern :: fn(
+    cx: ^FnCx,
+    name: ast.Ident,
+    ty: Ty,
+    ctx: PatCtx,
+    binds: ^List(PatBind),
+    span: source.Span,
+) -> ^Pat needs Load {
     if ctx is .IsTest {
-        cx.error(span, "a pattern on the right of `is` cannot bind names; use `if pattern = value`");
+        cx.error(
+            span,
+            "a pattern on the right of `is` cannot bind names; use `if pattern = value`",
+        );
         return tir.mk_pat(ty, .Wild, span)
     }
     if cx.names_constant(name.name) {
-        cx.error(span, str.format("`{}` is a constant, but a bare name in a pattern always binds a new name; compare with a guard instead (`x if x is {}`)", name.name, name.name))
+        cx.error(span, str.format(
+            "`{}` is a constant, but a bare name in a pattern always binds a new name; compare with a guard instead (`x if x is {}`)",
+            name.name, name.name,
+        ))
     }
     id := cx.new_local(name.name, ty, false, name.span);
     cx.locals[id].origin = .Pattern;
@@ -125,7 +171,13 @@ bind_pattern :: fn(cx: ^FnCx, name: ast.Ident, ty: Ty, ctx: PatCtx, binds: ^List
 }
 
 /// Pattern `p` against a value of type `ty`, without unwrapping `ty`.
-pattern_here :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds: ^List(PatBind)) -> ^Pat needs Load {
+pattern_here :: fn(
+    cx: ^FnCx,
+    p: ^const ast.Pattern,
+    ty0: Ty,
+    ctx: PatCtx,
+    binds: ^List(PatBind),
+) -> ^Pat needs Load {
     tys := &cx.s.tys;
     ty := cx.infer.resolve(cx.s, ty0);
     span := p.span;
@@ -136,14 +188,20 @@ pattern_here :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds
         .Present(_) => .Success(_) => cx.shape_pattern(p, ty, ctx, binds) or wild,
         .Null => {
             if tys.kind(ty) is not .Optional(_) {
-                cx.error(span, str.format("`null` matches only optionals, but this is `{}`", cx.show(ty)))
+                cx.error(span, str.format(
+                    "`null` matches only optionals, but this is `{}`",
+                    cx.show(ty),
+                ))
             }
             tir.mk_pat(ty, .Null, span)
         }
         .Lit(e) => cx.literal_pattern(e, ty, span),
         .Range(lo, hi, inclusive) => {
             if not cx.integer_pattern_ty(ty) {
-                cx.error(span, str.format("range patterns match integers, but this is `{}`", cx.show(ty)));
+                cx.error(span, str.format(
+                    "range patterns match integers, but this is `{}`",
+                    cx.show(ty),
+                ));
                 return wild
             }
             l := cx.pattern_int(lo, ty) or return wild;
@@ -155,7 +213,10 @@ pattern_here :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds
         }
         .Err(inner) => {
             .Result(err, _) = tys.kind(ty) else {
-                cx.error(span, str.format("`!p` matches the error of a result, but this is `{}`", cx.show(ty)));
+                cx.error(span, str.format(
+                    "`!p` matches the error of a result, but this is `{}`",
+                    cx.show(ty),
+                ));
                 return wild
             };
             ip := cx.pattern(inner, err, ctx, binds);
@@ -163,7 +224,10 @@ pattern_here :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds
         }
         .Tuple(args) => {
             .Tuple(elems, names) = tys.kind(ty) else {
-                cx.error(span, str.format("a tuple pattern needs a tuple, but this is `{}`", cx.show(ty)));
+                cx.error(span, str.format(
+                    "a tuple pattern needs a tuple, but this is `{}`",
+                    cx.show(ty),
+                ));
                 return wild
             };
             fields := cx.sub_patterns(args, elems, names, ctx, binds, span, false);
@@ -192,7 +256,10 @@ names_constant :: fn(cx: ^FnCx, name: string) -> bool needs Load {
         .Untyped(_) => true,
         .Const(t) => {
             tys := &cx.s.tys;
-            tys.is_integer(t) or tys.kind(t) is .Bool or t is tys.string_ty() or cx.s.union_variants(t) is not null
+            tys.is_integer(t)
+                or tys.kind(t) is .Bool
+                or t is tys.string_ty()
+                or cx.s.union_variants(t) is not null
         }
         _ => false,
     }
@@ -203,13 +270,19 @@ literal_pattern :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty, span: source.Span) 
     match e.kind {
         .Str(s) => {
             if ty is not tys.string_ty() {
-                cx.error(span, str.format("a string pattern needs a `string`, but this is `{}`", cx.show(ty)))
+                cx.error(span, str.format(
+                    "a string pattern needs a `string`, but this is `{}`",
+                    cx.show(ty),
+                ))
             }
             return tir.mk_pat(ty, .Const(tir.mk(ty, .Str(s.bytes), span)), span)
         }
         .Bool(b) => {
             if tys.kind(ty) is not .Bool {
-                cx.error(span, str.format("a boolean pattern needs a `bool`, but this is `{}`", cx.show(ty)))
+                cx.error(span, str.format(
+                    "a boolean pattern needs a `bool`, but this is `{}`",
+                    cx.show(ty),
+                ))
             }
             return tir.mk_pat(ty, .Const(tir.mk(ty, .Bool(b), span)), span)
         }
@@ -224,7 +297,10 @@ literal_pattern :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty, span: source.Span) 
         _ => {}
     }
     if not cx.integer_pattern_ty(ty) {
-        cx.error(span, str.format("an integer pattern needs an integer, but this is `{}`", cx.show(ty)));
+        cx.error(span, str.format(
+            "an integer pattern needs an integer, but this is `{}`",
+            cx.show(ty),
+        ));
         return tir.mk_pat(ty, .Wild, span)
     }
     v := cx.pattern_int(e, ty) or return tir.mk_pat(ty, .Wild, span);
@@ -293,7 +369,10 @@ const_pattern_value :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ?^Expr needs
     }
     v = cx.coerce(v, ty);
     if not (tys.is_integer(ty) or tys.kind(ty) is .Bool or ty is tys.string_ty()) {
-        cx.error(e.span, str.format("a constant pattern needs an integer, `bool` or string, not `{}`; compare with a guard", cx.show(ty)));
+        cx.error(e.span, str.format(
+            "a constant pattern needs an integer, `bool` or string, not `{}`; compare with a guard",
+            cx.show(ty),
+        ));
         return null
     }
     c := evaluate(cx.s, v, cx.s.fuel) or {
@@ -313,7 +392,16 @@ const_pattern_value :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ?^Expr needs
 }
 
 /// The sub-patterns of a tuple or struct pattern, by element index.
-sub_patterns :: fn(cx: ^FnCx, args: []const ast.PatArg, elems: []const Ty, names: []const string, ctx: PatCtx, binds: ^List(PatBind), span: source.Span, partial: bool) -> []tir.FieldPat needs Load {
+sub_patterns :: fn(
+    cx: ^FnCx,
+    args: []const ast.PatArg,
+    elems: []const Ty,
+    names: []const string,
+    ctx: PatCtx,
+    binds: ^List(PatBind),
+    span: source.Span,
+    partial: bool,
+) -> []tir.FieldPat needs Load {
     out := list(tir.FieldPat);
     next: usize = 0;
     all_positional := true;
@@ -339,21 +427,36 @@ sub_patterns :: fn(cx: ^FnCx, args: []const ast.PatArg, elems: []const Ty, names
         out.push(tir.FieldPat(index: idx.to(u32), pat: p))
     }
     if not partial and out.len < elems.len and all_positional {
-        cx.error(span, str.format("this pattern has {} elements, but the value has {}", out.len, elems.len))
+        cx.error(span, str.format(
+            "this pattern has {} elements, but the value has {}",
+            out.len, elems.len,
+        ))
     }
     out.items
 }
 
 /// `S(f: p, …)` against a value of type `ty`, where `t` is the struct type named by
 /// `path` (if it names one).
-struct_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, t0: ?Ty, args0: ?[]ast.PatArg, ty: Ty, ctx: PatCtx, binds: ^List(PatBind), span: source.Span) -> ^Pat needs Load {
+struct_pattern :: fn(
+    cx: ^FnCx,
+    path: ^const ast.Expr,
+    t0: ?Ty,
+    args0: ?[]ast.PatArg,
+    ty: Ty,
+    ctx: PatCtx,
+    binds: ^List(PatBind),
+    span: source.Span,
+) -> ^Pat needs Load {
     wild := tir.mk_pat(ty, .Wild, span);
     t := t0 or {
         cx.error(path.span, "expected a struct type");
         return wild
     };
     if t is not ty {
-        cx.error(span, str.format("this pattern is for `{}`, but the value is `{}`", cx.show(t), cx.show(ty)));
+        cx.error(span, str.format(
+            "this pattern is for `{}`, but the value is `{}`",
+            cx.show(t), cx.show(ty),
+        ));
         return wild
     }
     fields := cx.s.struct_fields(t) or {
@@ -361,7 +464,10 @@ struct_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, t0: ?Ty, args0: ?[]ast.Pa
         return wild
     };
     if h? = cx.hidden_field(t) {
-        cx.error(span, str.format("`{}` cannot be matched with a struct pattern outside its {}: its field `{}` is private (§3.3)", cx.show(t), h.owner, h.name));
+        cx.error(span, str.format(
+            "`{}` cannot be matched with a struct pattern outside its {}: its field `{}` is private (§3.3)",
+            cx.show(t), h.owner, h.name,
+        ));
         return wild
     }
     names := list(string);
@@ -396,7 +502,15 @@ struct_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, t0: ?Ty, args0: ?[]ast.Pa
     tir.mk_pat(ty, .Fields(fs), span)
 }
 
-path_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, args: ?[]ast.PatArg, ty: Ty, ctx: PatCtx, binds: ^List(PatBind), span: source.Span) -> ^Pat needs Load {
+path_pattern :: fn(
+    cx: ^FnCx,
+    path: ^const ast.Expr,
+    args: ?[]ast.PatArg,
+    ty: Ty,
+    ctx: PatCtx,
+    binds: ^List(PatBind),
+    span: source.Span,
+) -> ^Pat needs Load {
     wild := tir.mk_pat(ty, .Wild, span);
     // `.V` / `.V(…)`: a variant of the scrutinee's enum type.
     match path.kind {
@@ -404,7 +518,10 @@ path_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, args: ?[]ast.PatArg, ty: Ty
         .Field(base, name) => {
             if t? = cx.type_of_name(base) {
                 if t is not ty {
-                    cx.error(span, str.format("this pattern is for `{}`, but the value is `{}`", cx.show(t), cx.show(ty)));
+                    cx.error(span, str.format(
+                        "this pattern is for `{}`, but the value is `{}`",
+                        cx.show(t), cx.show(ty),
+                    ));
                     return wild
                 }
                 return cx.variant_pattern(t, name, args, ty, ctx, binds, span)
@@ -424,7 +541,10 @@ path_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, args: ?[]ast.PatArg, ty: Ty
             // `.A => x` and `.B => y` on the next line, without a `,`, read as one arm with
             // the patterns `.A` and `x.B`.
             if .Ident(id) = base.kind and cx.lookup_local(id.name) is not null {
-                d.add_note(str.format("`{}` is a value: is a `,` missing after the previous arm's body? A line break does not end an arm (§2.8)", id.name))
+                d.add_note(str.format(
+                    "`{}` is a value: is a `,` missing after the previous arm's body? A line break does not end an arm (§2.8)",
+                    id.name,
+                ))
             }
             cx.s.emit(d);
             wild
@@ -433,7 +553,15 @@ path_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, args: ?[]ast.PatArg, ty: Ty
         // `G(T)(f: p, …)`: a struct pattern of an instance of a generic struct.
         .Call(_) => {
             t := cx.resolve_ty(path);
-            cx.struct_pattern(path, if cx.s.tys.is_error(t) => null else t, args, ty, ctx, binds, span)
+            cx.struct_pattern(
+                path,
+                if cx.s.tys.is_error(t) => null else t,
+                args,
+                ty,
+                ctx,
+                binds,
+                span,
+            )
         }
         _ => {
             cx.error(path.span, "expected a variant, constant or struct pattern");
@@ -443,14 +571,26 @@ path_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, args: ?[]ast.PatArg, ty: Ty
 }
 
 /// `.V` / `.V(…)` for the variant `vname` of the enum type `u`.
-variant_pattern :: fn(cx: ^FnCx, u: Ty, vname: ast.Ident, args: ?[]ast.PatArg, ty: Ty, ctx: PatCtx, binds: ^List(PatBind), span: source.Span) -> ^Pat needs Load {
+variant_pattern :: fn(
+    cx: ^FnCx,
+    u: Ty,
+    vname: ast.Ident,
+    args: ?[]ast.PatArg,
+    ty: Ty,
+    ctx: PatCtx,
+    binds: ^List(PatBind),
+    span: source.Span,
+) -> ^Pat needs Load {
     wild := tir.mk_pat(ty, .Wild, span);
     uv := cx.s.union_variants(u) or {
         if cx.is_c_union(u) {
             cx.error(span, c_union_match(cx.s, u));
             return wild
         }
-        d := diag.error(span, str.format("`.{}` matches an enum variant, but this is `{}`", vname.name, cx.show(u)));
+        d := diag.error(span, str.format(
+            "`.{}` matches an enum variant, but this is `{}`",
+            vname.name, cx.show(u),
+        ));
         // Results and optionals have no variants; their patterns unwrap (§9.3).
         if vname.name in ("Ok", "Err") {
             d.add_note("a result is not an enum: match its error with `!e` (or `!.Variant`) and its success value with a plain pattern, as in `!e => …` and `v => …` (§9.3)")
@@ -477,15 +617,32 @@ variant_pattern :: fn(cx: ^FnCx, u: Ty, vname: ast.Ident, args: ?[]ast.PatArg, t
 
 /// The sub-pattern for the payload (of type `payload_ty`, if the variant has one) of
 /// `.V(…)`.
-payload_pattern :: fn(cx: ^FnCx, payload_ty: ?Ty, vname: ast.Ident, args0: ?[]ast.PatArg, ctx: PatCtx, binds: ^List(PatBind), span: source.Span) -> ?^Pat needs Load {
+payload_pattern :: fn(
+    cx: ^FnCx,
+    payload_ty: ?Ty,
+    vname: ast.Ident,
+    args0: ?[]ast.PatArg,
+    ctx: PatCtx,
+    binds: ^List(PatBind),
+    span: source.Span,
+) -> ?^Pat needs Load {
     pt := payload_ty or {
-        if args0 is not null { cx.error(span, str.format("variant `{}` has no payload", vname.name)) }
+        if args0 is not null {
+            cx.error(span, str.format("variant `{}` has no payload", vname.name))
+        }
         return null
     };
     args := args0 or {
         if ctx is not .IsTest {
-            d := diag.error(span, str.format("variant `{}` has a payload; write `.{}(_)` to ignore it", vname.name, vname.name));
-            d.add_fix("match any payload with `(_)`", source.Span(file: span.file, lo: span.hi, hi: span.hi), "(_)");
+            d := diag.error(span, str.format(
+                "variant `{}` has a payload; write `.{}(_)` to ignore it",
+                vname.name, vname.name,
+            ));
+            d.add_fix(
+                "match any payload with `(_)`",
+                source.Span(file: span.file, lo: span.hi, hi: span.hi),
+                "(_)",
+            );
             cx.s.emit(d)
         }
         return null
@@ -501,7 +658,12 @@ payload_pattern :: fn(cx: ^FnCx, payload_ty: ?Ty, vname: ast.Ident, args0: ?[]as
         fs := cx.sub_patterns(args, elems, names, ctx, binds, span, false);
         return tir.mk_pat(pt, .Fields(fs), span)
     }
-    if not one { cx.error(span, str.format("variant `{}` has a single payload; use one sub-pattern", vname.name)) }
+    if not one {
+        cx.error(span, str.format(
+            "variant `{}` has a single payload; use one sub-pattern",
+            vname.name,
+        ))
+    }
     if args.len is 0 { return tir.mk_pat(pt, .Wild, span) }
     cx.pattern(&args[0].pat, pt, ctx, binds)
 }
@@ -518,4 +680,7 @@ is_c_union :: fn(cx: ^const FnCx, t: Ty) -> bool {
 }
 
 /// The error for matching a value of untagged `union` type `t` (§5.11.1).
-c_union_match :: fn(s: ^Sema, t: Ty) -> string needs Alloc => str.format("`{}` is an untagged `union`: it has no tag, so it cannot be matched; read one of its fields instead (§5.11.1)", s.show(t))
+c_union_match :: fn(s: ^Sema, t: Ty) -> string needs Alloc => str.format(
+    "`{}` is an untagged `union`: it has no tag, so it cannot be matched; read one of its fields instead (§5.11.1)",
+    s.show(t),
+)

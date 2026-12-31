@@ -59,9 +59,7 @@ parse :: fn(toks: []const Spanned, end_pos: usize) -> CalcError!Stmt needs Alloc
         p.i = 2
     }
     value := try p.parse_binary(1);
-    if t? = p.peek() {
-        return !CalcError(kind: .UnexpectedToken, pos: t.pos)
-    }
+    if t? = p.peek() { return !CalcError(kind: .UnexpectedToken, pos: t.pos) }
     Stmt(target: target, target_pos: target_pos, value: value)
 }
 

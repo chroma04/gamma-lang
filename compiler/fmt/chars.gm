@@ -14,7 +14,8 @@ all_white :: fn(s: string) -> bool => utext.trim_start(s).len is 0
 trim_end :: fn(s: string) -> string => utext.trim_end(s)
 
 /// The number of leading characters of `line` that are white space.
-indent_of :: fn(line: string) -> usize => source.char_count(line[0..line.len - utext.trim_start(line).len])
+indent_of :: fn(line: string) -> usize =>
+    source.char_count(line[0..line.len - utext.trim_start(line).len])
 
 /// The text after the last line break in `s` (all of it if there is none).
 last_line :: fn(s: string) -> string {

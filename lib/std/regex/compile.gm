@@ -127,7 +127,15 @@ free_queue :: fn(q: ^Queue) needs Alloc {
 
 /// Compiles `pattern`, using the current allocator for the regex.
 pub compile :: fn(pattern: string) -> Error!Regex needs Alloc {
-    p := Parser(pat: pattern, pos: 0, nodes: list(Node), kids: list(u32), ranges: list(Range), names: list(Match), ngroups: 0);
+    p := Parser(
+        pat: pattern,
+        pos: 0,
+        nodes: list(Node),
+        kids: list(u32),
+        ranges: list(Range),
+        names: list(Match),
+        ngroups: 0,
+    );
     defer p.nodes.deinit();
     defer p.kids.deinit();
     errdefer p.ranges.deinit();
@@ -159,7 +167,27 @@ pub compile :: fn(pattern: string) -> Error!Regex needs Alloc {
     errdefer free(source);
     first: ?u8 = null;
     if .Char(ch) = prog[1] and ch < 0x80 { first = ch.wrap(u8) }
-    re := Regex(prog: prog, ranges: p.ranges, source: source, names: p.names, ngroups: usize(p.ngroups), a: a, b: b, stack: stack, work: work, slots: slots, first: first, alloc: Alloc.current(), use_dfa: false, rprog: list(Inst), classes: [256]u8(..0), stride: 0, high_gives_up: false, fwd: no_dfa(), rev: no_dfa());
+    re := Regex(
+        prog: prog,
+        ranges: p.ranges,
+        source: source,
+        names: p.names,
+        ngroups: usize(p.ngroups),
+        a: a,
+        b: b,
+        stack: stack,
+        work: work,
+        slots: slots,
+        first: first,
+        alloc: Alloc.current(),
+        use_dfa: false,
+        rprog: list(Inst),
+        classes: [256]u8(..0),
+        stride: 0,
+        high_gives_up: false,
+        fwd: no_dfa(),
+        rev: no_dfa(),
+    );
     errdefer re.rprog.deinit();
     if not has_assertion(prog.items) {
         rc := Compiler(nodes: p.nodes.items, kids: p.kids.items, prog: &re.rprog, reverse: true);

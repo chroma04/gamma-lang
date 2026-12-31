@@ -63,11 +63,21 @@ number :: fn(s: string) -> u64 needs Env + Err => str.parse_int(u64, s) or {
 
 /// Whether the C compiler `cc` runs, or if it is the native back end, builds for this system.
 installed :: fn(cc: string) -> bool needs Alloc + Proc {
-    if cc is runner.NATIVE { return (@target.arch is .X86_64 or @target.arch is .Aarch64) and @target.os is .Linux }
-    if cc is runner.NATIVE_WINDOWS { return installed("x86_64-w64-mingw32-gcc") and installed("wine") }
+    if cc is runner.NATIVE {
+        return (@target.arch is .X86_64 or @target.arch is .Aarch64) and @target.os is .Linux
+    }
+    if cc is runner.NATIVE_WINDOWS {
+        return installed("x86_64-w64-mingw32-gcc") and installed("wine")
+    }
     if cc is runner.NATIVE_WASI { return installed("wasmtime") and installed("wasm-opt") }
-    if cc is runner.NATIVE_A64 { return installed("aarch64-linux-gnu-gcc") and installed("qemu-aarch64") }
-    s := process.status([_]string(cc, "--version"), process.SpawnOptions(stdin: .Null, stdout: .Null, stderr: .Null)) or return false;
+    if cc is runner.NATIVE_A64 {
+        return installed("aarch64-linux-gnu-gcc") and installed("qemu-aarch64")
+    }
+    s := process.status(
+        [_]string(cc, "--version"),
+        process.SpawnOptions(stdin: .Null, stdout: .Null, stderr: .Null),
+    )
+        or return false;
     process.success(s)
 }
 
@@ -114,7 +124,9 @@ run :: fn() -> u8 needs Effects {
     while i < args.len {
         opt := args[i];
         step: usize = 2;
-        if opt is "--stop-first" or opt is "--oracle-only" or opt is "-h" or opt is "--help" { step = 1 }
+        if opt is "--stop-first" or opt is "--oracle-only" or opt is "-h" or opt is "--help" {
+            step = 1
+        }
         value := "";
         // `--mode=checked` is `--mode checked`, as for `gamma` itself.
         inline: ?string = null;
@@ -125,7 +137,11 @@ run :: fn() -> u8 needs Effects {
                 step = 1
             }
         }
-        known := opt in [_]string("--start", "--count", "--jobs", "-j", "--gamma", "--cc", "--mode", "--work", "--timeout", "--print", "--print-oracle", "--save", "--reduce");
+        known := opt
+            in [_]string(
+                "--start", "--count", "--jobs", "-j", "--gamma", "--cc", "--mode", "--work",
+                "--timeout", "--print", "--print-oracle", "--save", "--reduce",
+            );
         if v? = inline {
             if not known { usage_error(str.format("{} takes no value", opt)) }
             value = v
@@ -168,7 +184,13 @@ run :: fn() -> u8 needs Effects {
             }
             "--reduce" => {
                 ccs = installed_only(ccs, false);
-                cfg := runner.Config(gamma: gamma, ccs: ccs.items, mode: mode, work: work, timeout_s: if timeout < 20 => timeout else 20);
+                cfg := runner.Config(
+                    gamma: gamma,
+                    ccs: ccs.items,
+                    mode: mode,
+                    work: work,
+                    timeout_s: if timeout < 20 => timeout else 20,
+                );
                 reduce.reduce_file(&cfg, value);
                 return 0
             }
@@ -181,14 +203,24 @@ run :: fn() -> u8 needs Effects {
         i += step
     }
     if not fs.exists(gamma) {
-        eprint("difftest: {} not found; build it with `bootstrap/build.sh` or pass --gamma\n", gamma);
+        eprint(
+            "difftest: {} not found; build it with `bootstrap/build.sh` or pass --gamma\n",
+            gamma,
+        );
         return 2
     }
     ccs = installed_only(ccs, true);
     cache := path.join_alloc([_]string(work, "cache"));
     _ = fs.make_dir_all(cache);
     cfg := runner.Config(gamma: gamma, ccs: ccs.items, mode: mode, work: work, timeout_s: timeout);
-    shared := Shared(cfg: &cfg, next: start, end: start + count, keep_going: keep_going, oracle_only: oracle_only, print_lock: thread.mutex());
+    shared := Shared(
+        cfg: &cfg,
+        next: start,
+        end: start + count,
+        keep_going: keep_going,
+        oracle_only: oracle_only,
+        print_lock: thread.mutex(),
+    );
     workers := list(thread.Thread);
     for _ in 0..jobs {
         w := thread.spawn(worker, &shared) or {
@@ -200,7 +232,11 @@ run :: fn() -> u8 needs Effects {
     for w in workers { thread.join(w) }
     configs := list(u8);
     for cc in ccs { configs.write(", {}", cc) }
-    print("difftest: {} programs ({} trapped, {} rejected by the compiler), {} disagreements, {} dead-value oracle failures; configurations: interp (every check kept), interp-elided{}\n", shared.done, shared.trapped, shared.invalid, shared.mismatches, shared.oracle_failures, string(configs.items));
+    print(
+        "difftest: {} programs ({} trapped, {} rejected by the compiler), {} disagreements, {} dead-value oracle failures; configurations: interp (every check kept), interp-elided{}\n",
+        shared.done, shared.trapped, shared.invalid, shared.mismatches, shared.oracle_failures,
+        string(configs.items),
+    );
     if shared.mismatches > 0 or shared.invalid > 0 or shared.oracle_failures > 0 => 1 else 0
 }
 
@@ -243,7 +279,10 @@ worker :: fn(s: ^Shared) needs Sys {
             done := @atomic_add(&s.done, 1, .SeqCst) + 1;
             if done % 50 is 0 {
                 s.print_lock.lock();
-                eprint("difftest: {} programs, {} disagreements\n", done, @atomic_load(&s.mismatches, .SeqCst));
+                eprint("difftest: {} programs, {} disagreements\n", done, @atomic_load(
+                    &s.mismatches,
+                    .SeqCst,
+                ));
                 s.print_lock.unlock()
             }
         }
@@ -273,7 +312,10 @@ check_seed :: fn(s: ^Shared, seed: u64) needs Alloc + Clock + Err + Fs + Out + P
         // A program the compiler rejects is a bug of the generator (or of the compiler).
         if runner.rejected(base) {
             _ = @atomic_add(&s.invalid, 1, .SeqCst);
-            report(s, str.format("seed {}: rejected by the compiler ({})\n{}\n", seed, file, base.stderr));
+            report(s, str.format(
+                "seed {}: rejected by the compiler ({})\n{}\n",
+                seed, file, base.stderr,
+            ));
             return
         }
         if base.code is 134 { _ = @atomic_add(&s.trapped, 1, .SeqCst) }
@@ -283,7 +325,10 @@ check_seed :: fn(s: ^Shared, seed: u64) needs Alloc + Clock + Err + Fs + Out + P
             }
             who? => {
                 _ = @atomic_add(&s.mismatches, 1, .SeqCst);
-                report(s, str.format("seed {}: interp disagrees with {} ({})\n{}\n", seed, who, file, runner.describe(results.items)));
+                report(s, str.format(
+                    "seed {}: interp disagrees with {} ({})\n{}\n",
+                    seed, who, file, runner.describe(results.items),
+                ));
                 if not s.keep_going { @atomic_store(&s.stop, 1, .SeqCst) }
             }
         }
@@ -293,7 +338,11 @@ check_seed :: fn(s: ^Shared, seed: u64) needs Alloc + Clock + Err + Fs + Out + P
 /// Checks the dead-value oracle program of `seed` (`memory.gm`) in `dir`: whether the
 /// errors of `gamma check` are the ones the rules of §15.6 give, and whether each line it
 /// rejects uses ended memory every time it runs.
-check_oracle :: fn(s: ^Shared, seed: u64, dir: string) -> bool needs Alloc + Clock + Err + Fs + Out + Proc + Sys {
+check_oracle :: fn(
+    s: ^Shared,
+    seed: u64,
+    dir: string,
+) -> bool needs Alloc + Clock + Err + Fs + Out + Proc + Sys {
     c := memory.generate(seed);
     file := path.join_alloc([_]string(dir, "oracle.gm"));
     fs.write_all(file, c.oracle) or e => {
@@ -304,7 +353,10 @@ check_oracle :: fn(s: ^Shared, seed: u64, dir: string) -> bool needs Alloc + Clo
     lines := runner.error_lines(&o, file);
     problem := memory.verdict(&c, lines.items) or return true;
     _ = @atomic_add(&s.oracle_failures, 1, .SeqCst);
-    report(s, str.format("seed {}: dead-value oracle ({})\n{}{}{}\n", seed, file, problem, o.stdout, o.stderr));
+    report(s, str.format(
+        "seed {}: dead-value oracle ({})\n{}{}{}\n",
+        seed, file, problem, o.stdout, o.stderr,
+    ));
     if not s.keep_going { @atomic_store(&s.stop, 1, .SeqCst) }
     false
 }

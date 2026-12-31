@@ -60,11 +60,7 @@ num_float_int :: fn(x: f64, op: tir.Builtin) -> ?NumVal {
     neg := (raw >> 63) is 1;
     e := ((raw >> 52) & 0x7ff).bits(i64);
     man := raw & 0xF_FFFF_FFFF_FFFF;
-    if e is 0 {
-        e = 1
-    } else {
-        man |= u64(1) << 52
-    }
+    if e is 0 { e = 1 } else { man |= u64(1) << 52 }
     // x = man * 2^sh.
     sh := e - 1075;
     mag: u128 = 0;
@@ -92,11 +88,7 @@ num_float_int :: fn(x: f64, op: tir.Builtin) -> ?NumVal {
             .Floor => { up = neg and inexact }
             .Ceil => { up = not neg and inexact }
             .Round => {
-                if k >= 64 {
-                    up = false
-                } else {
-                    up = rem > half or (rem is half and q & 1 is 1)
-                }
+                if k >= 64 { up = false } else { up = rem > half or (rem is half and q & 1 is 1) }
             }
             _ => {}
         }
@@ -166,11 +158,7 @@ num_integral :: fn(x: f64) -> bool {
     raw := x.bits(u64);
     e := ((raw >> 52) & 0x7ff).bits(i64);
     man := raw & 0xF_FFFF_FFFF_FFFF;
-    if e is 0 {
-        e = 1
-    } else {
-        man |= u64(1) << 52
-    }
+    if e is 0 { e = 1 } else { man |= u64(1) << 52 }
     if man is 0 { return true }
     sh := e - 1075;
     if sh >= 0 { return true }

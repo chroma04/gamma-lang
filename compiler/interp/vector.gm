@@ -3,9 +3,19 @@
 
 /// A vector builtin on the argument values `v`, the types of the first two being `t0` and
 /// `t1`, giving a value of type `res_ty` in `dst`.
-vector_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0, t1: Ty, v: [][]u8, dst: []u8) -> Flow!() needs Run => match op {
+vector_builtin :: fn(
+    m: ^Machine,
+    span: source.Span,
+    op: tir.Builtin,
+    res_ty, t0, t1: Ty,
+    v: [][]u8,
+    dst: []u8,
+) -> Flow!() needs Run => match op {
     .LaneEq => .LaneNe => .LaneLt => .LaneLe => .LaneGt => .LaneGe => {
-        .Array(n, lane, _) = m.kind(t0) else return !m.trap(span, "internal error: a lane comparison of a value that is not a vector");
+        .Array(n, lane, _) = m.kind(t0) else return !m.trap(
+            span,
+            "internal error: a lane comparison of a value that is not a vector",
+        );
         if m.kind(lane) is .Int(false, 8) {
             byte_lanes(op, v[0], v[1], dst);
             return
@@ -26,7 +36,10 @@ vector_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0
         }
     }
     .ReduceSum => .ReduceMin => .ReduceMax => {
-        .Array(n, lane, _) = m.kind(t0) else return !m.trap(span, "internal error: a reduction of a value that is not a vector");
+        .Array(n, lane, _) = m.kind(t0) else return !m.trap(
+            span,
+            "internal error: a reduction of a value that is not a vector",
+        );
         sz := us(m.size(lane));
         mk := m.mark();
         acc := m.tmp(u64(sz));
@@ -83,7 +96,10 @@ vector_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0
         m.put_uint(dst, u128(c))
     }
     .Select => {
-        .Array(n, lane, _) = m.kind(t1) else return !m.trap(span, "internal error: a select of a value that is not a vector");
+        .Array(n, lane, _) = m.kind(t1) else return !m.trap(
+            span,
+            "internal error: a select of a value that is not a vector",
+        );
         sz := us(m.size(lane));
         dst.copy_from(v[2]);
         for i in 0..us(n) {
@@ -91,7 +107,10 @@ vector_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0
         }
     }
     .LaneMin => .LaneMax => .LaneAbs => {
-        .Array(n, lane, _) = m.kind(t0) else return !m.trap(span, "internal error: a lane operation on a value that is not a vector");
+        .Array(n, lane, _) = m.kind(t0) else return !m.trap(
+            span,
+            "internal error: a lane operation on a value that is not a vector",
+        );
         sz := us(m.size(lane));
         scalar: tir.Builtin = match op {
             .LaneMin => .Min,
@@ -103,20 +122,49 @@ vector_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0
         for i in 0..us(n) {
             args.truncate(0);
             for x in v { args.push(x[i * sz..(i + 1) * sz]) }
-            try m.apply_builtin(span, scalar, lane, lane, lane, args.items, dst[i * sz..(i + 1) * sz])
+            try m.apply_builtin(
+                span,
+                scalar,
+                lane,
+                lane,
+                lane,
+                args.items,
+                dst[i * sz..(i + 1) * sz],
+            )
         }
     }
     .LaneConvert => {
-        .Array(n, from, _) = m.kind(t0) else return !m.trap(span, "internal error: a conversion of a value that is not a vector");
-        .Array(_, to, _) = m.kind(res_ty) else return !m.trap(span, "internal error: a conversion to a value that is not a vector");
+        .Array(n, from, _) = m.kind(t0) else return !m.trap(
+            span,
+            "internal error: a conversion of a value that is not a vector",
+        );
+        .Array(_, to, _) = m.kind(res_ty) else return !m.trap(
+            span,
+            "internal error: a conversion to a value that is not a vector",
+        );
         fsz := us(m.size(from));
         tsz := us(m.size(to));
         how: tir.Builtin = if m.kind(to) is .Float(_) => .Round else .Convert;
-        for i in 0..us(n) { try m.convert(span, how, from, to, v[0][i * fsz..(i + 1) * fsz], dst[i * tsz..(i + 1) * tsz]) }
+        for i in 0..us(n) {
+            try m.convert(
+                span,
+                how,
+                from,
+                to,
+                v[0][i * fsz..(i + 1) * fsz],
+                dst[i * tsz..(i + 1) * tsz],
+            )
+        }
     }
     .LaneMap(lop) => {
-        .Array(n, from, _) = m.kind(t0) else return !m.trap(span, "internal error: a lane operation on a value that is not a vector");
-        .Array(_, to, _) = m.kind(res_ty) else return !m.trap(span, "internal error: a lane operation giving a value that is not a vector");
+        .Array(n, from, _) = m.kind(t0) else return !m.trap(
+            span,
+            "internal error: a lane operation on a value that is not a vector",
+        );
+        .Array(_, to, _) = m.kind(res_ty) else return !m.trap(
+            span,
+            "internal error: a lane operation giving a value that is not a vector",
+        );
         fsz := us(m.size(from));
         tsz := us(m.size(to));
         scalar := tir.lane_scalar(lop);
@@ -132,12 +180,17 @@ vector_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0
         }
     }
     .Shuffle(nv) => {
-        .Array(n, lane, _) = m.kind(t0) else return !m.trap(span, "internal error: a shuffle of a value that is not a vector");
+        .Array(n, lane, _) = m.kind(t0) else return !m.trap(
+            span,
+            "internal error: a shuffle of a value that is not a vector",
+        );
         sz := us(m.size(lane));
         ops := us(nv);
         for j in ops..v.len {
             k := us(m.get_u64(v[j]));
-            if k >= ops * us(n) { return !m.trap(span, "internal error: a shuffle index out of range") }
+            if k >= ops * us(n) {
+                return !m.trap(span, "internal error: a shuffle index out of range")
+            }
             src := v[k / us(n)];
             r := k % us(n);
             dst[(j - ops) * sz..(j - ops + 1) * sz].copy_from(src[r * sz..(r + 1) * sz])

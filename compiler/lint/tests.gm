@@ -44,7 +44,5 @@ test "levels start at the defaults and later settings win" {
 }
 
 test "every rule has a distinct name" {
-    for i in 0..RULE_COUNT {
-        assert(rule(RULES[i].name) is i)
-    }
+    for i in 0..RULE_COUNT { assert(rule(RULES[i].name) is i) }
 }

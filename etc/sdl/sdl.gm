@@ -21,8 +21,8 @@
 //!         while e? = sdl.poll() {
 //!             match e {
 //!                 .Quit => running = false,
-//!                 .KeyDown(k) => if k.code is sdl.KEY_ESCAPE { running = false },
-//!                 _ => {},
+//!                 .KeyDown(k) => if k.code is sdl.KEY_ESCAPE { running = false }
+//!                 _ => {}
 //!             }
 //!         }
 //!         for i in 0..pixels.len { pixels[i] = 0xff000000 | ((i.wrap(u32) *% 7 +% t) & 0xffffff) }
@@ -45,16 +45,19 @@ lib :: foreign "SDL2" {
     SDL_GetError :: fn() -> cstring
     SDL_SetHint :: fn(name: cstring, value: cstring) -> c.c_int
     SDL_setenv :: fn(name: cstring, value: cstring, overwrite: c.c_int) -> c.c_int
-    SDL_CreateWindow :: fn(title: cstring, x: c.c_int, y: c.c_int, w: c.c_int, h: c.c_int, flags: u32) -> ?rawptr
+    SDL_CreateWindow ::
+        fn(title: cstring, x: c.c_int, y: c.c_int, w: c.c_int, h: c.c_int, flags: u32) -> ?rawptr
     SDL_DestroyWindow :: fn(w: rawptr)
     SDL_SetWindowTitle :: fn(w: rawptr, title: cstring)
     SDL_SetWindowFullscreen :: fn(w: rawptr, flags: u32) -> c.c_int
     SDL_CreateRenderer :: fn(w: rawptr, index: c.c_int, flags: u32) -> ?rawptr
     SDL_DestroyRenderer :: fn(r: rawptr)
     SDL_RenderSetLogicalSize :: fn(r: rawptr, w: c.c_int, h: c.c_int) -> c.c_int
-    SDL_CreateTexture :: fn(r: rawptr, format: u32, access: c.c_int, w: c.c_int, h: c.c_int) -> ?rawptr
+    SDL_CreateTexture ::
+        fn(r: rawptr, format: u32, access: c.c_int, w: c.c_int, h: c.c_int) -> ?rawptr
     SDL_DestroyTexture :: fn(t: rawptr)
-    SDL_UpdateTexture :: fn(t: rawptr, rect: ?rawptr, pixels: [^]const u32, pitch: c.c_int) -> c.c_int
+    SDL_UpdateTexture ::
+        fn(t: rawptr, rect: ?rawptr, pixels: [^]const u32, pitch: c.c_int) -> c.c_int
     SDL_RenderClear :: fn(r: rawptr) -> c.c_int
     SDL_RenderCopy :: fn(r: rawptr, t: rawptr, src: ?rawptr, dst: ?rawptr) -> c.c_int
     SDL_RenderPresent :: fn(r: rawptr)
@@ -67,7 +70,13 @@ lib :: foreign "SDL2" {
     SDL_GetTicks64 :: fn() -> u64
     SDL_GetPerformanceCounter :: fn() -> u64
     SDL_GetPerformanceFrequency :: fn() -> u64
-    SDL_OpenAudioDevice :: fn(device: ?cstring, capture: c.c_int, want: ^const AudioSpec, have: ^AudioSpec, changes: c.c_int) -> u32
+    SDL_OpenAudioDevice :: fn(
+        device: ?cstring,
+        capture: c.c_int,
+        want: ^const AudioSpec,
+        have: ^AudioSpec,
+        changes: c.c_int,
+    ) -> u32
     SDL_CloseAudioDevice :: fn(dev: u32)
     SDL_PauseAudioDevice :: fn(dev: u32, pause: c.c_int)
     SDL_QueueAudio :: fn(dev: u32, data: [^]const f32, bytes: u32) -> c.c_int
@@ -141,20 +150,38 @@ pub Window :: struct {
 /// Opens a window for a `width` by `height` framebuffer, `scale` times as large on screen.
 /// The window can be resized; the picture keeps its proportions, with black bars. With
 /// `vsync`, `present` waits for the display's next refresh.
-pub open_window :: fn(title: string, width: u32, height: u32, scale: u32 = 1, vsync: bool = true) -> Error!Window needs Alloc + Sys {
+pub open_window :: fn(
+    title: string,
+    width: u32,
+    height: u32,
+    scale: u32 = 1,
+    vsync: bool = true,
+) -> Error!Window needs Alloc + Sys {
     _ = lib.SDL_SetHint(c"SDL_RENDER_SCALE_QUALITY", c"0");
     t := ffi.cstr(title);
     defer t.deinit();
-    w := lib.SDL_CreateWindow(t.ptr(), WINDOWPOS_CENTERED, WINDOWPOS_CENTERED,
-        (width * scale).to(c.c_int), (height * scale).to(c.c_int), WINDOW_RESIZABLE) or return !last_error();
+    w := lib.SDL_CreateWindow(
+        t.ptr(),
+        WINDOWPOS_CENTERED,
+        WINDOWPOS_CENTERED,
+        (width * scale).to(c.c_int),
+        (height * scale).to(c.c_int),
+        WINDOW_RESIZABLE,
+    )
+        or return !last_error();
     r := lib.SDL_CreateRenderer(w, -1, if vsync => 0x4 else 0) or {
         e := last_error();
         lib.SDL_DestroyWindow(w);
         return !e
     };
     _ = lib.SDL_RenderSetLogicalSize(r, width.to(c.c_int), height.to(c.c_int));
-    tex := lib.SDL_CreateTexture(r, PIXELFORMAT_ARGB8888, TEXTUREACCESS_STREAMING,
-        width.to(c.c_int), height.to(c.c_int)) or {
+    tex := lib.SDL_CreateTexture(
+        r,
+        PIXELFORMAT_ARGB8888,
+        TEXTUREACCESS_STREAMING,
+        width.to(c.c_int),
+        height.to(c.c_int),
+    ) or {
         e := last_error();
         lib.SDL_DestroyRenderer(r);
         lib.SDL_DestroyWindow(w);
@@ -165,7 +192,9 @@ pub open_window :: fn(title: string, width: u32, height: u32, scale: u32 = 1, vs
 
 /// Shows `pixels` (`width * height` of them, rows top to bottom, `0xAARRGGBB`) in the window.
 pub present :: fn(win: ^Window, pixels: []const u32) needs Sys {
-    if pixels.len < usize(win.width) * usize(win.height) { trap("sdl.present: framebuffer too small") }
+    if pixels.len < usize(win.width) * usize(win.height) {
+        trap("sdl.present: framebuffer too small")
+    }
     _ = lib.SDL_UpdateTexture(win.texture, null, pixels.ptr, (win.width * 4).to(c.c_int));
     _ = lib.SDL_RenderClear(win.renderer);
     _ = lib.SDL_RenderCopy(win.renderer, win.texture, null, null);
@@ -300,8 +329,13 @@ RawEvent :: union {
 
 key_of :: fn(k: KeyboardEvent) -> Key {
     m := k.modifiers;
-    Key(code: k.scancode.wrap(u32), repeat: k.repeat is not 0, shift: m & 0x3 is not 0,
-        ctrl: m & 0xc0 is not 0, alt: m & 0x300 is not 0)
+    Key(
+        code: k.scancode.wrap(u32),
+        repeat: k.repeat is not 0,
+        shift: m & 0x3 is not 0,
+        ctrl: m & 0xc0 is not 0,
+        alt: m & 0x300 is not 0,
+    )
 }
 
 /// The next input event, or `null` when none is waiting. Call it until `null` once a frame.
@@ -314,17 +348,17 @@ pub poll :: fn() -> ?Event needs Sys {
                 ev := raw.win.event;
                 if ev is 12 { return .Focus(true) }
                 if ev is 13 { return .Focus(false) }
-            },
+            }
             0x300 => return .KeyDown(key_of(raw.key)),
             0x301 => return .KeyUp(key_of(raw.key)),
             0x400 => {
                 m := raw.motion;
                 return .MouseMove(Motion(x: m.x, y: m.y, dx: m.xrel, dy: m.yrel))
-            },
+            }
             0x401 => return .MouseDown(raw.button.button),
             0x402 => return .MouseUp(raw.button.button),
             0x403 => return .Wheel(Scroll(x: raw.wheel.x, y: raw.wheel.y)),
-            _ => {},
+            _ => {}
         }
     }
     null
@@ -349,7 +383,8 @@ pub capture_mouse :: fn(on: bool) needs Sys {
 }
 
 /// The name of a key, such as `Left Ctrl`.
-pub key_name :: fn(code: u32) -> string needs Sys => ffi.view(lib.SDL_GetScancodeName(code.wrap(c.c_int)))
+pub key_name :: fn(code: u32) -> string needs Sys =>
+    ffi.view(lib.SDL_GetScancodeName(code.wrap(c.c_int)))
 
 /// Milliseconds since `init`.
 pub ticks :: fn() -> u64 needs Sys => lib.SDL_GetTicks64()
@@ -380,10 +415,19 @@ pub Audio :: struct {
 /// Opens the default sound output at about `rate` samples per second (the device may pick
 /// another rate: read `rate`). It starts playing at once; queue samples to hear them.
 pub open_audio :: fn(rate: u32 = 44100) -> Error!Audio needs Sys {
-    want := AudioSpec(freq: rate.to(c.c_int), format: AUDIO_F32SYS, channels: 1, silence: 0,
-        samples: 512, padding: 0, size: 0, callback: null, userdata: null);
+    want := AudioSpec(
+        freq: rate.to(c.c_int),
+        format: AUDIO_F32SYS,
+        channels: 1,
+        silence: 0,
+        samples: 512,
+        padding: 0,
+        size: 0,
+        callback: null,
+        userdata: null,
+    );
     have := want;
-    dev := lib.SDL_OpenAudioDevice(null, 0, &want, &have, 0x1);   // allow a different rate
+    dev := lib.SDL_OpenAudioDevice(null, 0, &want, &have, 0x1); // allow a different rate
     if dev is 0 { return !last_error() }
     lib.SDL_PauseAudioDevice(dev, 0);
     Audio(device: dev, rate: have.freq.to(u32))
@@ -401,13 +445,15 @@ pub queued :: fn(a: ^Audio) -> usize needs Sys => usize(lib.SDL_GetQueuedAudioSi
 pub clear :: fn(a: ^Audio) needs Sys => lib.SDL_ClearQueuedAudio(a.device)
 
 /// Pauses (`true`) or resumes playback.
-pub pause :: fn(a: ^Audio, paused: bool) needs Sys => lib.SDL_PauseAudioDevice(a.device, if paused => 1 else 0)
+pub pause :: fn(a: ^Audio, paused: bool) needs Sys =>
+    lib.SDL_PauseAudioDevice(a.device, if paused => 1 else 0)
 
 /// Closes the sound output.
 pub close_audio :: fn(a: ^Audio) needs Sys => lib.SDL_CloseAudioDevice(a.device)
 
 // Key codes: SDL scancodes, named for the key at that place on a US keyboard.
 pub KEY_A: u32 : 4
+
 pub KEY_B: u32 : 5
 pub KEY_C: u32 : 6
 pub KEY_D: u32 : 7

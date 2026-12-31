@@ -95,7 +95,9 @@ runnable :: fn(m: ^Machine, t: ^const ThreadRec, now: ?u64) -> bool => match t.s
     .Join(h) => m.threads.list[h].state is .Done,
     .Sleep(deadline) => now is not null and (now or 0) >= deadline,
     .Host(done) => @atomic_load(done, .Acquire) is not 0,
-    .Futex(seen, deadline) => seen is not m.threads.futex_seq or (deadline is not null and now is not null and (now or 0) >= (deadline or 0)),
+    .Futex(seen, deadline) =>
+        seen is not m.threads.futex_seq
+            or (deadline is not null and now is not null and (now or 0) >= (deadline or 0)),
     .Done => false,
 }
 
@@ -171,11 +173,21 @@ env_exit :: fn(m: ^Machine, code: u8) -> Flow!() {
 }
 
 /// The system services of threads and futexes; `vals` are the evaluated arguments.
-thread_op :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, vals: [][]u8, res: []u8) -> Flow!() needs Run {
+thread_op :: fn(
+    m: ^Machine,
+    span: source.Span,
+    op: tir.SysOp,
+    vals: [][]u8,
+    res: []u8,
+) -> Flow!() needs Run {
     match op {
         .ThreadSpawn => {
             addr := m.ptr_of(vals[0]);
-            f := m.fn_from_addr(addr) or return !m.trap(span, str.format("a thread started from an invalid function pointer {:#x}", addr));
+            f := m.fn_from_addr(addr)
+                or return !m.trap(span, str.format(
+                    "a thread started from an invalid function pointer {:#x}",
+                    addr,
+                ));
             arg := make(u8, vals[1].len.max(1));
             arg[0..vals[1].len].copy_from(vals[1]);
             id := m.threads.list.len.to(u32);
@@ -245,7 +257,13 @@ thread_main :: fn(m: ^Machine, f: u32, arg: []u8, span: source.Span) needs Run {
         if .Exit(c) = fl {
             if m.threads.exit is null { m.threads.exit = c }
         } else if m.threads.fatal is null {
-            t: ^Trap = if .Trap(x) = fl => x else new(Trap(message: "internal error: control flow left a thread", span: span, trace: list(TraceCall)));
+            t: ^Trap =
+                if .Trap(x) = fl => x
+                else new(Trap(
+                    message: "internal error: control flow left a thread",
+                    span: span,
+                    trace: list(TraceCall),
+                ));
             m.threads.fatal = t
         }
     };

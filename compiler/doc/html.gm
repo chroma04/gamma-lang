@@ -78,7 +78,9 @@ declaration_ids :: fn(m: ^const Module) -> []string needs Alloc {
         base := list(u8);
         for c in d.name {
             if c & 0xC0 is 0x80 { continue }
-            base.push(if c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c is '_' => c else '-')
+            base.push(
+                if c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c is '_' => c else '-',
+            )
         }
         id: string = base.items;
         n: u32 = 2;
@@ -116,7 +118,9 @@ html_index :: fn(title: string, modules: []const Module) -> string needs Alloc {
     body := list(u8);
     body.extend("<h1>");
     escape_into(title, &body);
-    body.extend("</h1>\n<table>\n<thead><tr><th>Module</th><th>Description</th></tr></thead>\n<tbody>\n");
+    body.extend(
+        "</h1>\n<table>\n<thead><tr><th>Module</th><th>Description</th></tr></thead>\n<tbody>\n",
+    );
     for m in modules {
         body.extend("<tr><td><a href=\"");
         escape_into(url_path(m.path), &body);

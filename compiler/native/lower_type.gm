@@ -39,7 +39,9 @@ lower_type_fn :: fn(g: ^Gen, kind: u8, t: Ty, sym: u32) needs Alloc {
 /// Whether the value of type `t` at `x` is less than the one at `y` (§7.5).
 less_at :: fn(b: ^Body, t: Ty, x, y: u32) -> u32 needs Alloc {
     g := b.g;
-    if g.rep_of(t) is .Scalar(_) or g.num_of(t) is not null { return b.ordered(t, .Lt, b.value_at(t, x), b.value_at(t, y)) }
+    if g.rep_of(t) is .Scalar(_) or g.num_of(t) is not null {
+        return b.ordered(t, .Lt, b.value_at(t, x), b.value_at(t, y))
+    }
     r := b.slot_bytes(8, 8);
     done := b.fresh();
     // The order is that of the first part that differs.
@@ -55,7 +57,9 @@ less_at :: fn(b: ^Body, t: Ty, x, y: u32) -> u32 needs Alloc {
     offs := g.s.layout(t).offsets;
     match g.kind_of(t) {
         .Tuple(elems, _) => {
-            for k, e in enumerate(elems) { if g.rep_of(e) is not .Unit { part(e, b.offset(x, offs[k]), b.offset(y, offs[k])) } }
+            for k, e in enumerate(elems) {
+                if g.rep_of(e) is not .Unit { part(e, b.offset(x, offs[k]), b.offset(y, offs[k])) }
+            }
             b.set_const(.I64, r, 0)
         }
         .Array(len, elem, _) => {
@@ -63,7 +67,11 @@ less_at :: fn(b: ^Body, t: Ty, x, y: u32) -> u32 needs Alloc {
             if g.kind_of(elem) is .Int(false, 8) {
                 b.set_mem(.I64, r, b.cmp_imm(.Lt, b.compare_bytes(x, y, b.int(len.to(i64))), 0))
             } else {
-                b.count_loop(b.int(len.to(i64)), fn(k: u32) needs Alloc => part(elem, b.element(x, k, size), b.element(y, k, size)));
+                b.count_loop(
+                    b.int(len.to(i64)),
+                    fn(k: u32) needs Alloc =>
+                        part(elem, b.element(x, k, size), b.element(y, k, size)),
+                );
                 b.set_const(.I64, r, 0)
             }
         }
@@ -82,12 +90,21 @@ less_at :: fn(b: ^Body, t: Ty, x, y: u32) -> u32 needs Alloc {
                 b.when_false(c, done);
                 b.set_mem(.I64, r, b.cmp_imm(.Lt, c, 0))
             } else {
-                b.count_loop(n, fn(k: u32) needs Alloc => part(elem, b.element(p, k, size), b.element(q, k, size)));
+                b.count_loop(
+                    n,
+                    fn(k: u32) needs Alloc =>
+                        part(elem, b.element(p, k, size), b.element(q, k, size)),
+                )
             }
         }
         .Adt(id, _) => match g.s.adts[id].kind {
-            .Union(tag, _) => b.set_mem(.I64, r, b.less_at(tag, b.offset(x, offs[0]), b.offset(y, offs[0]))),
-            .Struct(def) => if u? = def.bits { b.set_mem(.I64, r, b.less_at(u, x, y)) } else { b.set_const(.I64, r, 0) }
+            .Union(tag, _) =>
+                b.set_mem(.I64, r, b.less_at(tag, b.offset(x, offs[0]), b.offset(y, offs[0]))),
+            .Struct(def) => if u? = def.bits {
+                b.set_mem(.I64, r, b.less_at(u, x, y))
+            } else {
+                b.set_const(.I64, r, 0)
+            }
             _ => b.set_const(.I64, r, 0),
         }
         _ => b.set_const(.I64, r, 0),
@@ -131,12 +148,16 @@ mix_at :: fn(b: ^Body, t: Ty, a: u32, h0: u32, here: bool) -> u32 needs Alloc {
         .Scalar(_) => return b.mix(t, b.value_at(t, a), h0),
         .Mem => {}
     }
-    if not here and g.compare_cost(t) > INLINE_COMPARE { return b.call_c(g.type_fn(FN_HASH, t), .I64, [_]u32(b.canonical(t, a), h0)[..]) }
+    if not here and g.compare_cost(t) > INLINE_COMPARE {
+        return b.call_c(g.type_fn(FN_HASH, t), .I64, [_]u32(b.canonical(t, a), h0)[..])
+    }
     offs := g.s.layout(t).offsets;
     h := h0;
     match g.kind_of(t) {
         .Int(_) => return b.mix_word(b.mix_word(h, b.get_mem(.I64, a)), b.get_mem(.I64, a, 8)),
-        .Tuple(elems, _) => for k, e in enumerate(elems) { h = b.mix_at(e, b.offset(a, offs[k]), h, false) }
+        .Tuple(elems, _) => for k, e in enumerate(elems) {
+            h = b.mix_at(e, b.offset(a, offs[k]), h, false)
+        }
         .Array(len, elem, _) => return b.mix_elems(elem, a, b.int(len.to(i64)), h),
         .Slice(_, elem) => {
             n := b.get_usize(a, g.at.word);
@@ -171,7 +192,9 @@ mix_at :: fn(b: ^Body, t: Ty, a: u32, h0: u32, here: bool) -> u32 needs Alloc {
         .Adt(id, _) => match g.s.adts[id].kind {
             .Struct(def) => {
                 if u? = def.bits { return b.mix_at(u, a, h, false) }
-                for k, f in enumerate(def.fields) { h = b.mix_at(f.ty, b.offset(a, offs[k]), h, false) }
+                for k, f in enumerate(def.fields) {
+                    h = b.mix_at(f.ty, b.offset(a, offs[k]), h, false)
+                }
             }
             .Union(tag, variants) => {
                 r := b.slot_bytes(8, 8);
@@ -200,11 +223,17 @@ mix_at :: fn(b: ^Body, t: Ty, a: u32, h0: u32, here: bool) -> u32 needs Alloc {
 
 /// The state `h` with the `n` values of type `elem` at `p` mixed in.
 mix_elems :: fn(b: ^Body, elem: Ty, p, n, h: u32) -> u32 needs Alloc {
-    if b.g.kind_of(elem) is .Int(false, 8) { return b.call_rt("gm_nt_mix_bytes", .I64, [_]u32(h, p, n)[..]) }
+    if b.g.kind_of(elem) is .Int(false, 8) {
+        return b.call_rt("gm_nt_mix_bytes", .I64, [_]u32(h, p, n)[..])
+    }
     r := b.slot_bytes(8, 8);
     b.set_mem(.I64, r, h);
     size := b.g.size_of(elem);
-    b.count_loop(n, fn(k: u32) needs Alloc => b.set_mem(.I64, r, b.mix_at(elem, b.element(p, k, size), b.get_mem(.I64, r), false)));
+    b.count_loop(
+        n,
+        fn(k: u32) needs Alloc =>
+            b.set_mem(.I64, r, b.mix_at(elem, b.element(p, k, size), b.get_mem(.I64, r), false)),
+    );
     b.get_mem(.I64, r)
 }
 
@@ -290,7 +319,9 @@ desc :: fn(g: ^Gen, t: Ty) -> u32 needs Alloc {
         .Tuple(elems, names) => {
             v.kind = KIND_TUPLE;
             v.named = names.len > 0;
-            for k, e in enumerate(elems) { field(if names.len > 0 => g.m.text(names[k]) else NONE, offs[k], e) }
+            for k, e in enumerate(elems) {
+                field(if names.len > 0 => g.m.text(names[k]) else NONE, offs[k], e)
+            }
             v.nfields = u64(elems.len)
         }
         .Optional(inner) => {
@@ -318,7 +349,9 @@ desc :: fn(g: ^Gen, t: Ty) -> u32 needs Alloc {
                         bl := g.s.bits_layout(t) or @unreachable();
                         v.kind = KIND_BITS;
                         v.bits = g.s.field_bits(t);
-                        for k, f in enumerate(sd.fields) { field(g.m.text(f.name), u64(bl.fields[k].off), bl.fields[k].ty) }
+                        for k, f in enumerate(sd.fields) {
+                            field(g.m.text(f.name), u64(bl.fields[k].off), bl.fields[k].ty)
+                        }
                     }
                 }
                 .Union(tag, variants) => {
@@ -328,7 +361,13 @@ desc :: fn(g: ^Gen, t: Ty) -> u32 needs Alloc {
                     v.tag_size = g.size_of(tag);
                     v.bits = g.s.field_bits(tag);
                     v.tag_signed = g.s.tys.is_signed_integer(tag);
-                    for x in variants { v.variants.push((g.m.text(x.name), if p? = x.payload => g.desc(p) else NONE, (bigint.to_i128(x.tag) or 0).wrap(i64))) }
+                    for x in variants {
+                        v.variants.push((
+                            g.m.text(x.name),
+                            if p? = x.payload => g.desc(p) else NONE,
+                            (bigint.to_i128(x.tag) or 0).wrap(i64),
+                        ))
+                    }
                 }
                 .CUnion(_) => { v.name = g.m.text(str.format("<{}>", def.name)) }
             }

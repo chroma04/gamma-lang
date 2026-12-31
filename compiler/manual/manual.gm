@@ -98,7 +98,13 @@ heading :: fn(line: string, start: usize) -> ?Section {
     words := str.split_once(rest, " ") or return null;
     id := str.strip_suffix(words.before, ".") or words.before;
     if not is_section_id(id) { return null }
-    Section(id: id, title: str.trim(words.after), level: level, start: start, end: @max_value(usize))
+    Section(
+        id: id,
+        title: str.trim(words.after),
+        level: level,
+        start: start,
+        end: @max_value(usize),
+    )
 }
 
 /// Whether `s` is a section number: numbers joined by dots, or a capital letter (an
@@ -131,7 +137,9 @@ is_section_id :: fn(s: string) -> bool {
 normalize_id :: fn(text: string) -> string needs Alloc {
     s := str.trim(text);
     if after? = str.strip_prefix(s, "§") { s = str.trim_start(after) }
-    if after? = str.strip_prefix(s, "Appendix ") or str.strip_prefix(s, "appendix ") { s = str.trim_start(after) }
+    if after? = str.strip_prefix(s, "Appendix ") or str.strip_prefix(s, "appendix ") {
+        s = str.trim_start(after)
+    }
     if after? = str.strip_suffix(s, ".") { s = after }
     if s.len > 0 and s[0] in 'a'..='z' {
         out := list(u8);
@@ -156,11 +164,7 @@ section_text :: fn(text: string, s: Section) -> string {
     body := text[s.start..s.end];
     while true {
         trimmed := str.trim_end(body);
-        if cut? = str.strip_suffix(trimmed, "---") {
-            body = cut
-        } else {
-            return trimmed
-        }
+        if cut? = str.strip_suffix(trimmed, "---") { body = cut } else { return trimmed }
     }
 }
 
@@ -206,7 +210,12 @@ excerpt :: fn(line: string, at, len: usize) -> string needs Alloc {
     } else {
         while hi > at + len and is_continuation(line[hi]) { hi -= 1 }
     }
-    str.format("{}{}{}", if lo > 0 => "…" else "", str.trim(line[lo..hi]), if hi < line.len => "…" else "")
+    str.format(
+        "{}{}{}",
+        if lo > 0 => "…" else "",
+        str.trim(line[lo..hi]),
+        if hi < line.len => "…" else "",
+    )
 }
 
 EXCERPT_BEFORE: usize : 60
@@ -306,7 +315,10 @@ pub spec_command :: fn(args: []const string) -> u8 needs Alloc + Env + Err + Fs 
         status: u8 = 0;
         for n, id in enumerate(ids.items) {
             s := find(secs.items, id) or {
-                eprint("gamma: the specification has no section §{}; `gamma spec` lists them\n", id);
+                eprint(
+                    "gamma: the specification has no section §{}; `gamma spec` lists them\n",
+                    id,
+                );
                 status = 1;
                 continue
             };

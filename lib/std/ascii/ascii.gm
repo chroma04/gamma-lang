@@ -27,7 +27,8 @@ pub is_digit :: fn(c: u8) -> bool => c >= '0' and c <= '9'
 pub is_alnum :: fn(c: u8) -> bool => is_alpha(c) or is_digit(c)
 
 /// Whether `c` is ASCII whitespace: space, `\t`, `\n`, `\r`, `\v` or `\f`.
-pub is_space :: fn(c: u8) -> bool => c is ' ' or c is '\t' or c is '\n' or c is '\r' or c is 0x0b or c is 0x0c
+pub is_space :: fn(c: u8) -> bool =>
+    c is ' ' or c is '\t' or c is '\n' or c is '\r' or c is 0x0b or c is 0x0c
 
 /// Whether `c` is `A`-`Z`.
 pub is_upper :: fn(c: u8) -> bool => c >= 'A' and c <= 'Z'
@@ -36,7 +37,8 @@ pub is_upper :: fn(c: u8) -> bool => c >= 'A' and c <= 'Z'
 pub is_lower :: fn(c: u8) -> bool => c >= 'a' and c <= 'z'
 
 /// Whether `c` is `0`-`9`, `a`-`f` or `A`-`F`.
-pub is_hex_digit :: fn(c: u8) -> bool => is_digit(c) or (c >= 'a' and c <= 'f') or (c >= 'A' and c <= 'F')
+pub is_hex_digit :: fn(c: u8) -> bool =>
+    is_digit(c) or (c >= 'a' and c <= 'f') or (c >= 'A' and c <= 'F')
 
 /// Whether `c` is a visible character that is neither a letter nor a digit: one of
 /// ``!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~``.

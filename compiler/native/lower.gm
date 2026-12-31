@@ -25,8 +25,13 @@ pub Unsup :: struct {
     pub span: source.Span,
 }
 
-unsupported :: fn(span: source.Span, what: string) -> Unsup needs Alloc =>
-    Unsup(message: str.format("not supported by the native back end yet: {} (build with `--backend=c`)", what), span: span)
+unsupported :: fn(span: source.Span, what: string) -> Unsup needs Alloc => Unsup(
+    message: str.format(
+        "not supported by the native back end yet: {} (build with `--backend=c`)",
+        what,
+    ),
+    span: span,
+)
 
 /// The options of a build.
 pub Options :: struct {
@@ -221,7 +226,11 @@ passing :: fn(g: ^Gen, t: Ty) -> Passing needs Alloc {
         .Unit => return .Nothing,
         .Scalar(mt) => {
             // A pointer of a Safe build crosses with its capability.
-            if g.is_fat(t) { return .Words(dupe([_]Word(Word(off: 0, mt: .I64, n: 8), Word(off: 8, mt: .I64, n: 8))[..])) }
+            if g.is_fat(t) {
+                return .Words(dupe(
+                    [_]Word(Word(off: 0, mt: .I64, n: 8), Word(off: 8, mt: .I64, n: 8))[..],
+                ))
+            }
             return .Words(dupe([_]Word(Word(off: 0, mt: mt, n: mt_size(mt)))[..]))
         }
         .Mem => {}
@@ -229,7 +238,9 @@ passing :: fn(g: ^Gen, t: Ty) -> Passing needs Alloc {
     size := g.flight_size(t);
     if size > 16 { return .Address }
     out := list(Word);
-    if not g.has_caps(t) and g.scalars(t, 0, &out) and merge_words(&out) and out.len <= 2 { return .Words(out.items) }
+    if not g.has_caps(t) and g.scalars(t, 0, &out) and merge_words(&out) and out.len <= 2 {
+        return .Words(out.items)
+    }
     out.clear();
     out.push(Word(off: 0, mt: .I64, n: size.min(8)));
     if size > 8 { out.push(Word(off: 8, mt: .I64, n: size - 8)) }
@@ -248,34 +259,48 @@ scalars :: fn(g: ^Gen, t: Ty, off: u64, out: ^List(Word)) -> bool needs Alloc {
         }
         .Mem => {}
     }
-    push :: fn(at: u64, mt: Mt) needs Alloc { out.push(Word(off: off + at, mt: mt, n: mt_size(mt))) };
+    push :: fn(at: u64, mt: Mt) needs Alloc {
+        out.push(Word(off: off + at, mt: mt, n: mt_size(mt)))
+    };
     offs := g.s.layout(t).offsets;
     match g.kind_of(t) {
-        .Int(_) => for k in 0..g.size_of(t) / 8 { push(k * 8, .I64) },
-        .Fn(_) => .Handler(_) => .Slice(_) => .Cont(_) => for k in 0..g.size_of(t) / g.at.word { push(k * g.at.word, g.ptr_mt()) },
+        .Int(_) => for k in 0..g.size_of(t) / 8 { push(k * 8, .I64) }
+        .Fn(_) => .Handler(_) => .Slice(_) => .Cont(_) => for k in 0..g.size_of(t) / g.at.word {
+            push(k * g.at.word, g.ptr_mt())
+        }
         .Array(len, elem, _) => {
             if len > 8 { return false }
             n := g.size_of(elem);
-            for k in 0..len { if not g.scalars(elem, off + k * n, out) { return false } }
+            for k in 0..len {
+                if not g.scalars(elem, off + k * n, out) { return false }
+            }
         }
-        .Tuple(elems, _) => for k, e in enumerate(elems) { if not g.scalars(e, off + offs[k], out) { return false } }
+        .Tuple(elems, _) => for k, e in enumerate(elems) {
+            if not g.scalars(e, off + offs[k], out) { return false }
+        }
         .Optional(inner) => {
             if not g.scalars(inner, off, out) { return false }
             push(offs[1], .U8)
         }
         .Result(err, ok) => {
             push(offs[0], .U8);
-            if not g.scalars(err, off + offs[1], out) or not g.scalars(ok, off + offs[1], out) { return false }
+            if not g.scalars(err, off + offs[1], out) or not g.scalars(ok, off + offs[1], out) {
+                return false
+            }
         }
         .Adt(id, _) => match g.s.adts[id].kind {
             .Struct(def) => {
                 if u? = def.bits { return g.scalars(u, off, out) }
                 if def.packed { return false }
-                for k, f in enumerate(def.fields) { if not g.scalars(f.ty, off + offs[k], out) { return false } }
+                for k, f in enumerate(def.fields) {
+                    if not g.scalars(f.ty, off + offs[k], out) { return false }
+                }
             }
             .Union(tag, variants) => {
                 if not g.scalars(tag, off + offs[0], out) { return false }
-                for v in variants { if p? = v.payload and not g.scalars(p, off + offs[1], out) { return false } }
+                for v in variants {
+                    if p? = v.payload and not g.scalars(p, off + offs[1], out) { return false }
+                }
             }
             .CUnion(_) => return false,
         }
@@ -286,7 +311,9 @@ scalars :: fn(g: ^Gen, t: Ty, off: u64, out: ^List(Word)) -> bool needs Alloc {
 
 /// Joins the pieces that overlap, sorted by offset. False if one does not fit a register.
 merge_words :: fn(ws: ^List(Word)) -> bool needs Alloc {
-    ws.items.sort_by(fn(a, b: ^const Word) -> bool => a.off < b.off or (a.off is b.off and a.n > b.n));
+    ws.items.sort_by(
+        fn(a, b: ^const Word) -> bool => a.off < b.off or (a.off is b.off and a.n > b.n),
+    );
     out := list(Word);
     for w in ws {
         n := out.len;
@@ -471,13 +498,17 @@ int :: fn(b: ^Body, v: i64) -> u32 needs Alloc => b.add(Ins(op: .Iconst, imm: v)
 op2 :: fn(b: ^Body, op: Op, x: u32, y: u32) -> u32 needs Alloc => b.add(Ins(op: op, a: x, b: y))
 
 /// `x op imm`, for a number that fits in 32 bits.
-op_imm :: fn(b: ^Body, op: Op, x: u32, imm: i64) -> u32 needs Alloc => b.add(Ins(op: op, a: x, imm: imm))
+op_imm :: fn(b: ^Body, op: Op, x: u32, imm: i64) -> u32 needs Alloc =>
+    b.add(Ins(op: op, a: x, imm: imm))
 
-cmp :: fn(b: ^Body, cc: Cc, x: u32, y: u32) -> u32 needs Alloc => b.add(Ins(op: .Cmp, cc: cc, a: x, b: y))
+cmp :: fn(b: ^Body, cc: Cc, x: u32, y: u32) -> u32 needs Alloc =>
+    b.add(Ins(op: .Cmp, cc: cc, a: x, b: y))
 
-cmp_imm :: fn(b: ^Body, cc: Cc, x: u32, imm: i64) -> u32 needs Alloc => if fits32(imm) => b.add(Ins(op: .Cmp, cc: cc, a: x, imm: imm)) else b.cmp(cc, x, b.int(imm))
+cmp_imm :: fn(b: ^Body, cc: Cc, x: u32, imm: i64) -> u32 needs Alloc =>
+    if fits32(imm) => b.add(Ins(op: .Cmp, cc: cc, a: x, imm: imm)) else b.cmp(cc, x, b.int(imm))
 
-choose :: fn(b: ^Body, c: u32, x: u32, y: u32, ty: Mt = .I64) -> u32 needs Alloc => b.add(Ins(op: .Sel, ty: ty, a: x, b: y, c: c))
+choose :: fn(b: ^Body, c: u32, x: u32, y: u32, ty: Mt = .I64) -> u32 needs Alloc =>
+    b.add(Ins(op: .Sel, ty: ty, a: x, b: y, c: c))
 
 /// The address of slot `s`.
 slot_addr :: fn(b: ^Body, s: u32) -> u32 needs Alloc => b.add(Ins(op: .Slot, x: s))
@@ -513,21 +544,28 @@ set_mem :: fn(b: ^Body, mt: Mt, a: u32, v: u32, off: u64 = 0) needs Alloc {
             _ = b.add(Ins(op: .Store, ty: mt, a: p, c: v));
             b.flight_clear(p, d, m, mt_size(mt))
         }
-        .Cap(_) => b.put_bytes(p, mt_size(mt), fn(at: u32) needs Alloc { _ = b.add(Ins(op: .Store, ty: mt, a: at, c: v)) }),
+        .Cap(_) => b.put_bytes(p, mt_size(mt), fn(at: u32) needs Alloc {
+            _ = b.add(Ins(op: .Store, ty: mt, a: at, c: v))
+        }),
     }
 }
 
 /// The pointer or `usize` at `off` bytes past `a`.
-get_usize :: fn(b: ^Body, a: u32, off: u64 = 0) -> u32 needs Alloc => b.get_mem(b.g.ptr_mt(), a, off)
+get_usize :: fn(b: ^Body, a: u32, off: u64 = 0) -> u32 needs Alloc =>
+    b.get_mem(b.g.ptr_mt(), a, off)
 
-set_usize :: fn(b: ^Body, a: u32, v: u32, off: u64 = 0) needs Alloc => b.set_mem(b.g.ptr_mt(), a, v, off)
+set_usize :: fn(b: ^Body, a: u32, v: u32, off: u64 = 0) needs Alloc =>
+    b.set_mem(b.g.ptr_mt(), a, v, off)
 
 /// Stores the constant `v`.
-set_const :: fn(b: ^Body, mt: Mt, a: u32, v: i64, off: u64 = 0) needs Alloc => b.set_mem(mt, a, b.int(v), off)
+set_const :: fn(b: ^Body, mt: Mt, a: u32, v: i64, off: u64 = 0) needs Alloc =>
+    b.set_mem(mt, a, b.int(v), off)
 
 copy_mem :: fn(b: ^Body, dst: u32, src: u32, n: u64) needs Alloc {
     if n is 0 or dst is src { return }
-    if b.side_of(dst) is not .None or b.side_of(src) is not .None { return b.copy_sided(dst, src, n) }
+    if b.side_of(dst) is not .None or b.side_of(src) is not .None {
+        return b.copy_sided(dst, src, n)
+    }
     _ = b.add(Ins(op: .MemCopy, a: dst, b: src, imm: n.to(i64)))
 }
 
@@ -537,7 +575,8 @@ zero_mem :: fn(b: ^Body, dst: u32, n: u64) needs Alloc {
 }
 
 /// A new stack slot for a value of type `t`; its address.
-temp_slot :: fn(b: ^Body, t: Ty) -> u32 needs Alloc => b.in_flight(t, b.slot_bytes(b.g.flight_size(t), b.g.flight_align(t)))
+temp_slot :: fn(b: ^Body, t: Ty) -> u32 needs Alloc =>
+    b.in_flight(t, b.slot_bytes(b.g.flight_size(t), b.g.flight_align(t)))
 
 slot_bytes :: fn(b: ^Body, size: u64, align: u64) -> u32 needs Alloc =>
     b.slot_addr(b.f.new_slot(size, align))
@@ -562,7 +601,9 @@ clean :: fn(b: ^Body, t: Ty, v: u32) -> u32 needs Alloc {
 /// `v` cut to `n.bits` bits and extended by its sign.
 normal :: fn(b: ^Body, n: Num, v: u32) -> u32 needs Alloc {
     if n.bits >= 64 { return v }
-    if n.bits in (8, 16, 32) { return b.add(Ins(op: .Ext, ty: int_mt(n.signed, u64(n.bits) / 8), a: v)) }
+    if n.bits in (8, 16, 32) {
+        return b.add(Ins(op: .Ext, ty: int_mt(n.signed, u64(n.bits) / 8), a: v))
+    }
     k := 64 - i64(n.bits);
     if not n.signed and n.bits < 32 { return b.op_imm(.And, v, (i64(1) << n.bits) - 1) }
     x := b.op_imm(.Shl, v, k);
@@ -657,12 +698,24 @@ is_zero :: fn(b: ^const Body, v: u32) -> bool => const_of(&b.f, v) is 0
 // ---------------------------------------------------------------------------------
 
 /// A new site for a trap at `span`.
-site :: fn(b: ^Body, kind: SiteKind, msg: string, span: source.Span, arg: u32 = 0) -> u32 needs Alloc {
+site :: fn(
+    b: ^Body,
+    kind: SiteKind,
+    msg: string,
+    span: source.Span,
+    arg: u32 = 0,
+) -> u32 needs Alloc {
     m := if msg.len is 0 => NONE else b.g.m.text(msg);
     b.site_sym(kind, m, span, arg)
 }
 
-site_sym :: fn(b: ^Body, kind: SiteKind, msg: u32, span: source.Span, arg: u32 = 0) -> u32 needs Alloc {
+site_sym :: fn(
+    b: ^Body,
+    kind: SiteKind,
+    msg: u32,
+    span: source.Span,
+    arg: u32 = 0,
+) -> u32 needs Alloc {
     l := b.g.where_is(span);
     b.f.sites.push(Site(kind: kind, msg: msg, file: l.file, line: l.line, col: l.col, arg: arg));
     (b.f.sites.len - 1).to(u32)
@@ -694,14 +747,20 @@ trap_cmp :: fn(b: ^Body, cc: Cc, x: u32, y: u32, msg: string, span: source.Span)
 }
 
 trap_imm :: fn(b: ^Body, cc: Cc, x: u32, imm: i64, msg: string, span: source.Span) needs Alloc {
-    if fits32(imm) { _ = b.add(Ins(op: .Check, cc: cc, a: x, imm: imm, x: b.site(.Msg, msg, span))) } else { b.trap_cmp(cc, x, b.int(imm), msg, span) }
+    if fits32(imm) {
+        _ = b.add(Ins(op: .Check, cc: cc, a: x, imm: imm, x: b.site(.Msg, msg, span)))
+    } else {
+        b.trap_cmp(cc, x, b.int(imm), msg, span)
+    }
 }
 
 /// Traps with `msg` if `v` is not 0.
-trap_true :: fn(b: ^Body, v: u32, msg: string, span: source.Span) needs Alloc => b.trap_imm(.Ne, v, 0, msg, span)
+trap_true :: fn(b: ^Body, v: u32, msg: string, span: source.Span) needs Alloc =>
+    b.trap_imm(.Ne, v, 0, msg, span)
 
 /// Traps always.
-trap_now :: fn(b: ^Body, msg: string, span: source.Span) needs Alloc => b.end(Ins(op: .Trap, x: b.site(.Msg, msg, span)))
+trap_now :: fn(b: ^Body, msg: string, span: source.Span) needs Alloc =>
+    b.end(Ins(op: .Trap, x: b.site(.Msg, msg, span)))
 
 /// A call of `sym` with the words `args`; the value has type `ty`.
 call_c :: fn(b: ^Body, sym: u32, ty: Mt, args: []const u32) -> u32 needs Alloc {
@@ -735,7 +794,9 @@ call_rt :: fn(b: ^Body, name: string, ty: Mt, args: []const u32) -> u32 needs Al
 packs_args :: fn(b: ^const Body) -> bool => b.g.opts.os is .MacOS and b.g.opts.arch is .A64
 
 /// The same without a value.
-do_rt :: fn(b: ^Body, name: string, args: []const u32) needs Alloc { _ = b.call_rt(name, .None, args) }
+do_rt :: fn(b: ^Body, name: string, args: []const u32) needs Alloc {
+    _ = b.call_rt(name, .None, args)
+}
 
 /// Whether C calls are those of Windows on x86-64.
 is_win64 :: fn(o: ^const Options) -> bool => o.os is .Windows and o.arch is .X64
@@ -795,7 +856,9 @@ debug_fn :: fn(b: ^Body, f: u32) needs Alloc {
     x := DebugFn(sym: b.f.sym, fid: f, slot: NONE, indirect: false);
     if g.locals_shown() {
         i := &b.f.ins[b.frame_addr];
-        if i.op is .Slot { x.slot = i.x } else {
+        if i.op is .Slot {
+            x.slot = i.x
+        } else {
             // It has the frame of another.
             x.indirect = true;
             x.slot = b.f.new_slot(8, 8);

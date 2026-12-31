@@ -91,7 +91,12 @@ vec_fill :: fn(fg: ^FnGen, t: Ty, x: string) -> string needs sema.Load {
 /// A value of type `res_t` (a vector or a scalar accumulator is built by the caller)
 /// whose lane `i` is `f(i)` for each of `n` lanes; `f` returns a C expression of the lane
 /// type of `res_t`, which may use the loop index.
-vec_lane_loop :: fn(fg: ^FnGen, res_t: Ty, n: u64, f: fn(i: string) -> Unsup!string needs sema.Load) -> Unsup!string needs sema.Load {
+vec_lane_loop :: fn(
+    fg: ^FnGen,
+    res_t: Ty,
+    n: u64,
+    f: fn(i: string) -> Unsup!string needs sema.Load,
+) -> Unsup!string needs sema.Load {
     p := vec_parts(fg, res_t);
     ce := fg.g.ty.cty(p.lane);
     res := fg.tmp_uninit(res_t);
@@ -106,13 +111,25 @@ vec_lane_loop :: fn(fg: ^FnGen, res_t: Ty, n: u64, f: fn(i: string) -> Unsup!str
 }
 
 /// Lane `i` of the vector whose address is `p`, as a temporary of the lane type.
-vec_lane_at :: fn(fg: ^FnGen, lane: Ty, bytes: u64, p: string, i: string) -> string needs sema.Load {
+vec_lane_at :: fn(
+    fg: ^FnGen,
+    lane: Ty,
+    bytes: u64,
+    p: string,
+    i: string,
+) -> string needs sema.Load {
     ce := fg.g.ty.cty(lane);
     fg.tmp(lane, str.format("GM_LD({}, {} + {} * {})", ce, p, i, bytes))
 }
 
 /// The unary operator `op` on the vector `v` of type `t`; traps report `span`.
-vector_unary_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.UnOp, v: string) -> Unsup!string needs sema.Load {
+vector_unary_value :: fn(
+    fg: ^FnGen,
+    span: source.Span,
+    t: Ty,
+    op: tir.UnOp,
+    v: string,
+) -> Unsup!string needs sema.Load {
     vp := vec_parts(fg, t);
     n := vp.n;
     lane := vp.lane;
@@ -145,14 +162,22 @@ vector_unary_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.UnOp, v: 
 
 /// The binary operator `op` on the vector `a` (of type `t`) and `b` (a vector of type `t`,
 /// or the scalar amount of a shift); traps report `span`.
-vector_binary_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.BinOp, a: string, b: string) -> Unsup!string needs sema.Load {
+vector_binary_value :: fn(
+    fg: ^FnGen,
+    span: source.Span,
+    t: Ty,
+    op: tir.BinOp,
+    a: string,
+    b: string,
+) -> Unsup!string needs sema.Load {
     vp := vec_parts(fg, t);
     n := vp.n;
     lane := vp.lane;
     bytes := vp.bytes;
     checks := fg.g.opts.checks;
     checked: bool = match op {
-        .Add(f) => .Sub(f) => .Mul(f) => f is .Sat or (f is .Checked and fg.g.ty.is_integer(lane) and checks),
+        .Add(f) => .Sub(f) => .Mul(f) =>
+            f is .Sat or (f is .Checked and fg.g.ty.is_integer(lane) and checks),
         .Shl(_) => .Shr => checks,
         _ => false,
     };
@@ -212,7 +237,13 @@ vector_binary_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.BinOp, a
 }
 
 /// A lane-wise comparison of `a` and `b` (C vectors of type `t`) as a mask value.
-vec_compare_mask :: fn(fg: ^FnGen, t: Ty, sym: string, a: string, b: string) -> string needs sema.Load {
+vec_compare_mask :: fn(
+    fg: ^FnGen,
+    t: Ty,
+    sym: string,
+    a: string,
+    b: string,
+) -> string needs sema.Load {
     vp := vec_parts(fg, t);
     tys := &fg.g.ty.s.tys;
     bool_ty := fg.g.ty.bool_ty();
@@ -220,7 +251,10 @@ vec_compare_mask :: fn(fg: ^FnGen, t: Ty, sym: string, a: string, b: string) -> 
     m8 := vec_ty(fg, vp.n, bool_ty, null);
     c := str.format("c{}", fg.fresh());
     fg.linef("{} {} = ({})({} {} {});", wide, c, wide, a, sym, b);
-    fg.vec_store(tys.simd(vp.n, bool_ty), str.format("(__builtin_convertvector({}, {}) & 1)", c, m8))
+    fg.vec_store(
+        tys.simd(vp.n, bool_ty),
+        str.format("(__builtin_convertvector({}, {}) & 1)", c, m8),
+    )
 }
 
 /// The lanes of `a` where the mask `m` (a C vector of bytes) is set, else of `b` (C
@@ -237,16 +271,27 @@ vec_blend :: fn(fg: ^FnGen, t: Ty, m: string, a: string, b: string) -> string ne
 
 /// Whether `op` is a vector builtin (`vector_builtin_values`).
 is_vector_builtin :: fn(op: tir.Builtin) -> bool => match op {
-    .LaneEq => .LaneNe => .LaneLt => .LaneLe => .LaneGt => .LaneGe => .ReduceSum => .ReduceMin => .ReduceMax => true,
-    .MaskAll => .MaskAny => .MaskCount => .MaskFirst => .Select => .LaneMin => .LaneMax => .LaneAbs => .LaneConvert => .LaneMap(_) => true,
+    .LaneEq => .LaneNe => .LaneLt => .LaneLe => .LaneGt => .LaneGe => .ReduceSum => .ReduceMin =>
+        .ReduceMax => true,
+    .MaskAll => .MaskAny => .MaskCount => .MaskFirst => .Select => .LaneMin => .LaneMax =>
+        .LaneAbs => .LaneConvert => .LaneMap(_) => true,
     .Shuffle(_) => .Swizzle => .VecLoad => .VecStore => true,
     _ => false,
 }
 
 /// Vector builtin `op` (`is_vector_builtin`) of result type `t` on `vals` (of types `tys`;
 /// a shuffle's lane indexes are `lanes`, not among them); traps report `span`.
-vector_builtin_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys: []const Ty, vals: []const string, lanes: []const u64) -> Unsup!string needs sema.Load => match op {
-    .LaneEq => .LaneNe => .LaneLt => .LaneLe => .LaneGt => .LaneGe => fg.vec_compare(op, tys[0], vals[0], vals[1]),
+vector_builtin_values :: fn(
+    fg: ^FnGen,
+    span: source.Span,
+    t: Ty,
+    op: tir.Builtin,
+    tys: []const Ty,
+    vals: []const string,
+    lanes: []const u64,
+) -> Unsup!string needs sema.Load => match op {
+    .LaneEq => .LaneNe => .LaneLt => .LaneLe => .LaneGt => .LaneGe =>
+        fg.vec_compare(op, tys[0], vals[0], vals[1]),
     .ReduceSum => .ReduceMin => .ReduceMax => try fg.vec_reduce(span, op, tys[0], vals[0]),
     .MaskAll => .MaskAny => .MaskCount => fg.vec_mask_test(t, op, tys[0], vals[0]),
     .MaskFirst => fg.vec_mask_first(t, tys[0], vals[0]),
@@ -259,7 +304,13 @@ vector_builtin_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builti
     _ => fg.vec_load_store(span, t, op, tys, vals),
 }
 
-vec_compare :: fn(fg: ^FnGen, op: tir.Builtin, t: Ty, a: string, b: string) -> string needs sema.Load {
+vec_compare :: fn(
+    fg: ^FnGen,
+    op: tir.Builtin,
+    t: Ty,
+    a: string,
+    b: string,
+) -> string needs sema.Load {
     va := fg.vec_load(t, a);
     vb := fg.vec_load(t, b);
     sym: string = match op {
@@ -273,7 +324,13 @@ vec_compare :: fn(fg: ^FnGen, op: tir.Builtin, t: Ty, a: string, b: string) -> s
     fg.vec_compare_mask(t, sym, va, vb)
 }
 
-vec_reduce :: fn(fg: ^FnGen, span: source.Span, op: tir.Builtin, t: Ty, v: string) -> Unsup!string needs sema.Load {
+vec_reduce :: fn(
+    fg: ^FnGen,
+    span: source.Span,
+    op: tir.Builtin,
+    t: Ty,
+    v: string,
+) -> Unsup!string needs sema.Load {
     vp := vec_parts(fg, t);
     lane := vp.lane;
     if op is .ReduceSum and vp.n <= 16 and (fg.g.ty.is_float(lane) or not fg.g.opts.checks) {
@@ -320,7 +377,13 @@ vec_reduce :: fn(fg: ^FnGen, span: source.Span, op: tir.Builtin, t: Ty, v: strin
 /// is read as whole words (at most eight bytes each, at most eight words), so that the
 /// test is a few word operations rather than a loop over the lanes. A mask of 16 lanes or
 /// more is read as bits instead on x86 (`vec_mask_bits`).
-vec_mask_test :: fn(fg: ^FnGen, t: Ty, op: tir.Builtin, xt: Ty, v: string) -> string needs sema.Load {
+vec_mask_test :: fn(
+    fg: ^FnGen,
+    t: Ty,
+    op: tir.Builtin,
+    xt: Ty,
+    v: string,
+) -> string needs sema.Load {
     n := vec_parts(fg, xt).n;
     p := fg.addr_of(xt, v);
     w := if n < 8 => n else 8;
@@ -330,7 +393,8 @@ vec_mask_test :: fn(fg: ^FnGen, t: Ty, op: tir.Builtin, xt: Ty, v: string) -> st
     words := list(string);
     for k in 0..n / w { words.push(str.format("GM_LD({}, (uint8_t *){} + {})", wt, p, k * w)) }
     r: string = match op {
-        .MaskAll => str.format("(uint8_t)(({}) == ({}){}ULL)", str.join(words.items, " & "), wt, ones),
+        .MaskAll =>
+            str.format("(uint8_t)(({}) == ({}){}ULL)", str.join(words.items, " & "), wt, ones),
         .MaskAny => str.format("(uint8_t)(({}) != 0)", str.join(words.items, " | ")),
         _ => {
             counts := list(string);
@@ -343,7 +407,12 @@ vec_mask_test :: fn(fg: ^FnGen, t: Ty, op: tir.Builtin, xt: Ty, v: string) -> st
     bits := vec_mask_bits(n, p);
     fg.line("#ifdef GM_MASK_BITS");
     match op {
-        .MaskAll => fg.linef("{} = (uint8_t)({} == {}ULL);", res, bits, if n is 64 => u64.max else (u64(1) << n) - 1),
+        .MaskAll => fg.linef(
+            "{} = (uint8_t)({} == {}ULL);",
+            res,
+            bits,
+            if n is 64 => u64.max else (u64(1) << n) - 1,
+        ),
         .MaskAny => fg.linef("{} = (uint8_t)({} != 0);", res, bits),
         _ => fg.linef("{} = (size_t)__builtin_popcountll({});", res, bits),
     }
@@ -360,7 +429,12 @@ vec_mask_test :: fn(fg: ^FnGen, t: Ty, op: tir.Builtin, xt: Ty, v: string) -> st
 vec_mask_bits :: fn(n: u64, p: string) -> string needs Alloc {
     parts := list(string);
     for k in 0..n / 16 {
-        parts.push(str.format("(uint64_t)(uint16_t)__builtin_ia32_pmovmskb128(-GM_LD(gm_c16, (uint8_t *){} + {})) << {}", p, k * 16, k * 16))
+        parts.push(str.format(
+            "(uint64_t)(uint16_t)__builtin_ia32_pmovmskb128(-GM_LD(gm_c16, (uint8_t *){} + {})) << {}",
+            p,
+            k * 16,
+            k * 16,
+        ))
     }
     str.format("({})", str.join(parts.items, " | "))
 }
@@ -385,7 +459,17 @@ vec_mask_first :: fn(fg: ^FnGen, t: Ty, xt: Ty, v: string) -> string needs sema.
         x := fg.fresh_tmp();
         fg.linef("{} {} = GM_LD({}, (uint8_t *){} + {});", wt, x, wt, p, k * w);
         // Lane 0 is the lowest byte on a little-endian target, the highest otherwise.
-        fg.linef("if ({} == {} && {} != 0) {} = {} + (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ ? (size_t)__builtin_ctzll({}) : (size_t)__builtin_clzll({}) - {}) / 8;", at, n, x, at, k * w, x, x, 64 - w * 8)
+        fg.linef(
+            "if ({} == {} && {} != 0) {} = {} + (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ ? (size_t)__builtin_ctzll({}) : (size_t)__builtin_clzll({}) - {}) / 8;",
+            at,
+            n,
+            x,
+            at,
+            k * w,
+            x,
+            x,
+            64 - w * 8,
+        )
     }
     if n >= 16 { fg.line("#endif") }
     res := fg.tmp_uninit(t);
@@ -399,7 +483,14 @@ vec_mask_first :: fn(fg: ^FnGen, t: Ty, xt: Ty, v: string) -> string needs sema.
     res
 }
 
-vec_select :: fn(fg: ^FnGen, t: Ty, mt: Ty, m: string, a: string, b: string) -> string needs sema.Load {
+vec_select :: fn(
+    fg: ^FnGen,
+    t: Ty,
+    mt: Ty,
+    m: string,
+    a: string,
+    b: string,
+) -> string needs sema.Load {
     vm := fg.vec_load(mt, m);
     va := fg.vec_load(t, a);
     vb := fg.vec_load(t, b);
@@ -407,7 +498,13 @@ vec_select :: fn(fg: ^FnGen, t: Ty, mt: Ty, m: string, a: string, b: string) -> 
     fg.vec_store(t, r)
 }
 
-vec_minmax_abs :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, vals: []const string) -> Unsup!string needs sema.Load {
+vec_minmax_abs :: fn(
+    fg: ^FnGen,
+    span: source.Span,
+    t: Ty,
+    op: tir.Builtin,
+    vals: []const string,
+) -> Unsup!string needs sema.Load {
     vp := vec_parts(fg, t);
     n := vp.n;
     lane := vp.lane;
@@ -418,7 +515,9 @@ vec_minmax_abs :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, vals
     // Float `min` and `max` follow the scalar rules for NaN and signed zeros, and an
     // integer `abs` checks for the most negative value: lane by lane.
     is_abs := op is .LaneAbs;
-    if (not is_abs and fg.g.ty.is_float(lane)) or (is_abs and fg.g.ty.is_integer(lane) and fg.g.opts.checks) {
+    if (not is_abs and fg.g.ty.is_float(lane))
+        or (is_abs and fg.g.ty.is_integer(lane) and fg.g.opts.checks)
+    {
         pa := fg.addr_of(t, a);
         pb: ?string = null;
         if bv? = b { pb = fg.addr_of(t, bv) }
@@ -467,7 +566,14 @@ vec_convert :: fn(fg: ^FnGen, t: Ty, xt: Ty, v: string) -> string needs sema.Loa
 
 /// The scalar builtin of `lop` on each lane of `v` (of type `xt`), giving the vector type
 /// `t`: one loop, which the C compiler may vectorize.
-vec_lane_map :: fn(fg: ^FnGen, span: source.Span, t: Ty, lop: tir.LaneOp, xt: Ty, v: string) -> Unsup!string needs sema.Load {
+vec_lane_map :: fn(
+    fg: ^FnGen,
+    span: source.Span,
+    t: Ty,
+    lop: tir.LaneOp,
+    xt: Ty,
+    v: string,
+) -> Unsup!string needs sema.Load {
     from := vec_parts(fg, xt);
     to := vec_parts(fg, t).lane;
     if lop is .Sqrt and from.n <= 16 and fg.g.ty.kind(from.lane) in (.Float(32), .Float(64)) {
@@ -486,7 +592,13 @@ vec_lane_map :: fn(fg: ^FnGen, span: source.Span, t: Ty, lop: tir.LaneOp, xt: Ty
     })
 }
 
-vec_shuffle :: fn(fg: ^FnGen, t: Ty, xt: Ty, vals: []const string, lanes: []const u64) -> string needs sema.Load {
+vec_shuffle :: fn(
+    fg: ^FnGen,
+    t: Ty,
+    xt: Ty,
+    vals: []const string,
+    lanes: []const u64,
+) -> string needs sema.Load {
     vp := vec_parts(fg, xt);
     lane := vp.lane;
     bytes := vp.bytes;
@@ -499,12 +611,23 @@ vec_shuffle :: fn(fg: ^FnGen, t: Ty, xt: Ty, vals: []const string, lanes: []cons
     res := fg.tmp_uninit(t);
     r := str.format("v{}", fg.fresh());
     fg.line("#if defined(__clang__) || __GNUC__ >= 12");
-    fg.linef("{} {} = __builtin_shufflevector({}, {}, {});", tv, r, va, vb, str.join(idx.items, ", "));
+    fg.linef("{} {} = __builtin_shufflevector({}, {}, {});", tv, r, va, vb, str.join(
+        idx.items,
+        ", ",
+    ));
     fg.linef("memcpy(&{}, &{}, sizeof {});", res, r, res);
     fg.line("#else");
     for j, k in enumerate(lanes) {
         src := if k >= vp.n => vb else va;
-        fg.linef("memcpy((uint8_t *)&{} + {}, (uint8_t *)&{} + {} * {}, {});", res, u64(j) * bytes, src, k % vp.n, bytes, bytes)
+        fg.linef(
+            "memcpy((uint8_t *)&{} + {}, (uint8_t *)&{} + {} * {}, {});",
+            res,
+            u64(j) * bytes,
+            src,
+            k % vp.n,
+            bytes,
+            bytes,
+        )
     }
     fg.line("#endif");
     res
@@ -525,24 +648,54 @@ vec_swizzle :: fn(fg: ^FnGen, t: Ty, it: Ty, v: string, idx: string) -> string n
         // four bits unchanged, and sets bit 7 for every index >= 16 so pshufb zeroes it.
         fg.linef("{{ typedef char {} __attribute__((vector_size(16)));", b);
         fg.line("#if defined(__clang__) && __has_builtin(__builtin_elementwise_add_sat)");
-        fg.linef("{} s = ({})__builtin_elementwise_add_sat({}, (gm_v16u8){{112,112,112,112,112,112,112,112,112,112,112,112,112,112,112,112}});", b, b, vi);
+        fg.linef(
+            "{} s = ({})__builtin_elementwise_add_sat({}, (gm_v16u8){{112,112,112,112,112,112,112,112,112,112,112,112,112,112,112,112}});",
+            b, b, vi,
+        );
         fg.line("#elif defined(__GNUC__)");
-        fg.linef("{} s = __builtin_ia32_paddusb128(({}){}, ({}){{112,112,112,112,112,112,112,112,112,112,112,112,112,112,112,112}});", b, b, vi, b);
+        fg.linef(
+            "{} s = __builtin_ia32_paddusb128(({}){}, ({}){{112,112,112,112,112,112,112,112,112,112,112,112,112,112,112,112}});",
+            b, b, vi, b,
+        );
         fg.line("#else");
         fg.linef("{} s = ({}){} | ({})({} > 15);", b, b, vi, b, vi);
         fg.line("#endif");
-        fg.linef("{} r = __builtin_ia32_pshufb128(({}){}, s); memcpy(&{}, &r, 16); }}", b, b, va, res);
+        fg.linef(
+            "{} r = __builtin_ia32_pshufb128(({}){}, s); memcpy(&{}, &r, 16); }}",
+            b, b, va, res,
+        );
         fg.line("#else")
     }
     i := str.format("i{}", fg.fresh());
-    fg.linef("{{ uint8_t a[{}], x[{}], r[{}]; memcpy(a, &{}, {}); memcpy(x, &{}, {});", n, n, n, va, n, vi, n);
-    fg.linef("for (size_t {} = 0; {} < {}; {}++) r[{}] = x[{}] < {} ? a[x[{}] & {}] : 0;", i, i, n, i, i, i, n, i, n - 1);
+    fg.linef(
+        "{{ uint8_t a[{}], x[{}], r[{}]; memcpy(a, &{}, {}); memcpy(x, &{}, {});",
+        n, n, n, va, n, vi, n,
+    );
+    fg.linef(
+        "for (size_t {} = 0; {} < {}; {}++) r[{}] = x[{}] < {} ? a[x[{}] & {}] : 0;",
+        i,
+        i,
+        n,
+        i,
+        i,
+        i,
+        n,
+        i,
+        n - 1,
+    );
     fg.linef("memcpy(&{}, r, {}); }}", res, n);
     if n is 16 { fg.line("#endif") }
     res
 }
 
-vec_load_store :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys: []const Ty, vals: []const string) -> string needs sema.Load {
+vec_load_store :: fn(
+    fg: ^FnGen,
+    span: source.Span,
+    t: Ty,
+    op: tir.Builtin,
+    tys: []const Ty,
+    vals: []const string,
+) -> string needs sema.Load {
     is_load := op is .VecLoad;
     vt := if is_load => t else tys[0];
     k := if is_load => 0 else 1;
@@ -555,15 +708,32 @@ vec_load_store :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys:
         len := fg.safe_slice_len(tys[k], vals[k]);
         if fg.g.opts.checks {
             what := if is_load => "load" else "store";
-            fg.linef("if ((uintptr_t)({}) < {}) gm_trap_lanes(\"{}\", {}, {}, {});", len, n, what, n, len, loc)
+            fg.linef(
+                "if ((uintptr_t)({}) < {}) gm_trap_lanes(\"{}\", {}, {}, {});",
+                len, n, what, n, len, loc,
+            )
         }
         if not is_load {
             pv := fg.addr_of(vt, vals[0]);
-            fg.linef("{}{}, {}, {}, {});", fg.safe_call("store_bytes", whole(str.format("v{}", vals[k]))), sp, pv, size, loc);
+            fg.linef(
+                "{}{}, {}, {}, {});",
+                fg.safe_call("store_bytes", whole(str.format("v{}", vals[k]))),
+                sp,
+                pv,
+                size,
+                loc,
+            );
             return fg.unit()
         }
         res := fg.tmp_uninit(vt);
-        fg.linef("{}{}, &{}, {}, {});", fg.safe_call("load_bytes", whole(str.format("v{}", vals[k]))), sp, res, size, loc);
+        fg.linef(
+            "{}{}, &{}, {}, {});",
+            fg.safe_call("load_bytes", whole(str.format("v{}", vals[k]))),
+            sp,
+            res,
+            size,
+            loc,
+        );
         return res
     }
     ps := fg.addr_of(tys[k], vals[k]);
@@ -571,7 +741,10 @@ vec_load_store :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys:
     len := fg.slice_len(ps);
     if fg.g.opts.checks {
         what := if is_load => "load" else "store";
-        fg.linef("if ((uintptr_t)({}) < {}) gm_trap_lanes(\"{}\", {}, {}, {});", len, n, what, n, len, loc)
+        fg.linef(
+            "if ((uintptr_t)({}) < {}) gm_trap_lanes(\"{}\", {}, {}, {});",
+            len, n, what, n, len, loc,
+        )
     }
     if not is_load {
         pv := fg.addr_of(vt, vals[0]);

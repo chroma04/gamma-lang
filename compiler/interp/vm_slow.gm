@@ -4,14 +4,35 @@
 /// returns the index of the instruction to run next. `cx` is the handler context and `dst`
 /// the body's result.
 #noinline
-vm_free :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, dst: []u8) -> Flow!usize needs Run {
+vm_free :: fn(
+    m: ^Machine,
+    cx: u32,
+    code: ^Code,
+    regs: [^]u64,
+    pc: usize,
+    dst: []u8,
+) -> Flow!usize needs Run {
     match code.ins.ptr[pc] {
         .Const(r, v) => { regs[r] = v }
         .Arith64(op, signed, wrap, r, ra, rb, n) => {
-            regs[r] = try m.int_word(arith_op(op, wrap), IntW(signed: signed, bits: 64), IntW(signed: signed, bits: 64), regs[ra], regs[rb], n)
+            regs[r] = try m.int_word(
+                arith_op(op, wrap),
+                IntW(signed: signed, bits: 64),
+                IntW(signed: signed, bits: 64),
+                regs[ra],
+                regs[rb],
+                n,
+            )
         }
         .Arith32(op, signed, wrap, bits, r, ra, rb, n) => {
-            regs[r] = try m.int_word(arith_op(op, wrap), IntW(signed: signed, bits: bits), IntW(signed: signed, bits: bits), regs[ra], regs[rb], n)
+            regs[r] = try m.int_word(
+                arith_op(op, wrap),
+                IntW(signed: signed, bits: bits),
+                IntW(signed: signed, bits: bits),
+                regs[ra],
+                regs[rb],
+                n,
+            )
         }
         .LocalAtD(r, at, d, size) => { regs[r] = st_rd(m, regs, usize(at) + us(regs[d]), size) }
         .SetLocalAtD(at, d, size, v) => st_wr(m, regs, usize(at) + us(regs[d]), size, regs[v]),
@@ -25,10 +46,25 @@ vm_free :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, dst: [
             q := regs[rb];
             regs[r] = if op is 0 => p & q else if op is 1 => p | q else p ~ q
         }
-        .Shr(t, shift, r, ra, rb, n) => { regs[r] = try m.int_word(.Shr, t, shift, regs[ra], regs[rb], n) }
-        .Shl(t, shift, wrap, r, ra, rb, n) => { regs[r] = try m.int_word(.Shl(if wrap => ast.Flavor.Wrap else .Checked), t, shift, regs[ra], regs[rb], n) }
-        .JCmp(op, how, ra, rb, to) => if not word_less(op, how, regs[ra], regs[rb]) { return usize(to) }
-        .JEq(how, negated, ra, rb, to) => if word_eq(how, regs[ra], regs[rb]) is negated { return usize(to) }
+        .Shr(t, shift, r, ra, rb, n) => {
+            regs[r] = try m.int_word(.Shr, t, shift, regs[ra], regs[rb], n)
+        }
+        .Shl(t, shift, wrap, r, ra, rb, n) => {
+            regs[r] = try m.int_word(
+                .Shl(if wrap => ast.Flavor.Wrap else .Checked),
+                t,
+                shift,
+                regs[ra],
+                regs[rb],
+                n,
+            )
+        }
+        .JCmp(op, how, ra, rb, to) => if not word_less(op, how, regs[ra], regs[rb]) {
+            return usize(to)
+        }
+        .JEq(how, negated, ra, rb, to) => if word_eq(how, regs[ra], regs[rb]) is negated {
+            return usize(to)
+        }
         .IntOp(x) => { regs[x.r] = try m.int_word(x.op, x.t, x.shift, regs[x.a], regs[x.b], x.n) }
         .LocalAt(r, at, size) => { regs[r] = st_rd(m, regs, usize(at), size) }
         .SetLocalAt(at, size, v) => st_wr(m, regs, usize(at), size, regs[v]),
@@ -39,29 +75,34 @@ vm_free :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, dst: [
         }
         .Store(x) => {
             addr := regs[x.base] +% u64(x.off);
-            b := m.mem.write_view(addr, u64(x.size), u64(x.align)) or e => return !m.mem_trap(x.n.span, e);
+            b := m.mem.write_view(addr, u64(x.size), u64(x.align))
+                or e => return !m.mem_trap(x.n.span, e);
             m.wr_word(b, regs[x.v])
         }
         .SliceLd(x) => {
             i := regs[x.i];
             len := regs[x.len];
             if i >= len { return !m.bounds_trap(x.n, i, len) }
-            b := m.mem.read(regs[x.p] +% i * x.esz, u64(x.size), u64(x.align)) or e => return !m.mem_trap(x.n.span, e);
+            b := m.mem.read(regs[x.p] +% i * x.esz, u64(x.size), u64(x.align))
+                or e => return !m.mem_trap(x.n.span, e);
             regs[x.r] = m.rd_word(b)
         }
         .SliceSt(x) => {
             i := regs[x.i];
             len := regs[x.len];
             if i >= len { return !m.bounds_trap(x.n, i, len) }
-            b := m.mem.write_view(regs[x.p] +% i * x.esz, u64(x.size), u64(x.align)) or e => return !m.mem_trap(x.n.span, e);
+            b := m.mem.write_view(regs[x.p] +% i * x.esz, u64(x.size), u64(x.align))
+                or e => return !m.mem_trap(x.n.span, e);
             m.wr_word(b, regs[x.v])
         }
         .StepLd(x) => {
-            b := m.mem.read(regs[x.p] +% regs[x.i] *% x.esz, u64(x.size), u64(x.align)) or e => return !m.mem_trap(x.n.span, e);
+            b := m.mem.read(regs[x.p] +% regs[x.i] *% x.esz, u64(x.size), u64(x.align))
+                or e => return !m.mem_trap(x.n.span, e);
             regs[x.r] = m.rd_word(b)
         }
         .StepSt(x) => {
-            b := m.mem.write_view(regs[x.p] +% regs[x.i] *% x.esz, u64(x.size), u64(x.align)) or e => return !m.mem_trap(x.n.span, e);
+            b := m.mem.write_view(regs[x.p] +% regs[x.i] *% x.esz, u64(x.size), u64(x.align))
+                or e => return !m.mem_trap(x.n.span, e);
             m.wr_word(b, regs[x.v])
         }
         .PtrIdx(x) => {
@@ -69,8 +110,12 @@ vm_free :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, dst: [
             regs[k] = regs[k] +% regs[x.i] *% x.esz
         }
         .AddK(r, k) => { regs[r] +%= k }
-        .Cmp(op, how, r, ra, rb) => { regs[r] = if word_less(op, how, regs[ra], regs[rb]) => 1 else 0 }
-        .EqW(x) => { regs[x.r] = if word_eq(x.how, regs[x.a], regs[x.b]) is not x.negated => 1 else 0 }
+        .Cmp(op, how, r, ra, rb) => {
+            regs[r] = if word_less(op, how, regs[ra], regs[rb]) => 1 else 0
+        }
+        .EqW(x) => {
+            regs[x.r] = if word_eq(x.how, regs[x.a], regs[x.b]) is not x.negated => 1 else 0
+        }
         .Not(r, x) => { regs[r] = if regs[x] is 0 => 1 else 0 }
         .IntConv(x) => { regs[x.r] = int_conv(x.op, x.from, x.to, regs[x.a]) }
         .IntToF(x) => { regs[x.r] = int_to_f64(x.from.signed, x.from.bits, regs[x.a]) }
@@ -89,7 +134,9 @@ vm_free :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, dst: [
             lo := regs[x.lo];
             hi := regs[x.hi];
             if x.inclusive { hi = hi +| 1 }
-            if lo > hi or (x.has_len and hi > regs[x.len]) { return !m.slice_trap(x.n, lo, hi, if x.has_len => regs[x.len] else null) }
+            if lo > hi or (x.has_len and hi > regs[x.len]) {
+                return !m.slice_trap(x.n, lo, hi, if x.has_len => regs[x.len] else null)
+            }
             o := usize(x.at);
             pb := us(m.ptr_bytes);
             st_wr(m, regs, o, pb.wrap(u32), regs[x.p] +% lo * x.esz);
@@ -103,10 +150,18 @@ vm_free :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, dst: [
 
 /// `vm_free` for the calls and the instructions on slots.
 #noinline
-vm_free_other :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, dst: []u8) -> Flow!usize needs Run {
+vm_free_other :: fn(
+    m: ^Machine,
+    cx: u32,
+    code: ^Code,
+    regs: [^]u64,
+    pc: usize,
+    dst: []u8,
+) -> Flow!usize needs Run {
     match code.ins.ptr[pc] {
         .Call(x) => try m.vm_call(cx, code, x.f, x.args, x.dst, x.node, regs, dst),
-        .CallValue(x) => try m.vm_call_value(cx, code, x.at, x.callee, x.args, x.dst, x.node, regs, dst),
+        .CallValue(x) =>
+            try m.vm_call_value(cx, code, x.at, x.callee, x.args, x.dst, x.node, regs, dst),
         .Perform(x) => try m.vm_perform(cx, code, x.args, x.dst, x.node, regs, dst),
         .CopySlot(d, src, size) => {
             k := usize(size);
@@ -118,13 +173,40 @@ vm_free_other :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, 
         .StrSlot(at, n) => {
             pb := us(m.ptr_bytes);
             match n.op {
-                .Str(bytes) => m.put_slice(fat(regs, usize(at))[0..2 * pb], try m.string_literal(n.span, bytes, false), u64(bytes.len)),
-                .CStr(bytes) => m.put_ptr(fat(regs, usize(at))[0..pb], try m.string_literal(n.span, bytes, true)),
+                .Str(bytes) => m.put_slice(
+                    fat(regs, usize(at))[0..2 * pb],
+                    try m.string_literal(n.span, bytes, false),
+                    u64(bytes.len),
+                ),
+                .CStr(bytes) => m.put_ptr(fat(regs, usize(at))[0..pb], try m.string_literal(
+                    n.span,
+                    bytes,
+                    true,
+                )),
                 _ => {}
             }
         }
-        .UpvarAt(x) => { regs[x.r] = try m.vm_upvar_at(us(regs[code.env_reg]).to_ptr(^Frame), x.levels, x.local, x.rel, x.size, x.align, x.n) }
-        .SetUpvarAt(x) => try m.vm_set_upvar_at(us(regs[code.env_reg]).to_ptr(^Frame), x.levels, x.local, x.rel, x.size, x.align, regs[x.v], x.n),
+        .UpvarAt(x) => {
+            regs[x.r] = try m.vm_upvar_at(
+                us(regs[code.env_reg]).to_ptr(^Frame),
+                x.levels,
+                x.local,
+                x.rel,
+                x.size,
+                x.align,
+                x.n,
+            )
+        }
+        .SetUpvarAt(x) => try m.vm_set_upvar_at(
+            us(regs[code.env_reg]).to_ptr(^Frame),
+            x.levels,
+            x.local,
+            x.rel,
+            x.size,
+            x.align,
+            regs[x.v],
+            x.n,
+        ),
         // The locals in memory of a body without a frame (`Code.hidden`).
         .LocalAddr(r, local, n) => { regs[r] = try m.vm_hidden_addr(code, regs, local, n.span) }
         .Local(r, local, _, size) => {
@@ -139,21 +221,33 @@ vm_free_other :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, 
             try m.store_at(x.n.span, addr, code.info.aligns[x.local], d)
         }
         .MemGet(x) => {
-            b := m.mem.read(regs[x.base] +% u64(x.off), u64(x.size), u64(x.align)) or e => return !m.mem_trap(x.n.span, e);
+            b := m.mem.read(regs[x.base] +% u64(x.off), u64(x.size), u64(x.align))
+                or e => return !m.mem_trap(x.n.span, e);
             fat(regs, usize(x.at))[0..x.size].copy_from(b)
         }
         .MemPut(x) => {
-            b := m.mem.write_view(regs[x.base] +% u64(x.off), u64(x.size), u64(x.align)) or e => return !m.mem_trap(x.n.span, e);
+            b := m.mem.write_view(regs[x.base] +% u64(x.off), u64(x.size), u64(x.align))
+                or e => return !m.mem_trap(x.n.span, e);
             b.copy_from(fat(regs, usize(x.at))[0..x.size])
         }
         .AlignCheck(r, align, n) => {
             addr := regs[r];
-            if addr is not 0 and addr % align is not 0 { return !m.trap(n.span, str.format("misaligned pointer cast: address {:#x} is not aligned to {} bytes", addr, align)) }
+            if addr is not 0 and addr % align is not 0 {
+                return !m.trap(n.span, str.format(
+                    "misaligned pointer cast: address {:#x} is not aligned to {} bytes",
+                    addr, align,
+                ))
+            }
         }
         .UnwrapTrap(at, ty, is_result, n) => {
             if not is_result { return !m.trap(n.span, "unwrap of null") }
             out := list(u8);
-            m.format_value(&out, m.res_types(ty).err, m.res_payload(ty, fat(regs, usize(at))[0..us(m.size(ty))]), false) or {};
+            m.format_value(
+                &out,
+                m.res_types(ty).err,
+                m.res_payload(ty, fat(regs, usize(at))[0..us(m.size(ty))]),
+                false,
+            ) or {};
             return !m.trap(n.span, str.format("unwrap of error value {}", out.items))
         }
         .AssertFail(at, has_msg, n) => {
@@ -169,10 +263,14 @@ vm_free_other :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, 
             lo := regs[x.lo];
             hi := regs[x.hi];
             if x.inclusive { hi = hi +| 1 }
-            if lo > hi or (x.len is not NO_REG and hi > regs[x.len]) { return !m.slice_trap(x.n, lo, hi, if x.len is not NO_REG => regs[x.len] else null) }
+            if lo > hi or (x.len is not NO_REG and hi > regs[x.len]) {
+                return !m.slice_trap(x.n, lo, hi, if x.len is not NO_REG => regs[x.len] else null)
+            }
         }
-        .SlotGetD(to, at, d, size) => fat(regs, usize(to))[0..size].copy_from(slot_d(regs, at, d, size)),
-        .SlotPutD(at, d, src, size) => slot_d(regs, at, d, size).copy_from(fat(regs, usize(src))[0..size]),
+        .SlotGetD(to, at, d, size) =>
+            fat(regs, usize(to))[0..size].copy_from(slot_d(regs, at, d, size)),
+        .SlotPutD(at, d, src, size) =>
+            slot_d(regs, at, d, size).copy_from(fat(regs, usize(src))[0..size]),
         .UpvarGet(x) => {
             up := try m.gen_up(code, regs, x.levels, x.n);
             rel := x.rel + (if x.d is NO_REG => 0 else regs[x.d].to(u32));
@@ -198,7 +296,13 @@ vm_free_other :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, 
 /// `act` (its locals in memory, the frames it captures, its deferred statements, its
 /// handler context): returns the index of the instruction to run next.
 #noinline
-vm_framed :: fn(m: ^Machine, act: ^Act, code: ^Code, regs: [^]u64, pc: usize) -> Flow!usize needs Run {
+vm_framed :: fn(
+    m: ^Machine,
+    act: ^Act,
+    code: ^Code,
+    regs: [^]u64,
+    pc: usize,
+) -> Flow!usize needs Run {
     fr := act.fr;
     a := act^;
     match code.ins.ptr[pc] {
@@ -224,7 +328,8 @@ vm_framed :: fn(m: ^Machine, act: ^Act, code: ^Code, regs: [^]u64, pc: usize) ->
         }
         .LocalAddr(r, local, n) => { regs[r] = try m.local_addr(n.span, fr, local) }
         .DeferHeight(r) => { regs[r] = u64(fr.defers.len) }
-        .DeferCode(is_err, sub, span) => fr.defers.push(Deferred(is_err: is_err, code: sub, cx: a.cx, span: span)),
+        .DeferCode(is_err, sub, span) =>
+            fr.defers.push(Deferred(is_err: is_err, code: sub, cx: a.cx, span: span)),
         .GenF(g) => try m.vm_gen(act.cx, fr, regs, g),
         .Exit(x) => try m.vm_exit(a, regs, x),
         .WithOn(x) => try m.vm_with_on(a, regs, x),
@@ -254,11 +359,14 @@ vm_framed :: fn(m: ^Machine, act: ^Act, code: ^Code, regs: [^]u64, pc: usize) ->
 
 /// The word of `size` bytes at offset `o` of the storage whose registers are `regs`.
 #inline
-st_rd :: fn(m: ^const Machine, regs: [^]u64, o: usize, size: u32) -> u64 => m.rd_word(fat(regs, o)[0..size])
+st_rd :: fn(m: ^const Machine, regs: [^]u64, o: usize, size: u32) -> u64 =>
+    m.rd_word(fat(regs, o)[0..size])
 
 /// Writes the word `v` to the `size` bytes at offset `o` of the storage.
 #inline
-st_wr :: fn(m: ^const Machine, regs: [^]u64, o: usize, size: u32, v: u64) { m.wr_word(fat(regs, o)[0..size], v) }
+st_wr :: fn(m: ^const Machine, regs: [^]u64, o: usize, size: u32, v: u64) {
+    m.wr_word(fat(regs, o)[0..size], v)
+}
 
 /// Whether local `i` of `fr` is in the frame's storage (not in memory of its own).
 #inline
@@ -291,19 +399,30 @@ slice_trap :: fn(m: ^Machine, n: ^Node, lo: u64, hi: u64, len: ?u64) -> Flow nee
 
 /// The trap of an index `i` out of bounds for `len`.
 #noinline
-bounds_trap :: fn(m: ^Machine, n: ^Node, i: u64, len: u64) -> Flow needs Alloc => m.trap(n.span, str.format("index {} out of bounds for length {}", i, len))
+bounds_trap :: fn(m: ^Machine, n: ^Node, i: u64, len: u64) -> Flow needs Alloc =>
+    m.trap(n.span, str.format("index {} out of bounds for length {}", i, len))
 
 /// Where a flow raised while running `code` continues: a `break` or `continue` to one of
 /// its loops jumps there (the exit releases to the iteration's mark and leaves the loop);
 /// any other flow leaves the body, running the deferred statements.
-vm_flow :: fn(m: ^Machine, act: ^Act, base: u32, dbase: usize, code: ^Code, regs: [^]u64, f: Flow) -> Flow!usize needs Run {
+vm_flow :: fn(
+    m: ^Machine,
+    act: ^Act,
+    base: u32,
+    dbase: usize,
+    code: ^Code,
+    regs: [^]u64,
+    f: Flow,
+) -> Flow!usize needs Run {
     fr := act.fr;
     match f {
         .Break(frame, label) => .Continue(frame, label) => {
             if frame is fr.id {
                 for lp in code.loops {
                     if lp.label is label {
-                        if lp.defers is not NO_DEFERS { try m.vm_unwind(act^, us(regs[lp.defers]), false) }
+                        if lp.defers is not NO_DEFERS {
+                            try m.vm_unwind(act^, us(regs[lp.defers]), false)
+                        }
                         if lp.cx is not NO_CX { m.vm_cx_restore(act, regs, lp.cx) }
                         return usize(if f is .Break(_) => lp.brk else lp.cont)
                     }
@@ -323,17 +442,28 @@ vm_flow :: fn(m: ^Machine, act: ^Act, base: u32, dbase: usize, code: ^Code, regs
 
 /// Installs the handler declarations `decls` in context `cx` for the value of `size` bytes
 /// in the slot at `at` of `fr`, for the `with` of `label`; returns the new context.
-vm_with_decl :: fn(m: ^Machine, fr: ^Frame, cx: u32, decls: []const u32, at: u32, size: u32, label: u32) -> u32 needs Alloc {
+vm_with_decl :: fn(
+    m: ^Machine,
+    fr: ^Frame,
+    cx: u32,
+    decls: []const u32,
+    at: u32,
+    size: u32,
+    label: u32,
+) -> u32 needs Alloc {
     o := usize(at);
     value := fr.store[o..o + usize(size)];
     c := cx;
-    for d in decls { c = m.push_ctx(c, m.p.handler_decl(d).effect_, .Decl(decls, value, cx), fr.id, label, fr) }
+    for d in decls {
+        c = m.push_ctx(c, m.p.handler_decl(d).effect_, .Decl(decls, value, cx), fr.id, label, fr)
+    }
     c
 }
 
 /// Goes back to the handler context in register `r` (`CxSave`), uninstalling the handlers
 /// installed since.
-vm_cx_restore :: fn(m: ^Machine, act: ^Act, regs: [^]u64, r: u32) needs Alloc => m.vm_cx_leave(act, regs[r].to(u32))
+vm_cx_restore :: fn(m: ^Machine, act: ^Act, regs: [^]u64, r: u32) needs Alloc =>
+    m.vm_cx_leave(act, regs[r].to(u32))
 
 /// Uninstalls the handlers installed since context `cx`, which becomes the current one.
 vm_cx_leave :: fn(m: ^Machine, act: ^Act, cx: u32) needs Alloc {
@@ -377,10 +507,28 @@ vm_unwind :: fn(m: ^Machine, a: Act, height: usize, run_err: bool) -> Flow!() ne
 /// function's own result). The common call, of a body the machine runs whose parameters
 /// all stay in its frame's storage, outside fibers and other threads, is made here, doing
 /// what `vm_invoke` and `enter` do for it; any other goes through them.
-vm_call :: fn(m: ^Machine, cx: u32, caller: ^const Code, f: u32, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, ret: []u8) -> Flow!() needs Run {
+vm_call :: fn(
+    m: ^Machine,
+    cx: u32,
+    caller: ^const Code,
+    f: u32,
+    args: []Arg,
+    dst: Dest,
+    n: ^Node,
+    regs: [^]u64,
+    ret: []u8,
+) -> Flow!() needs Run {
     info := m.fn_info(f);
-    code := info.vm or return m.vm_invoke(caller, f, null, cx, null, false, null, args, dst, n, regs, ret);
-    if info.addressed_params or args.len is not info.params.len or info.cost > sema.MAX_FRAME or m.depth >= MAX_DEPTH or sema.stack_position() < m.stack_floor or m.fiber_stack is not ~u64(0) or m.threads.list.len > 1 {
+    code := info.vm
+        or return m.vm_invoke(caller, f, null, cx, null, false, null, args, dst, n, regs, ret);
+    if info.addressed_params
+        or args.len is not info.params.len
+        or info.cost > sema.MAX_FRAME
+        or m.depth >= MAX_DEPTH
+        or sema.stack_position() < m.stack_floor
+        or m.fiber_stack is not ~u64(0)
+        or m.threads.list.len > 1
+    {
         return m.vm_invoke(caller, f, null, cx, null, false, null, args, dst, n, regs, ret)
     }
     mk := m.mark();
@@ -399,7 +547,9 @@ vm_call :: fn(m: ^Machine, cx: u32, caller: ^const Code, f: u32, args: []Arg, ds
     m.release(mk);
     r or fl => {
         if .Return(frame, _) = fl and frame is id {} else {
-            if .Trap(t) = fl and m.mode is .Debug { t.trace.push(TraceCall(fn_id: f, span: n.span)) }
+            if .Trap(t) = fl and m.mode is .Debug {
+                t.trace.push(TraceCall(fn_id: f, span: n.span))
+            }
             return !fl
         }
     };
@@ -410,7 +560,14 @@ vm_call :: fn(m: ^Machine, cx: u32, caller: ^const Code, f: u32, args: []Arg, ds
 /// registers are `regs`) to the storage `store` of the callee `info` describes, as its
 /// parameters from the `first` on.
 #inline
-vm_put_args :: fn(m: ^Machine, info: ^FnInfo, first: usize, args: []Arg, regs: [^]u64, store: []u8) {
+vm_put_args :: fn(
+    m: ^Machine,
+    info: ^FnInfo,
+    first: usize,
+    args: []Arg,
+    regs: [^]u64,
+    store: []u8,
+) {
     // Not `enumerate`: an iterator costs a call per element.
     i: usize = 0;
     while i < args.len {
@@ -449,7 +606,15 @@ vm_direct :: fn(m: ^const Machine, caller: ^const Code, dst: Dest, regs: [^]u64)
 /// Where the callee of a call (of node `n`) writes a result going to `dst`: its register
 /// if `direct`, else `b` for a word, a slot, the function's result `ret`, or scratch memory.
 #inline
-vm_dest :: fn(m: ^Machine, dst: Dest, direct: bool, n: ^Node, regs: [^]u64, ret: []u8, b: []u8) -> []u8 needs Alloc => match dst {
+vm_dest :: fn(
+    m: ^Machine,
+    dst: Dest,
+    direct: bool,
+    n: ^Node,
+    regs: [^]u64,
+    ret: []u8,
+    b: []u8,
+) -> []u8 needs Alloc => match dst {
     .Reg(r) => if direct { fat(regs, usize(r) * 8)[0..us(n.size)] } else { b[0..us(n.size)] }
     .None => if n.size <= 8 { b[0..us(n.size)] } else { m.tmp(n.size) }
     .Slot(at) => fat(regs, usize(at))[0..us(n.size)],
@@ -458,7 +623,18 @@ vm_dest :: fn(m: ^Machine, dst: Dest, direct: bool, n: ^Node, regs: [^]u64, ret:
 
 /// A call of the function value in the slot at `at`, of type `callee.ty` (a second-class
 /// function or a function pointer), as `call_value` makes it.
-vm_call_value :: fn(m: ^Machine, cx: u32, caller: ^const Code, at: u32, callee: ^Node, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, ret: []u8) -> Flow!() needs Run {
+vm_call_value :: fn(
+    m: ^Machine,
+    cx: u32,
+    caller: ^const Code,
+    at: u32,
+    callee: ^Node,
+    args: []Arg,
+    dst: Dest,
+    n: ^Node,
+    regs: [^]u64,
+    ret: []u8,
+) -> Flow!() needs Run {
     cv := fat(regs, usize(at))[0..us(callee.size)];
     cal := try m.resolve_fn_value(cx, n.span, cv, callee.ty);
     r := m.vm_invoke(caller, cal.f, cal.env, cal.ctx, null, false, null, args, dst, n, regs, ret);
@@ -469,21 +645,61 @@ vm_call_value :: fn(m: ^Machine, cx: u32, caller: ^const Code, at: u32, callee: 
 /// Performs the operation of `n` (a `Perform`) with the arguments `args`, as `perform`
 /// does: the clause of a handler literal or declaration is called as a function is, and
 /// other handlers get the argument values as bytes.
-vm_perform :: fn(m: ^Machine, cx: u32, caller: ^const Code, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, ret: []u8) -> Flow!() needs Run {
+vm_perform :: fn(
+    m: ^Machine,
+    cx: u32,
+    caller: ^const Code,
+    args: []Arg,
+    dst: Dest,
+    n: ^Node,
+    regs: [^]u64,
+    ret: []u8,
+) -> Flow!() needs Run {
     x := match n.op {
         .Perform(x) => x,
         _ => return !m.trap(n.span, "internal error: not an operation"),
     };
     k := m.find_ctx(cx, &x.effect_);
-    if k is 0 { return !m.trap(n.span, str.format("no handler installed for effect `{}`", m.s.tys.effect_name(x.effect_.eff))) }
+    if k is 0 {
+        return !m.trap(n.span, str.format(
+            "no handler installed for effect `{}`",
+            m.s.tys.effect_name(x.effect_.eff),
+        ))
+    }
     if not m.p.is_ctl(x.effect_.eff, x.op) {
         node := &m.ctxs[us(k)];
         installing: ?struct { frame: ^Frame, label: u32 } = null;
         if fr? = node.with_fr { installing = (frame: fr, label: node.with_label) }
         match node.installed {
-            .Lit(h, env, lcx) => return m.vm_invoke(caller, m.p.handler_lit(h).clauses[us(x.op)], env, lcx, installing, true, null, args, dst, n, regs, ret),
+            .Lit(h, env, lcx) => return m.vm_invoke(
+                caller,
+                m.p.handler_lit(h).clauses[us(x.op)],
+                env,
+                lcx,
+                installing,
+                true,
+                null,
+                args,
+                dst,
+                n,
+                regs,
+                ret,
+            ),
             .Decl(decls, value, outer) => if clause? = m.decl_clause(decls, &node.effect_, x.op) {
-                return m.vm_invoke(caller, clause, null, outer, installing, false, value, args, dst, n, regs, ret)
+                return m.vm_invoke(
+                    caller,
+                    clause,
+                    null,
+                    outer,
+                    installing,
+                    false,
+                    value,
+                    args,
+                    dst,
+                    n,
+                    regs,
+                    ret,
+                )
             }
             .Native(_) => {}
         }
@@ -514,7 +730,14 @@ vm_perform :: fn(m: ^Machine, cx: u32, caller: ^const Code, args: []Arg, dst: De
 /// The builtin operation of `n` (a `Builtin` that takes the values of its arguments) with
 /// the arguments `args` in registers and slots; its result goes to `dst` (`ret` is the
 /// body's own result).
-vm_builtin :: fn(m: ^Machine, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, ret: []u8) -> Flow!() needs Run {
+vm_builtin :: fn(
+    m: ^Machine,
+    args: []Arg,
+    dst: Dest,
+    n: ^Node,
+    regs: [^]u64,
+    ret: []u8,
+) -> Flow!() needs Run {
     .Builtin(op, xs) = n.op else return !m.trap(n.span, "internal error: not a builtin");
     mk := m.mark();
     defer m.release(mk);
@@ -540,9 +763,16 @@ vm_builtin :: fn(m: ^Machine, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, re
     d := m.vm_dest(dst, false, n, regs, ret, b[..]);
     vals := vs[0..args.len];
     match op {
-        .HeapAlloc => .HeapFree => .HeapRemap => .HeapPart => .HeapPartEnd => .HeapPartsEnd => .AllocTag => .AllocCheck => .CopyElems => .AtomicLoad => .AtomicStore => .AtomicSwap => .AtomicCas => .AtomicRmw(_) => .VolatileLoad => .VolatileStore => .Fence => .CstrLen => .VecLoad => .VecStore => try m.memory_builtin(n.span, op, xs, vals, n.ty, d),
+        .HeapAlloc => .HeapFree => .HeapRemap => .HeapPart => .HeapPartEnd => .HeapPartsEnd =>
+            .AllocTag => .AllocCheck => .CopyElems => .AtomicLoad => .AtomicStore => .AtomicSwap =>
+            .AtomicCas => .AtomicRmw(_) => .VolatileLoad => .VolatileStore => .Fence => .CstrLen =>
+            .VecLoad => .VecStore => try m.memory_builtin(n.span, op, xs, vals, n.ty, d),
         .Sys(sop) => {
-            r := if sop in (.ThreadSpawn, .ThreadJoin, .ThreadDetach, .ThreadYield, .FutexWait, .FutexWake) => m.thread_op(n.span, sop, vals, d) else m.sys_run(n.span, sop, xs, vals, d);
+            r :=
+                if sop in (
+                    .ThreadSpawn, .ThreadJoin, .ThreadDetach, .ThreadYield, .FutexWait, .FutexWake,
+                ) => m.thread_op(n.span, sop, vals, d)
+                else m.sys_run(n.span, sop, xs, vals, d);
             try r
         }
         _ => {
@@ -562,12 +792,38 @@ MAX_BUILTIN_ARGS: usize : 6
 /// with the arguments `args` of the body `caller`, after the handler
 /// value `self_` for a clause of a handler declaration; its result goes to `dst` (`ret` is
 /// the caller's own result).
-vm_invoke :: fn(m: ^Machine, caller: ^const Code, f: u32, env: ?^Frame, cx: u32, installing: ?struct { frame: ^Frame, label: u32 }, is_clause_lit: bool, self_: ?[]u8, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, ret: []u8) -> Flow!() needs Run {
+vm_invoke :: fn(
+    m: ^Machine,
+    caller: ^const Code,
+    f: u32,
+    env: ?^Frame,
+    cx: u32,
+    installing: ?struct { frame: ^Frame, label: u32 },
+    is_clause_lit: bool,
+    self_: ?[]u8,
+    args: []Arg,
+    dst: Dest,
+    n: ^Node,
+    regs: [^]u64,
+    ret: []u8,
+) -> Flow!() needs Run {
     info := m.fn_info(f);
     if info.vm is null { return m.call_missing(n.span, f) }
     first: usize = if self_ is null => 0 else 1;
-    if args.len + first is not info.params.len { return !m.trap(n.span, str.format("internal error: `{}` called with {} arguments, expected {}", m.func(f).name, args.len + first, info.params.len)) }
-    if info.cost > sema.MAX_FRAME { return !m.trap(n.span, str.format("stack overflow: `{}` needs a frame of {} bytes", m.func(f).name, info.cost)) }
+    if args.len + first is not info.params.len {
+        return !m.trap(n.span, str.format(
+            "internal error: `{}` called with {} arguments, expected {}",
+            m.func(f).name,
+            args.len + first,
+            info.params.len,
+        ))
+    }
+    if info.cost > sema.MAX_FRAME {
+        return !m.trap(n.span, str.format(
+            "stack overflow: `{}` needs a frame of {} bytes",
+            m.func(f).name, info.cost,
+        ))
+    }
     mk := m.mark();
     store := m.tmp(info.frame_size);
     if v? = self_ {
@@ -586,9 +842,19 @@ vm_invoke :: fn(m: ^Machine, caller: ^const Code, f: u32, env: ?^Frame, cx: u32,
 }
 
 /// The word at offset `rel` of local `l` of the frame `levels` capture links up from `fr`.
-vm_upvar_at :: fn(m: ^Machine, env: ?^Frame, levels: u32, l: u32, rel: u32, size: u32, align: u32, n: ^Node) -> Flow!u64 needs Alloc {
+vm_upvar_at :: fn(
+    m: ^Machine,
+    env: ?^Frame,
+    levels: u32,
+    l: u32,
+    rel: u32,
+    size: u32,
+    align: u32,
+    n: ^Node,
+) -> Flow!u64 needs Alloc {
     e := env or return !m.trap(n.span, "internal error: upvar without an enclosing frame");
-    up := frame_up(e, levels - 1) or return !m.trap(n.span, "internal error: upvar without an enclosing frame");
+    up := frame_up(e, levels - 1)
+        or return !m.trap(n.span, "internal error: upvar without an enclosing frame");
     i := usize(l);
     if up.mem[i] is 0 and not up.info.addressed[i] {
         o := us(up.info.offsets[i]) + usize(rel);
@@ -597,9 +863,20 @@ vm_upvar_at :: fn(m: ^Machine, env: ?^Frame, levels: u32, l: u32, rel: u32, size
     m.vm_local_at(up, l, u64(rel), size, align, n)
 }
 
-vm_set_upvar_at :: fn(m: ^Machine, env: ?^Frame, levels: u32, l: u32, rel: u32, size: u32, align: u32, v: u64, n: ^Node) -> Flow!() needs Alloc {
+vm_set_upvar_at :: fn(
+    m: ^Machine,
+    env: ?^Frame,
+    levels: u32,
+    l: u32,
+    rel: u32,
+    size: u32,
+    align: u32,
+    v: u64,
+    n: ^Node,
+) -> Flow!() needs Alloc {
     e := env or return !m.trap(n.span, "internal error: upvar without an enclosing frame");
-    up := frame_up(e, levels - 1) or return !m.trap(n.span, "internal error: upvar without an enclosing frame");
+    up := frame_up(e, levels - 1)
+        or return !m.trap(n.span, "internal error: upvar without an enclosing frame");
     i := usize(l);
     if up.mem[i] is 0 and not up.info.addressed[i] {
         o := us(up.info.offsets[i]) + usize(rel);
@@ -610,12 +887,29 @@ vm_set_upvar_at :: fn(m: ^Machine, env: ?^Frame, levels: u32, l: u32, rel: u32, 
 }
 
 /// The word at offset `rel` of local `l` of `fr`, which is or must be in memory.
-vm_local_at :: fn(m: ^Machine, fr: ^Frame, l: u32, rel: u64, size: u32, align: u32, n: ^Node) -> Flow!u64 needs Alloc {
+vm_local_at :: fn(
+    m: ^Machine,
+    fr: ^Frame,
+    l: u32,
+    rel: u64,
+    size: u32,
+    align: u32,
+    n: ^Node,
+) -> Flow!u64 needs Alloc {
     addr := try m.local_addr(n.span, fr, l);
     m.load_word(n.span, addr + rel, u64(align), u64(size))
 }
 
-vm_set_local_at :: fn(m: ^Machine, fr: ^Frame, l: u32, rel: u64, size: u32, align: u32, v: u64, n: ^Node) -> Flow!() needs Alloc {
+vm_set_local_at :: fn(
+    m: ^Machine,
+    fr: ^Frame,
+    l: u32,
+    rel: u64,
+    size: u32,
+    align: u32,
+    v: u64,
+    n: ^Node,
+) -> Flow!() needs Alloc {
     addr := try m.local_addr(n.span, fr, l);
     b := m.mem.write_view(addr + rel, u64(size), u64(align)) or e => return !m.mem_trap(n.span, e);
     m.wr_word(b, v)

@@ -18,7 +18,10 @@ pub check_program :: fn(s: ^Sema, root: usize, tests: bool) needs Load {
                     "static_assert" => { _ = static_assert(s, o.module, args, e.span) }
                     // In a taken `when` branch, typically (§3.6, §20.3).
                     "compile_error" => compile_error(s, o.module, args, e.span),
-                    _ => s.error(o.item.span, "only `@static_assert` may appear as a top-level declaration"),
+                    _ => s.error(
+                        o.item.span,
+                        "only `@static_assert` may appear as a top-level declaration",
+                    ),
                 }
             }
             _ => s.unsupported(o.item.span, "top-level intrinsic calls"),
@@ -30,7 +33,10 @@ pub check_program :: fn(s: ^Sema, root: usize, tests: bool) needs Load {
     } else if s.l.target.os is "Freestanding" {
         // A freestanding program has no `main` (§3.7.1): its entry points are its exports.
         if d? = s.l.lookup(root, "main") {
-            s.error(s.l.decls[d].name.span, "a program for a freestanding target does not declare `main`; its entry points are its `#export`ed functions (§3.7.1)")
+            s.error(
+                s.l.decls[d].name.span,
+                "a program for a freestanding target does not declare `main`; its entry points are its `#export`ed functions (§3.7.1)",
+            )
         }
     } else if d? = s.l.lookup(root, "main") {
         find_main(s, d)
@@ -71,7 +77,9 @@ produce_instance :: fn(s: ^Sema, req: sema.MonoRequest) needs Load {
     tps := template_params(s, req.generic);
     if tps.len > 0 and share_instance(s, req, tps) { return }
     map := list(sema.Subst);
-    for i, g in enumerate(s.fns[req.generic].generics) { map.push(sema.Subst(param: g, ty: req.args[i])) }
+    for i, g in enumerate(s.fns[req.generic].generics) {
+        map.push(sema.Subst(param: g, ty: req.args[i]))
+    }
     outer := s.mono_depth;
     s.mono_depth = req.depth;
     old_soa := s.soa_span;
@@ -89,7 +97,14 @@ produce_instance :: fn(s: ^Sema, req: sema.MonoRequest) needs Load {
     mono_expr(s, &mc, copy);
     s.soa_span = old_soa;
     s.mono_depth = outer;
-    s.set_inst_def(req.instance, tir.FnDef(kind: def.kind, params: def.params, locals: locals.items, body: copy, parent: def.parent, nested: def.nested));
+    s.set_inst_def(req.instance, tir.FnDef(
+        kind: def.kind,
+        params: def.params,
+        locals: locals.items,
+        body: copy,
+        parent: def.parent,
+        nested: def.nested,
+    ));
     // An instance may need a type larger than any object (a computed array length).
     for l in locals {
         if not s.type_size_ok(l.ty, req.span) { break }
@@ -115,7 +130,12 @@ MonoCx :: struct {
     sites: ?^List(struct { param: u32, args: ?Ty }),
 }
 
-mono_cx :: fn(map: []const sema.Subst, span: source.Span, locals: ^List(tir.LocalDecl), sites: ?^List(struct { param: u32, args: ?Ty }) = null) -> MonoCx needs Alloc => MonoCx(
+mono_cx :: fn(
+    map: []const sema.Subst,
+    span: source.Span,
+    locals: ^List(tir.LocalDecl),
+    sites: ?^List(struct { param: u32, args: ?Ty }) = null,
+) -> MonoCx needs Alloc => MonoCx(
     map: map,
     fn_map: list(FnPair),
     handler_map: list(FnPair),
@@ -209,7 +229,13 @@ bits_expr :: fn(s: ^Sema, t: Ty, raw: u128, span: source.Span) -> ?^Expr needs L
 }
 
 /// `key_expr` for a tuple or struct `t` with fields of types `fields`.
-key_aggregate :: fn(s: ^Sema, t: Ty, fields: []const Ty, bytes: []const u8, span: source.Span) -> ?^Expr needs Load {
+key_aggregate :: fn(
+    s: ^Sema,
+    t: Ty,
+    fields: []const Ty,
+    bytes: []const u8,
+    span: source.Span,
+) -> ?^Expr needs Load {
     offs := s.layout(t).offsets;
     elems := list(Expr);
     for i, f in enumerate(fields) {
@@ -287,7 +313,10 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
         if s.tys.kind(t) is .Float(_) {
             e.kind = tir.untyped_float(ratio.from_int(v))
         } else if not s.int_fits(v, t) {
-            s.error(span, str.format("the literal {} does not fit in `{}` (in an instantiation used here)", sema.show_int(v), s.show(t)))
+            s.error(span, str.format(
+                "the literal {} does not fit in `{}` (in an instantiation used here)",
+                sema.show_int(v), s.show(t),
+            ))
         }
     }
     match e.kind {
@@ -319,7 +348,9 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
         .TypeIs(a, b, negated) => {
             sa := s.subst(a, mc.map);
             sb := s.subst(b, mc.map);
-            e.kind = if s.tys.has_param(sa) or s.tys.has_param(sb) => .TypeIs(sa, sb, negated) else .Bool((sa is sb) is not negated)
+            e.kind =
+                if s.tys.has_param(sa) or s.tys.has_param(sb) => .TypeIs(sa, sb, negated)
+                else .Bool((sa is sb) is not negated)
         }
         _ => {}
     }
@@ -327,12 +358,18 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
         if .Float(bits) = s.tys.kind(t) {
             x: f64 = r.to_float(bits);
             if x - x is not 0.0 {
-                s.error(span, str.format("a literal is too large for `{}` (in an instantiation used here)", s.show(t)))
+                s.error(span, str.format(
+                    "a literal is too large for `{}` (in an instantiation used here)",
+                    s.show(t),
+                ))
             } else {
                 e.kind = .Float(x)
             }
         } else {
-            s.error(span, str.format("a float literal cannot have the type `{}` (in an instantiation used here)", s.show(t)))
+            s.error(span, str.format(
+                "a float literal cannot have the type `{}` (in an instantiation used here)",
+                s.show(t),
+            ))
         }
     }
     // The handler declarations for a handler value are chosen again for its instantiated type.
@@ -344,7 +381,9 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
                 kept := list(u32);
                 for d in all {
                     for o in old {
-                        if s.handler_decls[o].effect_.eff is s.handler_decls[d].effect_.eff { kept.push(d) }
+                        if s.handler_decls[o].effect_.eff is s.handler_decls[d].effect_.eff {
+                            kept.push(d)
+                        }
                     }
                 }
                 w.handlers[i] = .Decl(if old.len is 0 => all else kept.items, value)
@@ -354,16 +393,24 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
     // A write of a template of a shared body looks it up in its table.
     if .WriteDeferred(w) = e.kind and .ValueParam(p) = w.template.kind {
         for x in mc.erased {
-            if x.param is p { w.template = tir.mk(s.tys.intern(.Rawptr), .Local(x.table), w.template.span) }
+            if x.param is p {
+                w.template = tir.mk(s.tys.intern(.Rawptr), .Local(x.table), w.template.span)
+            }
         }
     }
     match e.kind {
-        .Call(.Fn(c), args) => { e.kind = forward_call(s, mc, c, args) or .Call(.Fn(mono_fn(s, mc, c)), args) }
-        .Call(.Perform(eref, op), args) => { e.kind = .Call(.Perform(subst_eref(s, &eref, mc.map), op), args) }
+        .Call(.Fn(c), args) => {
+            e.kind = forward_call(s, mc, c, args) or .Call(.Fn(mono_fn(s, mc, c)), args)
+        }
+        .Call(.Perform(eref, op), args) => {
+            e.kind = .Call(.Perform(subst_eref(s, &eref, mc.map), op), args)
+        }
         .FnRef(c) => { e.kind = .FnRef(mono_fn(s, mc, c)) }
         .Closure(c) => { e.kind = .Closure(mono_fn(s, mc, c)) }
         .HandlerRef(h) => { e.kind = .HandlerRef(mono_handler(s, mc, h)) }
-        .Write(w) => if .Perform(eref, op) = w.sink { w.sink = .Perform(subst_eref(s, &eref, mc.map), op) }
+        .Write(w) => if .Perform(eref, op) = w.sink {
+            w.sink = .Perform(subst_eref(s, &eref, mc.map), op)
+        }
         _ => {}
     }
     // The specs on arguments of a generic type, checked below for this instance: the
@@ -418,7 +465,10 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
             a := s.layout(src).size;
             b := s.layout(t).size;
             if a is not b {
-                s.error(span, str.format("`.bits` needs equal sizes, but `{}` has {} bytes and `{}` has {} (in an instantiation used here)", s.show(src), a, s.show(t), b))
+                s.error(span, str.format(
+                    "`.bits` needs equal sizes, but `{}` has {} bytes and `{}` has {} (in an instantiation used here)",
+                    s.show(src), a, s.show(t), b,
+                ))
             }
         }
     }
@@ -478,7 +528,15 @@ mono_fn :: fn(s: ^Sema, mc: ^MonoCx, id: u32) -> u32 needs Load {
         params.push(q)
     }
     def := s.defs[id];
-    new_id := s.new_nested_fn(def.kind, sig.name, sig.span, sig.module, params.items, s.subst(sig.ret, mc.map), s.subst_effects(&sig.effects, mc.map));
+    new_id := s.new_nested_fn(
+        def.kind,
+        sig.name,
+        sig.span,
+        sig.module,
+        params.items,
+        s.subst(sig.ret, mc.map),
+        s.subst_effects(&sig.effects, mc.map),
+    );
     mc.fn_map.push(FnPair(from: id, to: new_id));
     s.nested_owner.put(new_id, new_id);
     locals := list(tir.LocalDecl);
@@ -516,7 +574,10 @@ mono_handler :: fn(s: ^Sema, mc: ^MonoCx, h: u32) -> u32 needs Load {
     if n? = find_pair(&mc.handler_map, h) { return n }
     lit := s.handlers[h];
     new_h := s.handlers.len.to(u32);
-    s.handlers.push(tir.HandlerLit(effect_: subst_eref(s, &lit.effect_, mc.map), clauses: empty_slice(u32)));
+    s.handlers.push(tir.HandlerLit(
+        effect_: subst_eref(s, &lit.effect_, mc.map),
+        clauses: empty_slice(u32),
+    ));
     mc.handler_map.push(FnPair(from: h, to: new_h));
     clauses := list(u32);
     for c in lit.clauses { clauses.push(mono_fn(s, mc, c)) }
@@ -545,7 +606,10 @@ check_inline :: fn(s: ^Sema) needs Alloc {
             }
         }
         if recursive {
-            s.error(inl.span, str.format("`{}` cannot be inlined at every call site: it can call itself (§11.10)", s.fns[inl.fn_id].name))
+            s.error(inl.span, str.format(
+                "`{}` cannot be inlined at every call site: it can call itself (§11.10)",
+                s.fns[inl.fn_id].name,
+            ))
         }
     }
 }
@@ -564,10 +628,18 @@ find_main :: fn(s: ^Sema, id: usize) needs Load {
             if sig.params.len > 0 { s.error(span, "`main` must take no parameters") }
             ret_ok := s.tys.is_unit(sig.ret) or sig.ret is s.tys.u8_ty();
             if .Result(_, ok) = s.tys.kind(sig.ret) and s.tys.is_unit(ok) { ret_ok = true }
-            if not ret_ok { s.error(span, str.format("`main` must return `()`, `u8` or `E!()`, not `{}`", s.show(sig.ret))) }
+            if not ret_ok {
+                s.error(span, str.format(
+                    "`main` must return `()`, `u8` or `E!()`, not `{}`",
+                    s.show(sig.ret),
+                ))
+            }
             for e in sig.effects.effects {
                 if not s.is_ambient(e.eff) {
-                    s.error(span, str.format("`main` may only perform ambient effects, but performs `{}`", s.tys.effect_name(e.eff)))
+                    s.error(span, str.format(
+                        "`main` may only perform ambient effects, but performs `{}`",
+                        s.tys.effect_name(e.eff),
+                    ))
                 }
             }
         }

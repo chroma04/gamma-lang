@@ -58,7 +58,8 @@ frame_temps :: fn(s: ^Sema, e: ^Expr, place: bool, c: ^u64) needs Alloc {
     };
     match e.kind {
         .With(w) => { c^ = c^ +| 128 * u64(w.handlers.len) }
-        .Call(_) => .Aggregate(_) => .Array(_) => .ArrayFill(_) => .Variant(_) => .Builtin(_) => add(e.ty),
+        .Call(_) => .Aggregate(_) => .Array(_) => .ArrayFill(_) => .Variant(_) => .Builtin(_) =>
+            add(e.ty),
         .Local(_) => .Upvar(_) => .Global(_) => if not place { add(e.ty) }
         _ => {}
     }
@@ -111,7 +112,9 @@ pub root_local :: fn(s: ^const Sema, e: ^Expr) -> ?u32 {
     match e.kind {
         .Local(l) => return l,
         .Field(base, _) => return root_local(s, base),
-        .Index(base, _, _) => if s.tys.kind(base.ty) is .Array(_, _, _) { return root_local(s, base) }
+        .Index(base, _, _) => if s.tys.kind(base.ty) is .Array(_, _, _) {
+            return root_local(s, base)
+        }
         _ => {}
     }
     null

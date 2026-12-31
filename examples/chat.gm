@@ -82,7 +82,10 @@ join :: fn(room: ^Room, socket: net.Socket) -> u32 needs Net + Alloc + Sys {
     room.members.push(m);
     text := list(u8);
     defer text.deinit();
-    text.write("* welcome, {}. /nick NAME changes your name, /who lists who is here, /quit leaves.\n", name_of(&m));
+    text.write(
+        "* welcome, {}. /nick NAME changes your name, /who lists who is here, /quit leaves.\n",
+        name_of(&m),
+    );
     net.send_all(socket, text.items) or {};
     text.clear();
     text.write("* {} joined\n", name_of(&m));
@@ -252,7 +255,8 @@ main :: fn() -> u8 needs Alloc + Net + Out + Err + Env + Sys {
 }
 
 /// What has arrived for `client` (the test network delivers sends at once).
-received :: fn(client: net.Socket, buf: []u8) -> string needs Net + Test => buf[0..ok(client.recv(buf))]
+received :: fn(client: net.Socket, buf: []u8) -> string needs Net + Test =>
+    buf[0..ok(client.recv(buf))]
 
 test "messages go to the others" {
     room := new_room();

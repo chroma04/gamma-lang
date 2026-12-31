@@ -9,10 +9,10 @@
 //!     expect_eq(doc.root.get("name")?, json.Value.String("gamma"));
 //!     out := list(u8);
 //!     defer out.deinit();
-//!     ok(json.write(&out, doc.root));                 // the tree again; 2 would indent it
+//!     ok(json.write(&out, doc.root)); // the tree again; 2 would indent it
 //!     expect_eq(string(out.items), "{\"name\":\"gamma\",\"tags\":[1,2.5]}");
 //!     out.clear();
-//!     w := json.writer(&out);                         // or build output directly
+//!     w := json.writer(&out); // or build output directly
 //!     ok(w.begin_object());
 //!     ok(w.key("id"));
 //!     ok(w.write_int(7));
@@ -53,9 +53,7 @@ str :: import "std/str"
 unicode :: import "std/text"
 
 /// A JSON number, kept as its literal text (which the grammar has been checked for).
-pub Number :: struct {
-    pub text: string,
-}
+pub Number :: struct { pub text: string }
 
 /// One member of an object.
 pub Member :: struct {

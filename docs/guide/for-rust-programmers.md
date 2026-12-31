@@ -57,7 +57,11 @@ fn main() {
 And in Gamma:
 
 ```gamma
-ParseError :: enum { Empty, BadDigit(usize), TooBig }
+ParseError :: enum {
+    Empty,
+    BadDigit(usize),
+    TooBig,
+}
 
 parse_u8 :: fn(s: string) -> ParseError!u8 {
     if s.len is 0 { return !.Empty }
@@ -175,10 +179,10 @@ Rust binds with `let` and marks mutability on the binding. Gamma's forms are `::
 
 ```gamma
 main :: fn() needs Out {
-    greeting :: "hello";      // let greeting = "hello";
-    count := 0;               // let mut count = ...;
-    ratio: f32 = 0.5;         // let mut ratio: f32 = 0.5;
-    LIMIT: usize : 4096;      // let limit: usize = 4096;
+    greeting :: "hello"; // let greeting = "hello";
+    count := 0;          // let mut count = ...;
+    ratio: f32 = 0.5;    // let mut ratio: f32 = 0.5;
+    LIMIT: usize : 4096; // let limit: usize = 4096;
     count += 1;
     print("{} {} {} {}\n", greeting, count, ratio, LIMIT)
 }
@@ -313,9 +317,7 @@ sum_of_first_evens :: fn(a, b: []const i32) -> ?i32 {
 main :: fn() needs Out {
     odds :: [_]i32(1, 3, 5);
     evens :: [_]i32(2, 4);
-    if total? = sum_of_first_evens(evens[..], [_]i32(7, 6)[..]) {
-        print("total {}\n", total)
-    }
+    if total? = sum_of_first_evens(evens[..], [_]i32(7, 6)[..]) { print("total {}\n", total) }
     n := first_even(odds[..]) or -1;
     print("{} {}\n", n, sum_of_first_evens(odds[..], evens[..]))
 }
@@ -335,8 +337,15 @@ A few differences are worth knowing before you write real code:
 - **`main` can return `E!()`.** An error prints its type and variant to stderr and exits with status 1, like returning `Err` from Rust's `main`.
 
 ```gamma
-ParseError :: enum { Empty, BadDigit(usize) }
-ConfigError :: enum { Parse(ParseError), Missing }
+ParseError :: enum {
+    Empty,
+    BadDigit(usize),
+}
+
+ConfigError :: enum {
+    Parse(ParseError),
+    Missing,
+}
 
 parse_port :: fn(s: string) -> ParseError!u16 {
     if s.len is 0 { return !.Empty }
@@ -350,7 +359,7 @@ parse_port :: fn(s: string) -> ParseError!u16 {
 
 port_from :: fn(text: ?string) -> ConfigError!u16 {
     s := text or return !.Missing;
-    try parse_port(s)                 // ParseError is lifted into ConfigError.Parse
+    try parse_port(s) // ParseError is lifted into ConfigError.Parse
 }
 
 main :: fn() -> ConfigError!() needs Out {
@@ -393,9 +402,7 @@ area :: fn(s: Shape) -> f32 => match s {
 
 main :: fn() needs Out {
     shapes := [_]Shape(.Circle(1.0), .Rect(w: 2, h: 3), .Rect(w: 2, h: 2), .Empty);
-    for s in shapes {
-        print("{} has area {}\n", s, area(s))
-    }
+    for s in shapes { print("{} has area {}\n", s, area(s)) }
 }
 ```
 
@@ -421,9 +428,7 @@ Dir :: enum { N, E, S, W }
 main :: fn() needs Out {
     visits := [Dir]u32(..0);
     visits[.E] += 2;
-    for d in @variants(Dir) {
-        print("{} {}\n", @variant_name(d), visits[d])
-    }
+    for d in @variants(Dir) { print("{} {}\n", @variant_name(d), visits[d]) }
     print("{}\n", ?Dir(7))
 }
 ```
@@ -466,12 +471,15 @@ Counter :: struct {
     step: u32 = 1,
 }
 
-bump :: fn(c: ^Counter) { c.count += c.step }
+bump :: fn(c: ^Counter) {
+    c.count += c.step
+}
+
 total :: fn(c: ^const Counter) -> u32 => c.count
 
 main :: fn() needs Out {
     c := Counter(step: 5);
-    c.bump();                 // means bump(&c)
+    c.bump(); // means bump(&c)
     c.bump();
     print("{}\n", c.total());
     d := Counter(..c, step: 100);
@@ -526,7 +534,7 @@ main :: fn() needs Out {
 
     n: u32 = 0;
     h := Handle(hits: &n);
-    h2 := h;                  // copies the pointer, not the counter
+    h2 := h; // copies the pointer, not the counter
     h2.hits^ += 1;
     h.hits^ += 1;
     print("{}\n", n)
@@ -550,16 +558,16 @@ hm :: import "std/collections/hash_map"
 Point :: struct { x, y: i32 }
 
 main :: fn() needs Alloc + Out {
-    p := new(Point(x: 1, y: 2));      // Box::new
+    p := new(Point(x: 1, y: 2)); // Box::new
     defer destroy(p);
     p.x += 10;
 
-    names := list(string);                // Vec::new
+    names := list(string); // Vec::new
     defer names.deinit();
     names.push("ada");
     names.push("grace");
 
-    ages := hm.hash_map(string, u32);     // HashMap::new
+    ages := hm.hash_map(string, u32); // HashMap::new
     defer ages.deinit();
     ages.put("ada", 36);
 
@@ -592,11 +600,11 @@ arena :: import "std/arena"
 
 main :: fn() needs Alloc + Out {
     a := arena.new();
-    defer a.deinit();                     // frees everything at once
+    defer a.deinit(); // frees everything at once
     total: usize = 0;
     with a.allocator() {
         for i in 0..4 {
-            buf := make(u8, 64 * (i + 1));  // from the arena; no individual free
+            buf := make(u8, 64 * (i + 1)); // from the arena; no individual free
             buf.fill(0);
             total += buf.len
         }
@@ -867,9 +875,7 @@ index_of_word :: fn(text, target: string) -> ?usize {
 }
 
 main :: fn() needs Out {
-    for w in words("the quick  brown fox") {
-        print("[{}]\n", w)
-    }
+    for w in words("the quick  brown fox") { print("[{}]\n", w) }
     print("{} {}\n", index_of_word("a b c", "c"), index_of_word("a b c", "z"))
 }
 ```
@@ -939,9 +945,7 @@ squares :: fn(src: fn() needs Yield(i32)) needs Yield(i32) {
 main :: fn() needs Out {
     data :: [_]i32(1, 2, 3, 4, 5, 6);
     total := 0;
-    for x in squares(evens(data[..])) {
-        total += x
-    }
+    for x in squares(evens(data[..])) { total += x }
     print("{}\n", total)
 }
 ```
@@ -961,9 +965,7 @@ In Gamma, an **effect** is an interface whose implementation is supplied by the 
 ```gamma
 Level :: enum { Debug, Info, Warn, Error }
 
-Log :: effect {
-    log: fn(level: Level, msg: string),
-}
+Log :: effect { log: fn(level: Level, msg: string) }
 
 connect :: fn(host: string) -> bool needs Log {
     Log.log(.Info, "connecting");
@@ -975,9 +977,7 @@ connect :: fn(host: string) -> bool needs Log {
 }
 
 main :: fn() needs Out {
-    printer :: handler Log {
-        log(level, msg) => print("[{}] {}\n", level, msg),
-    };
+    printer :: handler Log { log(level, msg) => print("[{}] {}\n", level, msg) };
     ok := with printer { connect("example.org") };
     print("ok = {}\n", ok);
     with printer { _ = connect("") }
@@ -1037,9 +1037,7 @@ Each operation has a kind, and the kind says what the handler is allowed to do, 
 `esc` is where Rust programmers will find a replacement for several patterns: early exit through many frames (`?` chains, `panic` with `catch_unwind`, `break 'outer` out of a closure), cancellation, and aborting a request. A handler clause exits with `break`, every frame between the call and the `with` is unwound, and each frame's `defer`s run. It is plain code running, with no unwinding tables.
 
 ```gamma
-Fail :: effect {
-    fail: esc(msg: string) -> never,
-}
+Fail :: effect { fail: esc(msg: string) -> never }
 
 digit :: fn(c: u8) -> u32 needs Fail {
     if c not in '0'..='9' { Fail.fail("not a digit") }
@@ -1089,9 +1087,7 @@ You can also give a *type* a handler once with `handler Log for ^CountingLog { .
 Rust's `async fn` returns a state machine (a `Future`) that something polls. The language needs `Pin`, an executor ecosystem, and a visible split between async and non-async functions (the "function colouring" problem). Gamma's `ctl` operations are one-shot continuations: a handler can **suspend the code that performed the operation**, and resume or cancel it later. Suspended code lives on a stack that you provide, with `with ... on stack`; suspension is a stack switch, and nothing is allocated implicitly.
 
 ```gamma
-Ask :: effect {
-    ask: ctl(question: string) -> u32,
-}
+Ask :: effect { ask: ctl(question: string) -> u32 }
 
 quiz :: fn() -> u32 needs Ask {
     a := Ask.ask("first number?");
@@ -1111,9 +1107,7 @@ main :: fn() needs Out {
             resume(k, n * 10)
         }
     };
-    total := with answerer on stack[..] {
-        quiz()
-    };
+    total := with answerer on stack[..] { quiz() };
     print("{}\n", total)
 }
 ```
@@ -1146,9 +1140,7 @@ Rust has `const fn` (a restricted subset of the language), `macro_rules!` and pr
 ```gamma
 squares :: fn() -> [8]u32 {
     table: [8]u32 = ---;
-    for i in 0..8 {
-        table[i] = u32(i * i)
-    }
+    for i in 0..8 { table[i] = u32(i * i) }
     table
 }
 
@@ -1303,9 +1295,7 @@ See [chapter 1](01-getting-started.md) and [chapter 15](15-packages.md).
 str :: import "std/str"
 
 check_sorted :: fn(xs: []const i32) needs Test {
-    for i in 1..xs.len {
-        expect(xs[i - 1] <= xs[i], "not sorted")
-    }
+    for i in 1..xs.len { expect(xs[i - 1] <= xs[i], "not sorted") }
 }
 
 test "sorting" {

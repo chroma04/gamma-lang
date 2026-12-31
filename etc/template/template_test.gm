@@ -19,13 +19,21 @@ check :: fn(tpl: string, data: string, want: string) needs Alloc + Test {
 test "variables" {
     check("Hi {{name}}!", `{"name": "<Ann>"}`, "Hi &lt;Ann&gt;!");
     check("{{{name}}} {{& name}}", `{"name": "<b>"}`, "<b> <b>");
-    check("{{a.b.c}} {{missing}}|{{n}} {{t}} {{z}}", `{"a": {"b": {"c": "deep"}}, "n": 1.50, "t": true, "z": null}`, "deep |1.50 true ");
+    check(
+        "{{a.b.c}} {{missing}}|{{n}} {{t}} {{z}}",
+        `{"a": {"b": {"c": "deep"}}, "n": 1.50, "t": true, "z": null}`,
+        "deep |1.50 true ",
+    );
     check("{{! a comment }}x", `{}`, "x")
 }
 
 test "sections" {
     check("{{#xs}}[{{.}}]{{/xs}}", `{"xs": [1, 2, 3]}`, "[1][2][3]");
-    check("{{#user}}{{name}} ({{role}}){{/user}}", `{"role": "outer", "user": {"name": "Bo"}}`, "Bo (outer)");
+    check(
+        "{{#user}}{{name}} ({{role}}){{/user}}",
+        `{"role": "outer", "user": {"name": "Bo"}}`,
+        "Bo (outer)",
+    );
     check("{{#f}}no{{/f}}{{^f}}yes{{/f}}", `{"f": false}`, "yes");
     check("{{#e}}no{{/e}}{{^e}}empty{{/e}}", `{"e": []}`, "empty");
     check("{{^missing}}absent{{/missing}}", `{}`, "absent");
@@ -62,7 +70,12 @@ test "errors" {
 }
 
 test "running out of memory releases the template" {
-    for text in [_]string("a {{x}} {{#s}}[{{.}}]{{/s}} {{^n}}none{{/n}}", "a {{#s}} b", "{{#s}}{{/t}}", "a {{x}} {{") {
+    for text in [_]string(
+        "a {{x}} {{#s}}[{{.}}]{{/s}} {{^n}}none{{/n}}",
+        "a {{#s}} b",
+        "{{#s}}{{/t}}",
+        "a {{x}} {{",
+    ) {
         n := testing.fail_each_allocation(fn() {
             t := compile(text) or return;
             t.deinit()

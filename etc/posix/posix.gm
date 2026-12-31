@@ -9,7 +9,7 @@
 //!         size := posix.term_size(posix.STDOUT) or posix.Size(rows: 24, cols: 80);
 //!         print("{} x {}\n", size.cols, size.rows)
 //!     }
-//!     try posix.watch(.Int);                      // count Ctrl-C instead of dying
+//!     try posix.watch(.Int); // count Ctrl-C instead of dying
 //!     // ... later, in a loop:
 //!     if posix.take(.Int) > 0 { print("interrupted\n") }
 //!     return
@@ -31,7 +31,8 @@ shim :: foreign "c" {
     etc_signal_set :: fn(sig: c.c_int, how: c.c_int) -> c.c_int
     etc_signal_take :: fn(sig: c.c_int) -> c.c_int
     etc_raise :: fn(sig: c.c_int) -> c.c_int
-    etc_uname :: fn(sys: [^]u8, node: [^]u8, rel: [^]u8, ver: [^]u8, mach: [^]u8, n: usize) -> c.c_int
+    etc_uname ::
+        fn(sys: [^]u8, node: [^]u8, rel: [^]u8, ver: [^]u8, mach: [^]u8, n: usize) -> c.c_int
     etc_errno :: fn() -> c.c_int
 }
 
@@ -51,8 +52,10 @@ pub Fd :: i32
 
 /// Standard input.
 pub STDIN: Fd : 0
+
 /// Standard output.
 pub STDOUT: Fd : 1
+
 /// Standard error.
 pub STDERR: Fd : 2
 
@@ -128,7 +131,7 @@ pub read :: fn(fd: Fd, buf: []u8) -> IoError!usize needs Sys {
         n := libc.read(fd, buf.ptr, buf.len);
         if n >= 0 { return n.to(usize) }
         code := shim.etc_errno();
-        if code is not 4 { return !io_error(code) }       // EINTR: try again
+        if code is not 4 { return !io_error(code) } // EINTR: try again
     }
 }
 
@@ -234,9 +237,7 @@ pub euid :: fn() -> u32 needs Sys => libc.geteuid()
 pub gid :: fn() -> u32 needs Sys => libc.getgid()
 
 /// What `uname` reports, each field in a fixed buffer.
-pub Uname :: struct {
-    bufs: [5][256]u8,
-}
+pub Uname :: struct { bufs: [5][256]u8 }
 
 field :: fn(u: ^const Uname, i: usize) -> string => ffi.view(u.bufs[i][..].ptr)
 
@@ -258,7 +259,14 @@ pub machine :: fn(u: ^const Uname) -> string => u.field(4)
 /// The system's identification.
 pub uname :: fn() -> IoError!Uname needs Sys {
     u := Uname(bufs: [5][256]u8(..[256]u8(..0)));
-    rc := shim.etc_uname(u.bufs[0][..].ptr, u.bufs[1][..].ptr, u.bufs[2][..].ptr, u.bufs[3][..].ptr, u.bufs[4][..].ptr, 256);
+    rc := shim.etc_uname(
+        u.bufs[0][..].ptr,
+        u.bufs[1][..].ptr,
+        u.bufs[2][..].ptr,
+        u.bufs[3][..].ptr,
+        u.bufs[4][..].ptr,
+        256,
+    );
     if rc is not 0 { return !io_error(rc) }
     u
 }

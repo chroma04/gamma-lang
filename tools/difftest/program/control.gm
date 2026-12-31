@@ -12,15 +12,30 @@ control_decls :: fn(g: ^const Gen, r: ^rng.Rng) -> string needs Alloc {
     s := list(u8);
     s.extend("Bin :: #bits(u8) struct { x: u3, y: bool, z: i4 }\n");
     pad := if g.bf_pad > 0 => format(", _: u{}", g.bf_pad) else "";
-    s.write("Bf :: #bits(u{}) struct {{ f: bool, a: u{}, n: Bin, b: i{}{} }}\n", g.bf_w, g.bf_a, g.bf_b, pad);
-    s.write("bf_mix :: fn(m: Bf, k: u8) -> Bf {{\n    r := m;\n    r.a = r.a +% k.wrap(u{});\n    r.n.y = not r.n.y;\n    r.n.z = r.n.z ~ k.wrap(i4);\n    r.b = r.b -% k.wrap(i{});\n    return r\n}}\n", g.bf_a, g.bf_b);
+    s.write(
+        "Bf :: #bits(u{}) struct {{ f: bool, a: u{}, n: Bin, b: i{}{} }}\n",
+        g.bf_w, g.bf_a, g.bf_b, pad,
+    );
+    s.write(
+        "bf_mix :: fn(m: Bf, k: u8) -> Bf {{\n    r := m;\n    r.a = r.a +% k.wrap(u{});\n    r.n.y = not r.n.y;\n    r.n.z = r.n.z ~ k.wrap(i4);\n    r.b = r.b -% k.wrap(i{});\n    return r\n}}\n",
+        g.bf_a, g.bf_b,
+    );
     // Slices of `P`: a fold that depends on the order, and an update in place.
     pf := g.p_fields;
-    s.write("ps_sum :: fn(ps: []const P) -> u64 {{\n    t: u64 = 0;\n    for p in ps {{ t = (((t *% 7) +% {}) +% {}) +% {} }}\n    return t\n}}\n", to_u64(pf[0], "p.a"), to_u64(pf[1], "p.b"), to_u64(pf[2], "p.c"));
-    s.write("ps_bump :: fn(ps: []P, k: u8) {{\n    for i in 0..ps.len {{\n        ps[i].a = ps[i].a +% {};\n        ps[i].c = ps[i].c ~ {}\n    }}\n    if ps.len > 1 {{ ps.swap(0, ps.len - 1) }}\n}}\n", from_u8(pf[0], "k"), wrap_to(pf[1], pf[2], "ps[i].b"));
+    s.write(
+        "ps_sum :: fn(ps: []const P) -> u64 {{\n    t: u64 = 0;\n    for p in ps {{ t = (((t *% 7) +% {}) +% {}) +% {} }}\n    return t\n}}\n",
+        to_u64(pf[0], "p.a"), to_u64(pf[1], "p.b"), to_u64(pf[2], "p.c"),
+    );
+    s.write(
+        "ps_bump :: fn(ps: []P, k: u8) {{\n    for i in 0..ps.len {{\n        ps[i].a = ps[i].a +% {};\n        ps[i].c = ps[i].c ~ {}\n    }}\n    if ps.len > 1 {{ ps.swap(0, ps.len - 1) }}\n}}\n",
+        from_u8(pf[0], "k"), wrap_to(pf[1], pf[2], "ps[i].b"),
+    );
     // An iterator with a result whose `defer`s record when its frames are left. Its
     // `errdefer` runs when a consumer leaves early, which unwinds it (§8.8).
-    s.write("it_walk :: fn(n: u8, log: ^u64) -> u32 needs Yield(u8) {{\n    defer log^ = (log^ *% 31) +% 7;\n    errdefer log^ = (log^ *% 43) +% 11;\n    total: u32 = 0;\n    for i in 0..n {{\n        defer log^ = (log^ *% 31) +% u64(i);\n        total +%= u32(i);\n        yield(i *% {})\n    }}\n    return total\n}}\n", 1 + r.below(5));
+    s.write(
+        "it_walk :: fn(n: u8, log: ^u64) -> u32 needs Yield(u8) {{\n    defer log^ = (log^ *% 31) +% 7;\n    errdefer log^ = (log^ *% 43) +% 11;\n    total: u32 = 0;\n    for i in 0..n {{\n        defer log^ = (log^ *% 31) +% u64(i);\n        total +%= u32(i);\n        yield(i *% {})\n    }}\n    return total\n}}\n",
+        1 + r.below(5),
+    );
     d := Dfr(r: r, out: list(u8), loops: list(DLoop));
     d.out.extend("dfr :: fn(k: u8, v: u32, log: ^u64) -> Er!u32 {\n    acc: u32 = v;\n");
     d.d_block(1, 3);
@@ -30,13 +45,16 @@ control_decls :: fn(g: ^const Gen, r: ^rng.Rng) -> string needs Alloc {
 }
 
 /// `e` of type `t` as a `u64`.
-to_u64 :: fn(t: It, e: string) -> string needs Alloc => if t.bits is 64 and not t.signed => e else format("{}.wrap(u64)", e)
+to_u64 :: fn(t: It, e: string) -> string needs Alloc =>
+    if t.bits is 64 and not t.signed => e else format("{}.wrap(u64)", e)
 
 /// `e` of type `u8` as a `t`.
-from_u8 :: fn(t: It, e: string) -> string needs Alloc => if t.bits is 8 and not t.signed => e else format("{}.wrap({})", e, t.it_name())
+from_u8 :: fn(t: It, e: string) -> string needs Alloc =>
+    if t.bits is 8 and not t.signed => e else format("{}.wrap({})", e, t.it_name())
 
 /// `e` of type `src` wrapped to `to`.
-wrap_to :: fn(src: It, to: It, e: string) -> string needs Alloc => if src is to => e else format("{}.wrap({})", e, to.it_name())
+wrap_to :: fn(src: It, to: It, e: string) -> string needs Alloc =>
+    if src is to => e else format("{}.wrap({})", e, to.it_name())
 
 /// A loop of `dfr` that encloses the code being generated.
 DLoop :: struct {
@@ -123,7 +141,9 @@ d_exit :: fn(s: ^Dfr, level: usize) needs Alloc {
         i := s.r.below(s.loops.len);
         innermost := i is s.loops.len - 1;
         l := &s.loops[i];
-        lbl := if innermost and s.r.chance(50) { "" } else {
+        lbl := if innermost and s.r.chance(50) {
+            ""
+        } else {
             l.used = true;
             format(" {}", l.label)
         };
@@ -185,7 +205,10 @@ control_main :: fn(g: ^Gen, out: ^List(u8)) needs Alloc {
     for i in 0..4 {
         k := g.rng.below(256);
         v := g.rng.below(1000);
-        out.write("    dl{}: u64 = 0;\n    dr{} := dfr({}, {}, &dl{});\n    print(\"dfr {}: {{}} {{}}\\n\", dr{}, dl{});\n", i, i, k, v, i, i, i, i)
+        out.write(
+            "    dl{}: u64 = 0;\n    dr{} := dfr({}, {}, &dl{});\n    print(\"dfr {}: {{}} {{}}\\n\", dr{}, dl{});\n",
+            i, i, k, v, i, i, i, i,
+        )
     }
 }
 
@@ -200,9 +223,7 @@ bf_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
     if d is 0 { return format("Bf(..{}{})", g.rng.below(256), g.bf_it().it_name()) }
     d1 := d - 1;
     match r {
-        3 => {
-            g.call(.Bf, d1) or g.bf_expr(0)
-        }
+        3 => { g.call(.Bf, d1) or g.bf_expr(0) }
         4 => {
             u := g.int_expr(g.bf_it(), d1);
             format("Bf(..{})", u)
@@ -310,10 +331,16 @@ control_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize, loop_ok: bool) needs A
             lo := g.rng.below(n + 1);
             hi := lo + g.rng.below(n + 1 - lo);
             k := g.int_expr(U8, 2);
-            out.write("{}{} := [{}]P({});\n{}ps_bump({}[{}..{}], {});\n", ind, name, n, join(ps.items, ", "), ind, name, lo, hi, k);
+            out.write(
+                "{}{} := [{}]P({});\n{}ps_bump({}[{}..{}], {});\n",
+                ind, name, n, join(ps.items, ", "), ind, name, lo, hi, k,
+            );
             lo2 := g.rng.below(n + 1);
             hi2 := lo2 + g.rng.below(n + 1 - lo2);
-            out.write("{}print(\"ps {{}} {{}}\\n\", ps_sum({}[..]), {}[{}..{}]);\n", ind, name, name, lo2, hi2)
+            out.write(
+                "{}print(\"ps {{}} {{}}\\n\", ps_sum({}[..]), {}[{}..{}]);\n",
+                ind, name, name, lo2, hi2,
+            )
         }
         _ => {
             vars := list(usize);
@@ -355,7 +382,10 @@ labeled_loops :: fn(g: ^Gen, out: ^List(u8), level: usize, iter: bool) needs All
     j := g.fresh("j");
     n := 1 + g.rng.below(4);
     m := 1 + g.rng.below(4);
-    out.write("{}{}: u64 = 0;\n{}{}: for {} in 0..{}u8 {{\n{}    defer {} = ({} *% 3) +% u64({});\n", ind, w, ind, lbl, i, n, ind, w, w, i);
+    out.write(
+        "{}{}: u64 = 0;\n{}{}: for {} in 0..{}u8 {{\n{}    defer {} = ({} *% 3) +% u64({});\n",
+        ind, w, ind, lbl, i, n, ind, w, w, i,
+    );
     g.push_var(i, .Int(U8), false);
     saved := g.mult;
     g.mult = g.mult *| u64(n * m);
@@ -364,7 +394,10 @@ labeled_loops :: fn(g: ^Gen, out: ^List(u8), level: usize, iter: bool) needs All
     if iter {
         out.write("{}{}: u32 = for {} in it_walk({}, &{}) {{\n", ind2, t, j, m, w)
     } else {
-        out.write("{}{}: u8 = 0;\n{}while {} < {} {{\n{}    {} += 1;\n", ind2, j, ind2, j, m, ind2, j)
+        out.write(
+            "{}{}: u8 = 0;\n{}while {} < {} {{\n{}    {} += 1;\n",
+            ind2, j, ind2, j, m, ind2, j,
+        )
     }
     g.push_var(j, .Int(U8), false);
     // The exits and the assignment come in a random order.

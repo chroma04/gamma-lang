@@ -41,7 +41,12 @@ tail_block :: fn(w: ^Walk, b: ^const ast.Block, unit, valued: bool) needs Alloc 
 
 /// Reports the `return`s that end `x`, the last element of `b` (`null`: `x` is a match
 /// arm's or a capture's body).
-tail_expr :: fn(w: ^Walk, x: ^const ast.Expr, b: ?^const ast.Block, unit, valued: bool) needs Alloc {
+tail_expr :: fn(
+    w: ^Walk,
+    x: ^const ast.Expr,
+    b: ?^const ast.Block,
+    unit, valued: bool,
+) needs Alloc {
     match x.kind {
         .Return(v) => if valued or v is null { w.needless_return(x, v, b, unit) }
         .If(i) => {
@@ -67,12 +72,22 @@ tail_expr :: fn(w: ^Walk, x: ^const ast.Expr, b: ?^const ast.Block, unit, valued
 
 /// `return v` at the end of a function is `v`, and `return` at the end of one that gives
 /// `()` says nothing.
-needless_return :: fn(w: ^Walk, x: ^const ast.Expr, value: ?^ast.Expr, b: ?^const ast.Block, unit: bool) needs Alloc {
+needless_return :: fn(
+    w: ^Walk,
+    x: ^const ast.Expr,
+    value: ?^ast.Expr,
+    b: ?^const ast.Block,
+    unit: bool,
+) needs Alloc {
     if v? = value {
         // `return ()` is `needless-unit-return`'s.
         if .Tuple(elems) = v.kind and elems.len is 0 { return }
         if w.has_comment(source.Span(file: x.span.file, lo: x.span.lo, hi: v.span.lo)) { return }
-        d := lint_diag(x.span, "needless-return", "this `return` is not needed: the function ends with this value");
+        d := lint_diag(
+            x.span,
+            "needless-return",
+            "this `return` is not needed: the function ends with this value",
+        );
         d.add_fix("remove `return`", x.span, w.text(v.span));
         w.push(d);
         return
@@ -86,7 +101,11 @@ needless_return :: fn(w: ^Walk, x: ^const ast.Expr, value: ?^ast.Expr, b: ?^cons
     if prev.kind is .Defer(_, _) { return }
     span := source.Span(file: x.span.file, lo: prev.span.hi, hi: x.span.hi);
     if w.has_comment(span) { return }
-    d := lint_diag(x.span, "needless-return", "this `return` is not needed: the function ends here");
+    d := lint_diag(
+        x.span,
+        "needless-return",
+        "this `return` is not needed: the function ends here",
+    );
     d.add_fix("remove `return`", span, "");
     w.push(d)
 }
@@ -95,7 +114,8 @@ needless_return :: fn(w: ^Walk, x: ^const ast.Expr, value: ?^ast.Expr, b: ?^cons
 
 /// Whether `e` reads well as a `=>` body: not a loop, a block or a jump.
 arrow_operand :: fn(e: ^const ast.Expr) -> bool => match e.kind {
-    .Block(_) => .For(_) => .With(_) => .Return(_) => .Break(_) => .Continue(_) => .Struct(_) => .Union(_) => .Effect(_) => false,
+    .Block(_) => .For(_) => .With(_) => .Return(_) => .Break(_) => .Continue(_) => .Struct(_) =>
+        .Union(_) => .Effect(_) => false,
     _ => true,
 }
 
@@ -177,7 +197,11 @@ arrow_if :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) needs Alloc {
     }
     last := w.single_branch(&eb) or return;
     out.write(" else {}", w.text(last.span));
-    d := lint_diag(e.span, "prefer-arrow", "an `if` that gives a value of one expression per branch is written with `=>`");
+    d := lint_diag(
+        e.span,
+        "prefer-arrow",
+        "an `if` that gives a value of one expression per branch is written with `=>`",
+    );
     d.add_fix("write the branches with `=>`", e.span, out.items);
     w.push(d)
 }
@@ -223,7 +247,10 @@ prefer_or_and :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) -> bool 
             if then_is_id {
                 fix = str.format("{} or {}", x, chain_operand(other, w.text(other.span)))
             } else if optional and other.kind is .Null {
-                fix = str.format("{} and {} => {}", x, id.name, chain_operand(then, w.text(then.span)))
+                fix = str.format("{} and {} => {}", x, id.name, chain_operand(
+                    then,
+                    w.text(then.span),
+                ))
             } else {
                 return false
             }
@@ -233,7 +260,11 @@ prefer_or_and :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) -> bool 
             fix = str.format("{} or {} => {}", x, name.name, chain_operand(body, w.text(body.span)))
         }
     }
-    d := lint_diag(e.span, "prefer-or-and", "this `if` is a fallback or a chain: write it with `or` or `and`");
+    d := lint_diag(
+        e.span,
+        "prefer-or-and",
+        "this `if` is a fallback or a chain: write it with `or` or `and`",
+    );
     d.add_fix(str.format("write `{}`", fix), e.span, fix);
     w.push(d);
     true
@@ -254,10 +285,17 @@ typed_constant :: fn(w: ^Walk, b: ^const ast.Binding) needs Alloc {
     span := source.Span(file: name.span.file, lo: name.span.hi, hi: b.init.span.hi);
     if w.has_comment(span) { return }
     fix := str.format(": {} : {}", ty.name, w.text(arg.span));
-    d := lint_diag(b.init.span, "prefer-typed-constant", str.format("a constant's type is written as an annotation: `{}{}`", name.name, fix));
+    d := lint_diag(b.init.span, "prefer-typed-constant", str.format(
+        "a constant's type is written as an annotation: `{}{}`",
+        name.name, fix,
+    ));
     d.add_fix("write the type as an annotation", span, fix);
     w.push(d)
 }
 
 /// Whether `name` is a numeric type.
-is_scalar_type :: fn(name: string) -> bool => name in ("u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize", "f16", "f32", "f64")
+is_scalar_type :: fn(name: string) -> bool =>
+    name in (
+        "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize",
+        "f16", "f32", "f64",
+    )

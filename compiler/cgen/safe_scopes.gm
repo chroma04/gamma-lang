@@ -6,7 +6,8 @@ lc_safe_begin :: fn(c: ^LirC, i: ^const lir.Inst) needs Alloc {
     scopes := c.safe_scopes or return;
     ls := scopes.begins.get(i.addr()) or return;
     for l in ls {
-        if c.fg.in_frame[l] => c.fg.linef("(void)gm_safe_local_begin(&F.fc_l{});", l) else c.fg.linef("gm_cap_l{} = gm_safe_local_begin(&gm_fc_{});", l, l)
+        if c.fg.in_frame[l] => c.fg.linef("(void)gm_safe_local_begin(&F.fc_l{});", l)
+        else c.fg.linef("gm_cap_l{} = gm_safe_local_begin(&gm_fc_{});", l, l)
     }
 }
 
@@ -31,7 +32,8 @@ lc_safe_unwound :: fn(c: ^LirC, i: ?^const lir.Inst, all: bool) needs Alloc {
 }
 
 lc_safe_kill :: fn(c: ^LirC, l: u32) needs Alloc {
-    if c.fg.in_frame[l] => c.fg.linef("gm_safe_local_end(&F.fc_l{});", l) else c.fg.linef("gm_safe_local_end(&gm_fc_{});", l)
+    if c.fg.in_frame[l] => c.fg.linef("gm_safe_local_end(&F.fc_l{});", l)
+    else c.fg.linef("gm_safe_local_end(&gm_fc_{});", l)
 }
 
 /// Ends local `l` at its `End`.

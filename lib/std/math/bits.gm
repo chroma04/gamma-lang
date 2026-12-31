@@ -11,8 +11,7 @@ high_word :: fn(x: f64) -> i32 => (x.bits(u64) >> 32).wrap(i32)
 low_word :: fn(x: f64) -> u32 => x.bits(u64).wrap(u32)
 
 // The double whose high word is `hi` and whose low word is `lo`.
-from_words :: fn(hi: i32, lo: u32) -> f64 =>
-    ((u64(hi.wrap(u32)) << 32) | u64(lo)).bits(f64)
+from_words :: fn(hi: i32, lo: u32) -> f64 => ((u64(hi.wrap(u32)) << 32) | u64(lo)).bits(f64)
 
 // `x` with its high word replaced.
 set_high :: fn(x: f64, hi: i32) -> f64 => from_words(hi, low_word(x))
@@ -22,6 +21,7 @@ clear_low :: fn(x: f64) -> f64 => (x.bits(u64) & 0xffff_ffff_0000_0000).bits(f64
 
 // Arithmetic shifts by a signed amount that is known to be in range.
 shr :: fn(a: i32, s: i32) -> i32 => a >> s.wrap(u32)
+
 shl :: fn(a: i32, s: i32) -> i32 => a <<% s.wrap(u32)
 
 // x * 2**n, correctly rounded, also when the result is subnormal.

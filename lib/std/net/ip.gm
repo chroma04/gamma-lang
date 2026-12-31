@@ -96,8 +96,8 @@ pub parse_ipv6 :: fn(s: string) -> ParseError!Ipv6 {
     g: [8]u16 = ---;
     n: usize = 0;
     have_gap := false;
-    gap_at: usize = 0;          // the number of groups before the `::`
-    gap_pos: usize = 0;         // the index of the `::`
+    gap_at: usize = 0;  // the number of groups before the `::`
+    gap_pos: usize = 0; // the index of the `::`
     pos: usize = 0;
     if s.len > 0 and s[0] is ':' {
         if s.len < 2 or s[1] is not ':' { return !.Syntax(1) }
@@ -316,10 +316,14 @@ pub is_unspecified :: fn(a: IpAddr) -> bool {
     r := true;
     match a {
         .V4(v) => {
-            for b in v.octets { if b is not 0 { r = false } }
+            for b in v.octets {
+                if b is not 0 { r = false }
+            }
         }
         .V6(v) => {
-            for b in v.octets { if b is not 0 { r = false } }
+            for b in v.octets {
+                if b is not 0 { r = false }
+            }
         }
     }
     r

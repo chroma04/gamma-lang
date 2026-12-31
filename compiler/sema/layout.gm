@@ -14,7 +14,12 @@ pub Layout :: struct {
 scalar :: fn(size: u64) -> Layout => Layout(size: size, align: size.max(1))
 
 /// The size in bytes of the storage of an integer of `bits` bits (§5.2).
-int_storage_bytes :: fn(bits: u16) -> u64 => if bits <= 8 => 1 else if bits <= 16 => 2 else if bits <= 32 => 4 else if bits <= 64 => 8 else 16
+int_storage_bytes :: fn(bits: u16) -> u64 =>
+    if bits <= 8 => 1
+    else if bits <= 16 => 2
+    else if bits <= 32 => 4
+    else if bits <= 64 => 8
+    else 16
 
 round_up :: fn(x, align: u64) -> u64 {
     q := x / align + (if x % align is 0 => 0 else 1);
@@ -22,12 +27,17 @@ round_up :: fn(x, align: u64) -> u64 {
 }
 
 /// Lays out fields in order with C rules.
-struct_layout :: fn(fields: []const struct { layout: Layout, align: ?u64 }, packed: bool, min_align: ?u64) -> Layout needs Alloc {
+struct_layout :: fn(
+    fields: []const struct { layout: Layout, align: ?u64 },
+    packed: bool,
+    min_align: ?u64,
+) -> Layout needs Alloc {
     offset: u64 = 0;
     align: u64 = 1;
     offsets := list(u64);
     for f in fields {
-        a := if packed => u64(1) else if fa? = f.align => fa.max(f.layout.align) else f.layout.align;
+        a :=
+            if packed => u64(1) else if fa? = f.align => fa.max(f.layout.align) else f.layout.align;
         offset = round_up(offset, a);
         offsets.push(offset);
         offset = offset +| f.layout.size;
@@ -38,12 +48,16 @@ struct_layout :: fn(fields: []const struct { layout: Layout, align: ?u64 }, pack
 }
 
 pair :: fn(a, b: Layout) -> Layout needs Alloc {
-    fields := [2](struct { layout: Layout, align: ?u64 })((layout: a, align: null), (layout: b, align: null));
+    fields := [2](struct { layout: Layout, align: ?u64 })(
+        (layout: a, align: null),
+        (layout: b, align: null),
+    );
     struct_layout(fields[..], false, null)
 }
 
 /// True for the pointer kinds whose optional uses address 0 as null (§5.12).
-pub is_nullable_pointer :: fn(s: ^const Sema, t: Ty) -> bool => s.tys.kind(t) in (.Ptr(_), .ManyPtr(_), .Rawptr, .FnPtr(_))
+pub is_nullable_pointer :: fn(s: ^const Sema, t: Ty) -> bool =>
+    s.tys.kind(t) in (.Ptr(_), .ManyPtr(_), .Rawptr, .FnPtr(_))
 
 /// The layout of `t`, computed once per query: types are shared DAGs whose expanded
 /// trees can be exponentially large.
@@ -55,7 +69,9 @@ pub layout :: fn(s: ^Sema, t: Ty) -> Layout needs Alloc {
     }
     // What is remembered outlives an allocator for temporaries.
     l := with s.layout_cache.allocator() { s.compute_layout(t) };
-    while s.layout_cache.len <= i { s.layout_cache.push(CachedLayout(gen: 0, layout: Layout(size: 0, align: 1))) }
+    while s.layout_cache.len <= i {
+        s.layout_cache.push(CachedLayout(gen: 0, layout: Layout(size: 0, align: 1)))
+    }
     s.layout_cache[i] = CachedLayout(gen: s.layout_gen, layout: l);
     l
 }
@@ -149,7 +165,10 @@ pub type_size_ok :: fn(s: ^Sema, ty: Ty, span: source.Span) -> bool needs Alloc 
     // Definitions change while types are declared: layouts are remembered for one query.
     s.layout_gen += 1;
     if not aggregate or s.tys.has_param(ty) or s.layout(ty).size <= max { return true }
-    s.error(span, str.format("the type `{}` is too large: an object is at most {} bytes", s.show(ty), max));
+    s.error(span, str.format(
+        "the type `{}` is too large: an object is at most {} bytes",
+        s.show(ty), max,
+    ));
     false
 }
 

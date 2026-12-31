@@ -12,7 +12,9 @@ native_refusal :: fn(opts: ^const Options) -> ?string {
         "Wasm32" => opts.target.os is "Wasi",
         _ => false,
     };
-    if not known { return "is for x86-64 and AArch64 Linux, macOS and Windows, and for WASI only so far" }
+    if not known {
+        return "is for x86-64 and AArch64 Linux, macOS and Windows, and for WASI only so far"
+    }
     if opts.emit_c { return "makes no C to emit" }
     null
 }
@@ -20,7 +22,14 @@ native_refusal :: fn(opts: ^const Options) -> ?string {
 /// Whether a build that names no back end uses the native one: a Debug build for x86-64 Linux, which
 /// is for a quick turn from edit to run, unless `CFLAGS` or `GAMMA_C_UNITS` say how to compile the C.
 prefers_native :: fn(opts: ^const Options) -> bool needs Env {
-    if opts.through_c or opts.mode is not .Debug or native_refusal(opts) is not null or opts.target.arch is not "X86_64" or opts.target.os is not "Linux" { return false }
+    if opts.through_c
+        or opts.mode is not .Debug
+        or native_refusal(opts) is not null
+        or opts.target.arch is not "X86_64"
+        or opts.target.os is not "Linux"
+    {
+        return false
+    }
     tc := opts.toolchain or return false;
     tc.cflags.len is 0 and Env.var("GAMMA_C_UNITS") is null
 }
@@ -28,16 +37,38 @@ prefers_native :: fn(opts: ^const Options) -> bool needs Env {
 /// `generate_program` by the native back end: the program's object file, and the runtime with
 /// the functions that only this back end uses. If it cannot build the program, reports why with
 /// `--backend=native`.
-generate_native :: fn(s: ^sema.Sema, entries: []const u32, select: bool, opts: Options) -> ?Built needs Alloc + Env + Err + Fs + Proc + Rand + Sys {
+generate_native :: fn(
+    s: ^sema.Sema,
+    entries: []const u32,
+    select: bool,
+    opts: Options,
+) -> ?Built needs Alloc + Env + Err + Fs + Proc + Rand + Sys {
     if why? = native_refusal(&opts) {
         eprint("gamma: the native back end {}: use `--backend=c`\n", why);
         return null
     }
     p := sema.prog(s);
-    nopts := native.Options(arch: match opts.target.arch { "Aarch64" => .A64, "Wasm32" => .Wasm, _ => .X64 }, os: match opts.target.os { "Windows" => .Windows, "MacOS" => .MacOS, "Wasi" => .Wasi, _ => .Linux }, checks: opts.mode is not .Fast, debug: opts.mode is .Debug, safe: opts.mode is .Safe);
+    nopts := native.Options(
+        arch: match opts.target.arch {
+            "Aarch64" => .A64,
+            "Wasm32" => .Wasm,
+            _ => .X64,
+        },
+        os: match opts.target.os {
+            "Windows" => .Windows,
+            "MacOS" => .MacOS,
+            "Wasi" => .Wasi,
+            _ => .Linux,
+        },
+        checks: opts.mode is not .Fast,
+        debug: opts.mode is .Debug,
+        safe: opts.mode is .Safe,
+    );
     if opts.debug_info {
         nopts.debug_info = true;
-        if opts.target.os not in ("MacOS", "Wasi") { nopts.gdb_script = runtime_text("gdb_printers.py") or return null }
+        if opts.target.os not in ("MacOS", "Wasi") {
+            nopts.gdb_script = runtime_text("gdb_printers.py") or return null
+        }
         buf: [4096]u8 = ---;
         n := Fs.cwd(buf[..]) or 0;
         nopts.dir = dupe(string(buf[0..n]))
@@ -65,7 +96,12 @@ generate_native :: fn(s: ^sema.Sema, entries: []const u32, select: bool, opts: O
 
 /// `compile_built` for the object file `object` of `generate_native`: links it with the
 /// runtime and the packages' C objects.
-link_native :: fn(b: ^const Built, object: []const u8, exe: string, opts: Options) -> bool needs Alloc + Clock + Env + Err + Fs + Proc + Rand + Sys {
+link_native :: fn(
+    b: ^const Built,
+    object: []const u8,
+    exe: string,
+    opts: Options,
+) -> bool needs Alloc + Clock + Env + Err + Fs + Proc + Rand + Sys {
     tc := opts.toolchain or {
         eprint("gamma: {}\n", opts.toolchain_error or "");
         return false
@@ -74,7 +110,15 @@ link_native :: fn(b: ^const Built, object: []const u8, exe: string, opts: Option
     wasi := wasi_target(opts.target);
     made := list(string);
     defer for o in made { _ = fs.remove_all(o) };
-    runtime := c_object(&tc, flags.items, str.format("#define GM_NATIVE_CODE 1\n{}", runtime_source(b, opts.mode is .Safe)), "gm_nt", exe, &made) or return false;
+    runtime := c_object(
+        &tc,
+        flags.items,
+        str.format("#define GM_NATIVE_CODE 1\n{}", runtime_source(b, opts.mode is .Safe)),
+        "gm_nt",
+        exe,
+        &made,
+    )
+        or return false;
     assembly: ?string = null;
     if b.object_c.len > 0 {
         assembly = c_object(&tc, flags.items, b.object_c, "gm_as", exe, &made) or return false
@@ -107,7 +151,9 @@ link_native :: fn(b: ^const Built, object: []const u8, exe: string, opts: Option
         // Only a warning says that a function is called with another type than it has, which stops
         // the program there.
         tail.push("-Wl,--fatal-warnings")
-    } else { for x in ("-lm", "-pthread") { tail.push(x) } }
+    } else {
+        for x in ("-lm", "-pthread") { tail.push(x) }
+    }
     argv := command(&tc, empty_slice(string), tail.items);
     if not run_compiler(&tc, argv.items) { return false }
     if wasi {
@@ -123,7 +169,10 @@ link_native :: fn(b: ^const Built, object: []const u8, exe: string, opts: Option
 /// object files that have it, and those are removed after the build.
 gather_debug_info :: fn(exe: string) -> bool needs Alloc + Err + Proc {
     r := process.output([_]string("dsymutil", exe)) or e => {
-        eprint("cannot run `dsymutil`, which gathers the debug information of a build with -g for macOS: {}\n", io.describe(e));
+        eprint(
+            "cannot run `dsymutil`, which gathers the debug information of a build with -g for macOS: {}\n",
+            io.describe(e),
+        );
         return false
     };
     if not process.success(r.status) {
@@ -136,7 +185,12 @@ gather_debug_info :: fn(exe: string) -> bool needs Alloc + Err + Proc {
 /// The object file of the C code `source_`, from the cache under a name starting with
 /// `prefix`, else beside the executable `exe` and among the files `made` for this build.
 /// Reports why there is none.
-c_object :: fn(tc: ^const Toolchain, flags: []const string, source_, prefix, exe: string, made: ^List(string)) -> ?string needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+c_object :: fn(
+    tc: ^const Toolchain,
+    flags: []const string,
+    source_, prefix, exe: string,
+    made: ^List(string),
+) -> ?string needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     if o? = runtime_object(tc, flags, source_, prefix, compiler_version(tc)) { return o }
     c_file := str.format("{}.{}.tmp-{}.c", exe, prefix, pid_token());
     o_file := str.format("{}.{}.tmp-{}.o", exe, prefix, pid_token());

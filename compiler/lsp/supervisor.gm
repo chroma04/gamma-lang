@@ -107,9 +107,7 @@ Kept :: struct {
 }
 
 /// A request of the client that the child has not answered: its id as JSON text.
-Unanswered :: struct {
-    id: []u8,
-}
+Unanswered :: struct { id: []u8 }
 
 Supervisor :: struct {
     q: ^Events,
@@ -164,7 +162,9 @@ pub supervise :: fn() -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + 
             .Client(m) => sup.from_client(m),
             .ClientEnded => {
                 sup.exiting = true;
-                if c? = sup.child { if sup.alive { c.close_in() } }
+                if c? = sup.child {
+                    if sup.alive { c.close_in() }
+                }
                 if not sup.alive { return 1 }
             }
             .Worker(gen, body) => {
@@ -178,7 +178,10 @@ pub supervise :: fn() -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + 
                 if sup.exiting { return code }
                 sup.crashed(status, string(err));
                 if sup.crashes >= MAX_CRASHES {
-                    notify("window/showMessage", message(1, "the Gamma language server stopped after too many internal errors"));
+                    notify("window/showMessage", message(
+                        1,
+                        "the Gamma language server stopped after too many internal errors",
+                    ));
                     return 1
                 }
                 // A crash on the replayed state would recur at once: wait for a message.
@@ -197,7 +200,8 @@ exit_code :: fn(status: ?process.ExitStatus) -> u8 {
 
 /// Starts a child; false if it cannot be started.
 start :: fn(sup: ^Supervisor) -> bool needs Alloc + Proc + Sys {
-    child := Proc.spawn(sup.argv, process.SpawnOptions(stdin: .Pipe, stdout: .Pipe, stderr: .Pipe)) or return false;
+    child := Proc.spawn(sup.argv, process.SpawnOptions(stdin: .Pipe, stdout: .Pipe, stderr: .Pipe))
+        or return false;
     sup.gen += 1;
     sup.child = child;
     sup.alive = true;
@@ -309,7 +313,9 @@ from_client :: fn(sup: ^Supervisor, m: Incoming) needs Alloc + Fs + Out + Proc +
         // The kept state includes this message.
         if not sup.restart() {
             if s.method is not null {
-                if id? = s.id { respond_raw_error(id, "the Gamma language server cannot be started") }
+                if id? = s.id {
+                    respond_raw_error(id, "the Gamma language server cannot be started")
+                }
             }
             return
         }
@@ -321,8 +327,14 @@ from_client :: fn(sup: ^Supervisor, m: Incoming) needs Alloc + Fs + Out + Proc +
 }
 
 /// Keeps `body` if it carries state of the session; returns whether it did.
-keep :: fn(sup: ^Supervisor, method: string, body: []u8, s: Seen) -> bool needs Alloc => match method {
-    "initialize" => "initialized" => "workspace/didChangeConfiguration" => "workspace/didChangeWorkspaceFolders" => {
+keep :: fn(
+    sup: ^Supervisor,
+    method: string,
+    body: []u8,
+    s: Seen,
+) -> bool needs Alloc => match method {
+    "initialize" => "initialized" => "workspace/didChangeConfiguration" =>
+        "workspace/didChangeWorkspaceFolders" => {
         sup.kept.push(Kept(body: body, uri: null, whole: false));
         true
     }
@@ -388,10 +400,22 @@ crashed :: fn(sup: ^Supervisor, status: ?process.ExitStatus, err: string) needs 
         }
     }
     summary := if what.len > 0 => what else how;
-    notify("window/showMessage", message(1, str.format("internal error in the Gamma language server: {}. The server restarted; please report this, with the file that caused it, at https://github.com/chroma04/gamma-lang/issues", summary)));
-    notify("window/logMessage", message(1, str.format("the Gamma language server {}:\n{}", how, err)));
+    notify("window/showMessage", message(
+        1,
+        str.format(
+            "internal error in the Gamma language server: {}. The server restarted; please report this, with the file that caused it, at https://github.com/chroma04/gamma-lang/issues",
+            summary,
+        ),
+    ));
+    notify("window/logMessage", message(
+        1,
+        str.format("the Gamma language server {}:\n{}", how, err),
+    ));
     for u in sup.unanswered {
-        respond_raw_error(u.id, str.format("internal error in the Gamma language server: {}", summary));
+        respond_raw_error(u.id, str.format(
+            "internal error in the Gamma language server: {}",
+            summary,
+        ));
         free(u.id)
     }
     sup.unanswered.clear()

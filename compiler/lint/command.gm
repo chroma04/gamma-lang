@@ -31,9 +31,7 @@ config :: fn(o: ^const Options, path: string) -> string!Config needs Alloc + Fs 
     c := default_config();
     if root? = find_root(path) {
         file := load.join(root, "gamma.toml");
-        text := fs.read_all(file) or _ => {
-            return !str.format("cannot read {}", file)
-        };
+        text := fs.read_all(file) or _ => { return !str.format("cannot read {}", file) };
         manifest := load.parse_manifest(text) or e => {
             return !str.format("{}:{}: {}", file, e.line, e.msg)
         };
@@ -81,7 +79,11 @@ keep :: fn(st: ^const LintState, s: string) -> string {
 }
 
 /// `gamma lint` on the program at `path`.
-pub command :: fn(path: string, o: ^const Options, setup: fix.Setup) -> u8 needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+pub command :: fn(
+    path: string,
+    o: ^const Options,
+    setup: fix.Setup,
+) -> u8 needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     dir := fix.own_files(path) or e => {
         eprint("gamma: {}\n", e);
         return 1
@@ -122,7 +124,16 @@ pub command :: fn(path: string, o: ^const Options, setup: fix.Setup) -> u8 needs
 
 /// One round: checks the program, and either reports and ends the command, or applies
 /// fixes (or undoes the last round's) for the next round.
-lint_round :: fn(path: string, o: ^const Options, setup: fix.Setup, resolution: ?load.Resolution, base: ^const Scope, cfg: ^const Config, st: ^LintState, round: usize) -> Step needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+lint_round :: fn(
+    path: string,
+    o: ^const Options,
+    setup: fix.Setup,
+    resolution: ?load.Resolution,
+    base: ^const Scope,
+    cfg: ^const Config,
+    st: ^LintState,
+    round: usize,
+) -> Step needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     // The directories looked at are remembered for the round only.
     sc := scope(base.dir, base.std_root, base.linting_std);
     sm := source.source_map();
@@ -188,16 +199,30 @@ lint_round :: fn(path: string, o: ^const Options, setup: fix.Setup, resolution: 
         diag.render_all(&sm, &diags, setup.format);
         if setup.format is not .Json {
             if st.refused > 0 {
-                eprint("gamma: {} lint fix{} left the program failing to compile, so {} not applied\n", st.refused, fix.plural_es(st.refused), if st.refused is 1 => "it was" else "they were")
+                eprint(
+                    "gamma: {} lint fix{} left the program failing to compile, so {} not applied\n",
+                    st.refused,
+                    fix.plural_es(st.refused),
+                    if st.refused is 1 => "it was" else "they were",
+                )
             }
             if st.fixes > 0 {
-                eprint("gamma: applied {} fix{} in {} file{}\n", st.fixes, fix.plural_es(st.fixes), st.files.len, fix.plural_s(st.files.len))
+                eprint(
+                    "gamma: applied {} fix{} in {} file{}\n",
+                    st.fixes, fix.plural_es(st.fixes), st.files.len, fix.plural_s(st.files.len),
+                )
             }
             if out? = outcome {
                 if out.warnings + out.errors > 0 {
                     parts := list(string);
-                    if out.errors > 0 { parts.push(str.format("{} error{}", out.errors, fix.plural_s(out.errors))) }
-                    if out.warnings > 0 { parts.push(str.format("{} warning{}", out.warnings, fix.plural_s(out.warnings))) }
+                    if out.errors > 0 {
+                        parts.push(str.format("{} error{}", out.errors, fix.plural_s(out.errors)))
+                    }
+                    if out.warnings > 0 {
+                        parts.push(str.format("{} warning{}", out.warnings, fix.plural_s(
+                            out.warnings,
+                        )))
+                    }
                     eprint("gamma lint: {}\n", str.join(parts.items, " and "))
                 }
             }
@@ -224,8 +249,11 @@ lint_round :: fn(path: string, o: ^const Options, setup: fix.Setup, resolution: 
 }
 
 /// The identity of a warning across rounds: its file, position and rule.
-key_of :: fn(sm: ^const source.SourceMap, d: ^const diag.Diagnostic, code: string) -> string needs Alloc =>
-    str.format("{}\0{}\0{}", sm.file(d.span.file).path, d.span.lo, code)
+key_of :: fn(
+    sm: ^const source.SourceMap,
+    d: ^const diag.Diagnostic,
+    code: string,
+) -> string needs Alloc => str.format("{}\0{}\0{}", sm.file(d.span.file).path, d.span.lo, code)
 
 fix :: import "../fix"
 fs :: import "std/fs"

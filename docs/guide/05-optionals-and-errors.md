@@ -25,7 +25,7 @@ Both wrap implicitly (a `T` can be used where a `?T` or `E!T` is expected), both
 ```gamma
 first_even :: fn(xs: []const i32) -> ?i32 {
     for x in xs {
-        if x % 2 is 0 { return x }       // an i32 becomes a present ?i32
+        if x % 2 is 0 { return x } // an i32 becomes a present ?i32
     }
     null
 }
@@ -38,9 +38,7 @@ There are four ways to get a value out of an optional, in decreasing order of ho
 ```gamma continued
 use_optional :: fn(xs: []const i32) needs Out {
     // 1. Test and bind: the value exists only inside the block.
-    if v? = first_even(xs) {
-        print("first even: {}\n", v)
-    }
+    if v? = first_even(xs) { print("first even: {}\n", v) }
 
     // 2. Supply a fallback.
     n := first_even(xs) or -1;
@@ -116,7 +114,7 @@ Several operations produce an optional so that "did it work" is a value rather t
 ```gamma
 scaled :: fn(xs: []const u16, i: usize, k: u16) -> u16 {
     x := xs.get(i) or return 0;
-    x *? k or 65535                // saturate to the maximum on overflow
+    x *? k or 65535 // saturate to the maximum on overflow
 }
 ```
 
@@ -129,16 +127,20 @@ Wrapping is one level at a time. `??i32` has two distinct absent values: the out
 A result type is written `E!T`: success holds a `T`, failure holds an `E`. `!` binds looser than the prefix type operators, so `E!?T` is a result holding an optional; an optional *result* is written `?(E!T)`, and plain `?E!T` is an error that asks for the parentheses. The error type can be anything, but the convention is an enum with one variant per kind of failure, so callers can `match` on it exhaustively:
 
 ```gamma
-ParseError :: enum { Empty, BadDigit(usize), TooBig }
+ParseError :: enum {
+    Empty,
+    BadDigit(usize),
+    TooBig,
+}
 
 parse_u16 :: fn(s: string) -> ParseError!u16 {
     if s.len is 0 { return !.Empty }
     n: u16 = 0;
     for i, c in enumerate(s) {
-        if c not in '0'..='9' { return !.BadDigit(i) }    // `i` says where
+        if c not in '0'..='9' { return !.BadDigit(i) } // `i` says where
         n = n *? 10 +? u16(c - '0') or return !.TooBig
     }
-    n                                                     // wraps as a success
+    n // wraps as a success
 }
 ```
 
@@ -160,7 +162,7 @@ handle_results :: fn(text: string) needs Out {
     if port! = parse_u16(text) {
         print("port {}\n", port)
     } else e => {
-        print("failed: {}\n", e)         // `e` is the ParseError
+        print("failed: {}\n", e) // `e` is the ParseError
     }
 
     // Supply a fallback, ignoring the error.
@@ -169,7 +171,7 @@ handle_results :: fn(text: string) needs Out {
     // Supply a fallback that depends on the error.
     b := parse_u16(text) or e => match e {
         .TooBig => 65535,
-        _       => 8080,
+        _ => 8080,
     };
 
     // Assert success. Traps (reporting the error value) if it failed.
@@ -184,10 +186,10 @@ A `match` can handle every case at once. `!p` matches an error and `p!` a succes
 ```gamma continued
 report :: fn(text: string) needs Out {
     match parse_u16(text) {
-        !.Empty        => print("empty input\n"),
+        !.Empty => print("empty input\n"),
         !.BadDigit(at) => print("bad digit at {}\n", at),
-        !.TooBig       => print("too big\n"),
-        port!          => print("port {}\n", port),
+        !.TooBig => print("too big\n"),
+        port! => print("port {}\n", port),
     }
 }
 ```
@@ -201,11 +203,14 @@ To test without binding, use `is`: `r is !_` is true for any error and `r is not
 `try x` evaluates `x`; if it holds a success, the value is the result, and otherwise the *enclosing function returns the error immediately*, running its `defer` and `errdefer` statements on the way out. It is Gamma's replacement for the `if (rc != 0) return rc;` ladder.
 
 ```gamma continued
-ConfigError :: enum { Parse(ParseError), Missing }
+ConfigError :: enum {
+    Parse(ParseError),
+    Missing,
+}
 
 port_from :: fn(text: ?string) -> ConfigError!u16 {
     s := text or return !.Missing;
-    return try parse_u16(s)             // a ParseError becomes ConfigError.Parse
+    return try parse_u16(s) // a ParseError becomes ConfigError.Parse
 }
 
 main :: fn() -> ConfigError!() needs Out {
@@ -218,7 +223,10 @@ main :: fn() -> ConfigError!() needs Out {
 Notice that `port_from` returns `ConfigError`, but `parse_u16` fails with `ParseError`. That is allowed because of **error lifting**: if the target error type is an enum with *exactly one* variant whose payload type is the source error type, the error is wrapped into that variant automatically. The same lifting applies to `return !e` and to any other place an `E!T` is converted to an `F!T`. Lifting goes one level only, and it requires exactly one match. If two variants carried a `ParseError`, the lift would be ambiguous and a compile error, and you would write the choice yourself:
 
 ```gamma continued
-Both :: enum { First(ParseError), Second(ParseError) }
+Both :: enum {
+    First(ParseError),
+    Second(ParseError),
+}
 
 pick_first :: fn(s: string) -> Both!u16 {
     value := parse_u16(s) or e => return !.First(e);
@@ -229,8 +237,16 @@ pick_first :: fn(s: string) -> Both!u16 {
 Nesting keeps the step that failed: `.Parse(.BadDigit(2))` says the parse failed, not the read. When the extra level only gets in the way, an enum can instead **include** the variants of another with `..E`. The included variants become variants of the new enum, after the ones written before them, and an `E` lifts into it variant by variant, so `try` needs no wrapping at all:
 
 ```gamma continued
-ReadError :: enum { NotFound(string), Denied }
-LoadError :: enum { ..ReadError, ..ParseError, Missing }
+ReadError :: enum {
+    NotFound(string),
+    Denied,
+}
+
+LoadError :: enum {
+    ..ReadError,
+    ..ParseError,
+    Missing,
+}
 
 read :: fn(name: string) -> ReadError!string {
     if name.len is 0 { return !.NotFound(name) }
@@ -238,8 +254,8 @@ read :: fn(name: string) -> ReadError!string {
 }
 
 load :: fn(name: string) -> LoadError!u16 {
-    text := try read(name);             // ReadError.NotFound becomes LoadError.NotFound
-    return try parse_u16(text)          // ParseError.Empty becomes LoadError.Empty
+    text := try read(name);    // ReadError.NotFound becomes LoadError.NotFound
+    return try parse_u16(text) // ParseError.Empty becomes LoadError.Empty
 }
 ```
 
@@ -262,8 +278,8 @@ ConfigError :: enum { Missing }
 default_port :: fn() -> never!u16 => 8080
 
 port_after :: fn(n: u16) -> ConfigError!u16 {
-    port! :: default_port();                    // cannot fail: no `else`
-    again :: try default_port();                // `never` lifts into any error type
+    port! :: default_port();     // cannot fail: no `else`
+    again :: try default_port(); // `never` lifts into any error type
     if port is not again { return !.Missing }
     port + n
 }

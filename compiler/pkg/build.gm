@@ -23,23 +23,33 @@ pub Extras :: struct {
     pub lib_dirs: List(string),
 }
 
-pub extras :: fn() -> Extras needs Alloc => Extras(sources: list(CSource), libs: list(string), lib_dirs: list(string))
+pub extras :: fn() -> Extras needs Alloc =>
+    Extras(sources: list(CSource), libs: list(string), lib_dirs: list(string))
 
 /// Whether the packages add nothing to the build.
-pub is_empty :: fn(e: ^const Extras) -> bool => e.sources.len is 0 and e.libs.len is 0 and e.lib_dirs.len is 0
+pub is_empty :: fn(e: ^const Extras) -> bool =>
+    e.sources.len is 0 and e.libs.len is 0 and e.lib_dirs.len is 0
 
 /// The build settings of the package that contains `input`, for `profile`: the profile over
 /// `[build]`. `null` if `input` is not in a package. A profile needs a package.
-pub root_settings :: fn(input: string, profile: ?string) -> string!?load.BuildSettings needs Alloc + Fs {
+pub root_settings :: fn(
+    input: string,
+    profile: ?string,
+) -> string!?load.BuildSettings needs Alloc + Fs {
     root := find_root(input) or {
         if p? = profile {
-            return !str.format("`--profile={}` needs a package, but no gamma.toml was found for {}", p, input)
+            return !str.format(
+                "`--profile={}` needs a package, but no gamma.toml was found for {}",
+                p, input,
+            )
         }
         return null
     };
     manifest := try read_manifest(root);
     path := join(root, "gamma.toml");
-    settings := load.build_settings(&manifest, profile) or e => { return !str.format("{}: {}", path, e) };
+    settings := load.build_settings(&manifest, profile) or e => {
+        return !str.format("{}: {}", path, e)
+    };
     settings
 }
 
@@ -50,9 +60,7 @@ dep_path :: fn(dir, rel, key, pkg: string) -> string!string needs Alloc {
     if load.is_absolute(rel) or not load.starts_with(joined, dir) {
         return !str.format(
             "`{}` of dependency `{}` names `{}`, which is not inside the package; paths in a dependency's [build] must be relative and stay in its directory",
-            key,
-            pkg,
-            rel,
+            key, pkg, rel,
         )
     }
     joined
@@ -74,7 +82,14 @@ Collector :: struct {
     extras: Extras,
 }
 
-visit :: fn(c: ^Collector, dir: string, manifest: ^const load.Manifest, name: string, settings: load.BuildSettings, root: bool) -> string!() needs Alloc + Fs {
+visit :: fn(
+    c: ^Collector,
+    dir: string,
+    manifest: ^const load.Manifest,
+    name: string,
+    settings: load.BuildSettings,
+    root: bool,
+) -> string!() needs Alloc + Fs {
     if not root {
         if key? = native_key(&settings) { c.native.push(NativeBuild(dir: dir, key: key)) }
     }
@@ -85,7 +100,10 @@ visit :: fn(c: ^Collector, dir: string, manifest: ^const load.Manifest, name: st
     for s in settings.c_sources or empty_slice(string) {
         path := try resolve_path(dir, s, "c-sources", name, root);
         if not is_file(path) {
-            return !str.format("{}: c-sources of package `{}` lists `{}`, which is not a file", join(dir, "gamma.toml"), name, s)
+            return !str.format(
+                "{}: c-sources of package `{}` lists `{}`, which is not a file",
+                join(dir, "gamma.toml"), name, s,
+            )
         }
         dup := false;
         for x in c.extras.sources {
@@ -166,17 +184,32 @@ resolve_path :: fn(dir, rel, key, name: string, root: bool) -> string!string nee
 /// add to a native build. It is an error if a dependency adds any that is not allowed to
 /// (see `load.refusal`). `resolution` locates the git and archive dependencies (see
 /// `prepare`). `profile` selects the root package's profile.
-collect :: fn(input: string, resolution: ?load.Resolution, profile: ?string) -> string!Extras needs Alloc + Fs {
+collect :: fn(
+    input: string,
+    resolution: ?load.Resolution,
+    profile: ?string,
+) -> string!Extras needs Alloc + Fs {
     root := find_root(input) or return extras();
     manifest := try read_manifest(root);
-    settings := load.build_settings(&manifest, profile) or e => { return !str.format("{}: {}", join(root, "gamma.toml"), e) };
-    c := Collector(grants: list(load.Grant), native: list(NativeBuild), resolution: resolution, seen: list(string), extras: extras());
+    settings := load.build_settings(&manifest, profile) or e => {
+        return !str.format("{}: {}", join(root, "gamma.toml"), e)
+    };
+    c := Collector(
+        grants: list(load.Grant),
+        native: list(NativeBuild),
+        resolution: resolution,
+        seen: list(string),
+        extras: extras(),
+    );
     c.seen.push(root);
     name := manifest.name or "the root package";
     try visit(&c, root, &manifest, name, settings, true);
     for n in c.native {
         why := load.refusal(c.grants.items, root, n.dir) or continue;
-        return !str.format("{}: the dependency `{}` adds C code to the program (`{}` in its [build]), which gamma.toml does not allow\n  = note: {}", join(n.dir, "gamma.toml"), why.name, n.key, why.advice)
+        return !str.format(
+            "{}: the dependency `{}` adds C code to the program (`{}` in its [build]), which gamma.toml does not allow\n  = note: {}",
+            join(n.dir, "gamma.toml"), why.name, n.key, why.advice,
+        )
     }
     c.extras
 }

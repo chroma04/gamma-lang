@@ -35,9 +35,18 @@ new_asker :: fn() -> Asker needs In => Asker(r: io.reader(), echo: In.terminal()
 
 /// Asks `question` until `parse` accepts the answer, and gives the answer it parsed; an
 /// empty answer stands for `default` if there is one. Gives null at the end of the input.
-ask :: fn(T: type, a: ^Asker, question, default: string, parse: fn(s: string) -> string!T) -> IoError!?T needs In + Out {
+ask :: fn(
+    T: type,
+    a: ^Asker,
+    question, default: string,
+    parse: fn(s: string) -> string!T,
+) -> IoError!?T needs In + Out {
     while true {
-        if default.len > 0 { print("{} [{}]: ", question, default) } else { print("{}: ", question) }
+        if default.len > 0 {
+            print("{} [{}]: ", question, default)
+        } else {
+            print("{}: ", question)
+        }
         line := (try a.r.next_line()) or {
             print("\n");
             return null
@@ -66,15 +75,19 @@ parse_amount :: fn(s: string) -> string!f64 {
         digits[n] = c;
         n += 1
     }
-    v := str.parse_float(f64, string(digits[0..n])) or return !"Write the amount as a number, like 250000 or 250,000.";
-    if not (v > 0.0 and v < 1e12) { return !"The amount must be more than 0 and less than a trillion." }
+    v := str.parse_float(f64, string(digits[0..n]))
+        or return !"Write the amount as a number, like 250000 or 250,000.";
+    if not (v > 0.0 and v < 1e12) {
+        return !"The amount must be more than 0 and less than a trillion."
+    }
     v
 }
 
 /// A yearly interest rate in percent, a trailing `%` allowed.
 parse_rate :: fn(s: string) -> string!f64 {
     text := str.strip_suffix(s, "%") or s;
-    v := str.parse_float(f64, str.trim(text)) or return !"Write the rate as a number of percent, like 4.5.";
+    v := str.parse_float(f64, str.trim(text))
+        or return !"Write the rate as a number of percent, like 4.5.";
     if not (v >= 0.0 and v <= 50.0) { return !"The rate must be between 0 and 50 percent." }
     v
 }
@@ -115,7 +128,8 @@ interview :: fn() -> IoError!bool needs In + Out {
     years := (try ask(&a, "Term in years", "25", parse_years)) or return false;
     print("Payments: 1) monthly  2) every two weeks  3) weekly\n");
     per_year := (try ask(&a, "Choose", "1", parse_frequency)) or return false;
-    schedule := (try ask(&a, "Show the balance at the end of each year?", "n", parse_yes_no)) or return false;
+    schedule := (try ask(&a, "Show the balance at the end of each year?", "n", parse_yes_no))
+        or return false;
 
     rate := percent / 100.0 / per_year.to(f64);
     count := years * per_year;

@@ -18,9 +18,15 @@ finalize :: fn(cx: ^FnCx, body: ^Expr) needs Load {
             hint: string = "";
             if tys.kind(core) is .Param(_) {
                 c := if kind is "a float" => "Float" else "Num";
-                hint = str.format(" (a literal at `{}` needs `where {}({})`)", cx.show(core), c, cx.show(core))
+                hint = str.format(
+                    " (a literal at `{}` needs `where {}({})`)",
+                    cx.show(core), c, cx.show(core),
+                )
             }
-            cx.error(p.span, str.format("expected `{}`, found {} literal{}", cx.show(p.target), kind, hint));
+            cx.error(p.span, str.format(
+                "expected `{}`, found {} literal{}",
+                cx.show(p.target), kind, hint,
+            ));
             cx.failed_coercions.push(p.span)
         }
     }
@@ -42,7 +48,9 @@ settle :: fn(cx: ^FnCx, ty: Ty, at: source.Span) -> Ty needs Load {
         });
         if mentioned {
             core := literal_core(&cx.s.tys, p.target);
-            if cx.infer.unify(&cx.s.tys, src, core) is !_ { _ = cx.infer.unify(&cx.s.tys, src, p.target) }
+            if cx.infer.unify(&cx.s.tys, src, core) is !_ {
+                _ = cx.infer.unify(&cx.s.tys, src, p.target)
+            }
         }
     }
     cx.infer.settle_vars(cx.s, ty, at)
@@ -54,8 +62,15 @@ check_obligation :: fn(cx: ^FnCx, o: Obligation) needs Load {
         .UnitStatement(ty, span) => {
             t := cx.infer.resolve(cx.s, ty);
             if not tys.is_unit(t) and tys.kind(t) is not .Never and not tys.is_error(t) {
-                d := diag.error(span, str.format("the value of this expression (of type `{}`) is unused; write `_ = …` to discard it", cx.show(t)));
-                d.add_fix("discard the value with `_ = …`", source.Span(file: span.file, lo: span.lo, hi: span.lo), "_ = ");
+                d := diag.error(span, str.format(
+                    "the value of this expression (of type `{}`) is unused; write `_ = …` to discard it",
+                    cx.show(t),
+                ));
+                d.add_fix(
+                    "discard the value with `_ = …`",
+                    source.Span(file: span.file, lo: span.lo, hi: span.lo),
+                    "_ = ",
+                );
                 cx.s.emit(d)
             }
         }
@@ -85,25 +100,44 @@ check_obligation :: fn(cx: ^FnCx, o: Obligation) needs Load {
                 ""
             };
             if hidden is not "" {
-                hint = if cx.s.any_bits_valid(to) => hidden else str.format("{}; build it with `{}(field: …)`", hidden, cx.show(to))
+                hint =
+                    if cx.s.any_bits_valid(to) => hidden
+                    else str.format("{}; build it with `{}(field: …)`", hidden, cx.show(to))
             } else if uv? = cx.s.union_variants(from) and tys.is_integer(to) {
-                hint = str.format(": the tag type of `{}` is `{}`, which `{}` does not hold every value of (§6.5)", cx.show(from), cx.show(uv.tag), cx.show(to))
+                hint = str.format(
+                    ": the tag type of `{}` is `{}`, which `{}` does not hold every value of (§6.5)",
+                    cx.show(from), cx.show(uv.tag), cx.show(to),
+                )
             } else if .Result(e1, ok1) = tys.kind(from) and .Result(e2, ok2) = tys.kind(to) {
                 hint = if not cx.converts(e1, e2, span) {
-                    str.format(": its error type `{}` does not convert to `{}` (§6.5)", cx.show(e1), cx.show(e2))
+                    str.format(
+                        ": its error type `{}` does not convert to `{}` (§6.5)",
+                        cx.show(e1), cx.show(e2),
+                    )
                 } else {
-                    str.format(": its success type `{}` does not convert to `{}` (§6.5)", cx.show(ok1), cx.show(ok2))
+                    str.format(
+                        ": its success type `{}` does not convert to `{}` (§6.5)",
+                        cx.show(ok1), cx.show(ok2),
+                    )
                 }
-            } else if uv? = cx.s.union_variants(to) and (not tys.is_integer(from) or has_payload(uv.variants)) {
+            } else if uv? = cx.s.union_variants(to)
+                and (not tys.is_integer(from) or has_payload(uv.variants))
+            {
                 if .Err(why) = cx.lift_variant(from, to) { hint = str.format(": {}", why) }
             } else if tys.is_integer(from) and cx.s.union_variants(to) is not null {
-                hint = str.format("; `?{}(x)` gives the variant whose tag is `x`, or `null` (§5.11)", cx.show(to))
+                hint = str.format(
+                    "; `?{}(x)` gives the variant whose tag is `x`, or `null` (§5.11)",
+                    cx.show(to),
+                )
             } else if methods.len > 0 {
                 parts := list(string);
                 for m in methods { parts.push(str.format("`x.{}({})`", m, cx.show(to))) }
                 hint = str.format("; use {} (§6.6)", str.join(parts.items, ", "))
             }
-            cx.error(span, str.format("`{}({})` is not a lossless conversion{}", cx.show(to), cx.show(from), hint))
+            cx.error(span, str.format(
+                "`{}({})` is not a lossless conversion{}",
+                cx.show(to), cx.show(from), hint,
+            ))
         }
         .Ord(ty, span) => {
             t := cx.infer.resolve(cx.s, ty);
@@ -114,14 +148,18 @@ check_obligation :: fn(cx: ^FnCx, o: Obligation) needs Load {
         .Numeric(n) => {
             t := cx.infer.resolve(cx.s, n.ty);
             if tys.kind(t) in (.Array(_), .ParamArray(_)) {
-                cx.error(n.span, "arithmetic does not apply to arrays; use a `#vec [N]T` math vector (§5.6.3), a `#simd [N]T` vector (§5.6.2) or a loop");
+                cx.error(
+                    n.span,
+                    "arithmetic does not apply to arrays; use a `#vec [N]T` math vector (§5.6.3), a `#simd [N]T` vector (§5.6.2) or a loop",
+                );
                 return
             }
             if tys.is_error(t) { return }
             is_float := tys.kind(t) is .Float(_);
             ok := false;
             if .Param(p) = tys.kind(t) {
-                ok = (if n.int_only => cx.s.param_has(p, .Int) else cx.s.param_has(p, .Num)) and (not n.signed_only or cx.s.param_has(p, .Neg))
+                ok = (if n.int_only => cx.s.param_has(p, .Int) else cx.s.param_has(p, .Num))
+                    and (not n.signed_only or cx.s.param_has(p, .Neg))
             } else if n.int_only {
                 ok = tys.is_integer(t) and (not n.signed_only or tys.is_signed_integer(t))
             } else if n.signed_only {
@@ -130,8 +168,14 @@ check_obligation :: fn(cx: ^FnCx, o: Obligation) needs Load {
                 ok = tys.is_integer(t) or is_float
             }
             if not ok {
-                what := if n.int_only => "integer" else if n.signed_only => "signed integer or float" else "numeric";
-                cx.error(n.span, str.format("`{}` requires {} operands, not `{}`", n.op, what, cx.show(t)))
+                what :=
+                    if n.int_only => "integer"
+                    else if n.signed_only => "signed integer or float"
+                    else "numeric";
+                cx.error(n.span, str.format(
+                    "`{}` requires {} operands, not `{}`",
+                    n.op, what, cx.show(t),
+                ))
             }
         }
     }
@@ -145,7 +189,9 @@ fin_expr :: fn(cx: ^FnCx, e: ^Expr) needs Load {
         .Match(_, arms) => {
             for a in arms { cx.fin_pat(a.pat) }
             // A pattern that does not fit the final type was reported already.
-            if cx.deferred_matches.len > 0 and cx.s.l.diags.error_count() is errors { cx.check_deferred_match(e) }
+            if cx.deferred_matches.len > 0 and cx.s.l.diags.error_count() is errors {
+                cx.check_deferred_match(e)
+            }
         }
         .If(x) => cx.fin_cond(x.cond),
         .Loop(x) => cx.fin_cond(x.cond),
@@ -162,21 +208,33 @@ fin_expr :: fn(cx: ^FnCx, e: ^Expr) needs Load {
             if tys.kind(e.ty) is .Float(_) {
                 cx.fin_float(e, ratio.from_int(v), true)
             } else if not tys.is_error(e.ty) and not cx.s.int_fits(v, e.ty) {
-                d := diag.error(e.span, str.format("the literal {} does not fit in `{}`", sema.show_int(v), cx.show(e.ty)));
+                d := diag.error(e.span, str.format(
+                    "the literal {} does not fit in `{}`",
+                    sema.show_int(v), cx.show(e.ty),
+                ));
                 // The type may come from a conversion of a variable the literal flows into.
                 if span? = fixed_by {
                     t := cx.show(e.ty);
-                    d.add_label(span, str.format("this conversion gives the literal's variable the type `{}` (§6.5); `.wrap({})` or `.checked({})` would convert from its own type", t, t, t))
+                    d.add_label(span, str.format(
+                        "this conversion gives the literal's variable the type `{}` (§6.5); `.wrap({})` or `.checked({})` would convert from its own type",
+                        t, t, t,
+                    ))
                 }
                 cx.s.emit(d)
-            } else if cx.wide_chars.len > 0 and .Int(_, 8) = tys.kind(e.ty) and e.span in cx.wide_chars {
+            } else if cx.wide_chars.len > 0
+                and .Int(_, 8) = tys.kind(e.ty)
+                and e.span in cx.wide_chars
+            {
                 cx.byte_char_error(e.span, v, e.ty)
             }
         }
         .UntypedFloat(r) => {
             if tys.kind(e.ty) is .Param(_) { return }
             if tys.is_integer(e.ty) {
-                cx.error(e.span, str.format("a float literal cannot have the integer type `{}`", cx.show(e.ty)));
+                cx.error(e.span, str.format(
+                    "a float literal cannot have the integer type `{}`",
+                    cx.show(e.ty),
+                ));
                 e.kind = .Int(bigint.zero())
             } else {
                 cx.fin_float(e, r^, false)
@@ -193,7 +251,10 @@ fin_expr :: fn(cx: ^FnCx, e: ^Expr) needs Load {
                 return
             }
             if inner.span not in cx.failed_coercions {
-                cx.error(inner.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(inner.ty)))
+                cx.error(inner.span, str.format(
+                    "expected `{}`, found `{}`",
+                    cx.show(target), cx.show(inner.ty),
+                ))
             }
             // Nothing may evaluate a value of the wrong type.
             e^ = error_expr(cx.s, inner.span)^
@@ -217,8 +278,14 @@ note_char :: fn(cx: ^FnCx, lit: ^const syntax.IntLit, span: source.Span) needs A
 /// UTF-8 text (§2.5.3).
 byte_char_error :: fn(cx: ^FnCx, span: source.Span, v: bigint.Int, ty: Ty) needs Alloc {
     code := v.to_u64() or 0;
-    d := diag.error(span, str.format("a character literal of type `{}` must be ASCII", cx.show(ty)));
-    d.add_note(str.format("this is U+{:04X}, which UTF-8 encodes in more than one byte, so no byte of UTF-8 text equals it; compare a decoded `u32` code point instead, or write `0x{:02x}` if the byte value is meant", code, code));
+    d := diag.error(span, str.format(
+        "a character literal of type `{}` must be ASCII",
+        cx.show(ty),
+    ));
+    d.add_note(str.format(
+        "this is U+{:04X}, which UTF-8 encodes in more than one byte, so no byte of UTF-8 text equals it; compare a decoded `u32` code point instead, or write `0x{:02x}` if the byte value is meant",
+        code, code,
+    ));
     cx.s.emit(d)
 }
 
@@ -229,7 +296,10 @@ fin_pat :: fn(cx: ^FnCx, p: ^Pat) needs Load {
         // Constants are expressions, finalized with the other children of the `match`.
         .Range(lo, hi, _) => for v in [2]bigint.Int(lo, hi) {
             if cx.s.tys.is_integer(p.ty) and not cx.s.int_fits(v, p.ty) {
-                cx.error(p.span, str.format("{} does not fit in `{}`", sema.show_int(v), cx.show(p.ty)))
+                cx.error(p.span, str.format(
+                    "{} does not fit in `{}`",
+                    sema.show_int(v), cx.show(p.ty),
+                ))
             }
         }
         _ => tir.for_each_subpat(p, fn(q: ^Pat) { cx.fin_pat(q) }),
@@ -244,12 +314,18 @@ fin_float :: fn(cx: ^FnCx, e: ^Expr, r: ratio.Rat, from_int: bool) needs Alloc {
     };
     x: f64 = r.to_float(bits);
     if x - x is not 0.0 {
-        cx.error(e.span, str.format("the literal is too large for `{}` (it would round to infinity)", cx.show(e.ty)));
+        cx.error(e.span, str.format(
+            "the literal is too large for `{}` (it would round to infinity)",
+            cx.show(e.ty),
+        ));
         e.kind = .Float(0.0);
         return
     }
     if from_int and not ratio.from_f64(x).eq(r) {
-        cx.error(e.span, str.format("the integer {} is not exactly representable as `{}`", show_rat(r), cx.show(e.ty)))
+        cx.error(e.span, str.format(
+            "the integer {} is not exactly representable as `{}`",
+            show_rat(r), cx.show(e.ty),
+        ))
     }
     e.kind = .Float(x)
 }
@@ -295,7 +371,10 @@ lossless :: fn(s: ^Sema, from, to: Ty) -> bool {
 }
 
 /// The signedness and the least and greatest width of an integer type over all targets.
-int_range :: fn(tys: ^types.Types, t: Ty) -> ?struct { signed: bool, min: u32, max: u32 } => match tys.kind(t) {
+int_range :: fn(
+    tys: ^types.Types,
+    t: Ty,
+) -> ?struct { signed: bool, min: u32, max: u32 } => match tys.kind(t) {
     .Int(s, bits) => (signed: s, min: u32(bits), max: u32(bits)),
     .Usize => (signed: false, min: 32, max: 64),
     .Isize => (signed: true, min: 32, max: 64),
@@ -313,7 +392,13 @@ has_payload :: fn(vs: []const sema.VariantDef) -> bool {
 /// Whether `T(x)` with `x: from` converts losslessly to `to` in `module` (§6.5).
 conversion_ok :: fn(s: ^Sema, from, to: Ty, module: usize) -> bool {
     if lossless(s, from, to) { return true }
-    if b? = s.bits_struct_ty(from) and s.tys.is_integer(to) and lossless(s, b, to) and s.is_plain(from, module) { return true }
+    if b? = s.bits_struct_ty(from)
+        and s.tys.is_integer(to)
+        and lossless(s, b, to)
+        and s.is_plain(from, module)
+    {
+        return true
+    }
     if b? = s.bits_struct_ty(to) and b is from and s.is_plain(to, module) { return true }
     // An enum converts to its tag.
     if u? = s.union_variants(from) and s.tys.is_integer(to) { return lossless(s, u.tag, to) }

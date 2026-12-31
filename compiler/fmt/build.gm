@@ -305,7 +305,12 @@ look :: fn(p: ^Fmt) needs Alloc {
         } else if b is '/' {
             end := line_end(p.src, i);
             own := lines > 0 or after_break;
-            p.comments.push(Pending(text: trim_end(p.src[i..end]), own: own, blank: lines > 1, lo: i));
+            p.comments.push(Pending(
+                text: trim_end(p.src[i..end]),
+                own: own,
+                blank: lines > 1,
+                lo: i,
+            ));
             lines = 0;
             after_break = false;
             i = end
@@ -369,7 +374,10 @@ own_comments :: fn(p: ^Fmt) needs Alloc {
         p.push(Op(kind: .Own, text: c.text));
         p.breaks += 1;
         next := i + 1;
-        p.push(Op(kind: .Hard, blank: if next < p.comments.len => p.comments[next].blank else p.blank));
+        p.push(Op(
+            kind: .Hard,
+            blank: if next < p.comments.len => p.comments[next].blank else p.blank,
+        ));
         if is_directive(c.text) { p.directive(&c) }
     }
     p.comments.clear()
@@ -495,7 +503,13 @@ item :: fn(p: ^Fmt, write: fn() -> Shape needs Alloc) -> Shape needs Alloc {
     p.look();
     if p.skip is not p.cur { return write() }
     p.use_directive();
-    before := (ops: p.ops.len, opens: p.opens, last: p.opens_last, tok: p.cur, directives: p.directives.len);
+    before := (
+        ops: p.ops.len,
+        opens: p.opens,
+        last: p.opens_last,
+        tok: p.cur,
+        directives: p.directives.len,
+    );
     shape := write();
     if p.cur is before.tok { return shape }
     p.ops.truncate(before.ops);
@@ -505,7 +519,11 @@ item :: fn(p: ^Fmt, write: fn() -> Shape needs Alloc) -> Shape needs Alloc {
     p.directives.truncate(before.directives);
     lo := p.infos[before.tok].lo;
     hi := p.infos[p.cur - 1].hi;
-    p.push(Op(kind: .Verbatim, text: p.src[lo..hi], arg: indent_of(p.src[line_start(p.src, lo)..lo + 1]).to(u32)));
+    p.push(Op(
+        kind: .Verbatim,
+        text: p.src[lo..hi],
+        arg: indent_of(p.src[line_start(p.src, lo)..lo + 1]).to(u32),
+    ));
     p.breaks += 1;
     p.prev = p.infos[p.cur - 1].text;
     shape

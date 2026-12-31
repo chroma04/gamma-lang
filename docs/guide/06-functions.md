@@ -9,9 +9,9 @@ You have already seen plenty of functions. This chapter collects the rules: how 
 A function is a value written as a **function literal** and almost always given a name with `::`:
 
 ```gamma
-add    :: fn(a, b: i32) -> i32 => a + b
+add :: fn(a, b: i32) -> i32 => a + b
 square :: fn(x: f32) -> f32 => x * x
-greet  :: fn(name: string) needs Out => print("hi {}\n", name)
+greet :: fn(name: string) needs Out => print("hi {}\n", name)
 ```
 
 - `a, b: i32` declares two parameters of one type.
@@ -55,7 +55,9 @@ bump_all :: fn(counts: []u32) {
     for c in each_ptr(counts) { c^ += 1 }
 }
 
-reset :: fn(n: ^u32) { n^ = 0 }
+reset :: fn(n: ^u32) {
+    n^ = 0
+}
 ```
 
 ### Defaults, named arguments and spread
@@ -70,9 +72,9 @@ At a call, **named** arguments (`name: value`) bind by name, wherever they are w
 
 ```gamma continued
 call_demo :: fn() -> i32 {
-    x := clamp_add(5, 7);                  // lo and hi use their defaults
-    y := clamp_add(5, 7, hi: 10);          // skip lo, set hi
-    z := clamp_add(hi: 50, b: 3, a: 1);    // all by name, in any order
+    x := clamp_add(5, 7);               // lo and hi use their defaults
+    y := clamp_add(5, 7, hi: 10);       // skip lo, set hi
+    z := clamp_add(hi: 50, b: 3, a: 1); // all by name, in any order
     return x + y + z
 }
 ```
@@ -85,9 +87,9 @@ Arguments are evaluated left to right in the order written, each coerced to its 
 spread_demo :: fn() -> i32 {
     args := (5, 7);
     opts := (lo: 0, hi: 10);
-    p := clamp_add(..args);                // clamp_add(5, 7)
-    q := clamp_add(1, 2, ..opts);          // clamp_add(1, 2, lo: 0, hi: 10)
-    r := clamp_add(1, 2, ..opts, hi: 3);   // hi overridden
+    p := clamp_add(..args);              // clamp_add(5, 7)
+    q := clamp_add(1, 2, ..opts);        // clamp_add(1, 2, lo: 0, hi: 10)
+    r := clamp_add(1, 2, ..opts, hi: 3); // hi overridden
     return p + q + r
 }
 ```
@@ -99,8 +101,11 @@ An array spreads like a tuple of its elements, so `..rgb` with `rgb: [3]u8` pass
 A parameter's default may also be `@caller_location()`, which is evaluated at each *call site*. This is how `assert` and `trap` know where they were called from, and you can use it the same way. Such a parameter is bound only by name, so positional arguments skip it:
 
 ```gamma
-require :: fn(ok: bool, msg: string = "requirement failed",
-              loc: SourceLocation = @caller_location()) needs Err {
+require :: fn(
+    ok: bool,
+    msg: string = "requirement failed",
+    loc: SourceLocation = @caller_location(),
+) needs Err {
     if not ok {
         eprint("{} (line {})\n", msg, loc.line);
         trap(msg)
@@ -118,8 +123,8 @@ show :: fn(A: type, label: string, values: ..A) needs Out {
 }
 
 rest_demo :: fn() needs Out {
-    show("nothing");                // values is ()
-    show("pair", 1, "one")          // values is (1, "one")
+    show("nothing");       // values is ()
+    show("pair", 1, "one") // values is (1, "one")
 }
 ```
 
@@ -148,15 +153,18 @@ Counter :: struct {
     step: u32 = 1,
 }
 
-bump  :: fn(c: ^Counter) { c.count += c.step }
+bump :: fn(c: ^Counter) {
+    c.count += c.step
+}
+
 total :: fn(c: ^const Counter) -> u32 => c.count
 
 method_demo :: fn() needs Out {
     c := Counter(step: 5);
-    c.bump();                              // means bump(&c)
+    c.bump(); // means bump(&c)
     c.bump();
-    print("{}\n", c.total());              // total(&c): prints 10
-    print("{}\n", Counter(step: 2).total())    // a temporary is fine for ^const
+    print("{}\n", c.total());               // total(&c): prints 10
+    print("{}\n", Counter(step: 2).total()) // a temporary is fine for ^const
 }
 ```
 
@@ -183,16 +191,22 @@ A module has one declaration per name, so two of its types cannot both have a fr
 ```gamma continued
 Timer :: struct { ticks: u32 = 0 }
 
-Counter.reset :: fn(c: ^Counter) { c.count = 0 }
-Timer.reset :: fn(t: ^Timer) { t.ticks = 0 }
+Counter.reset :: fn(c: ^Counter) {
+    c.count = 0
+}
+
+Timer.reset :: fn(t: ^Timer) {
+    t.ticks = 0
+}
+
 Timer.started :: fn(at: u32) -> Timer => Timer(ticks: at)
 
 namespace_demo :: fn() {
     c := Counter();
     t := Timer.started(7);
-    c.reset();                             // Counter.reset(&c)
-    t.reset();                             // Timer.reset(&t)
-    Timer.reset(&t)                        // the same, by its full name
+    c.reset();      // Counter.reset(&c)
+    t.reset();      // Timer.reset(&t)
+    Timer.reset(&t) // the same, by its full name
 }
 ```
 
@@ -207,7 +221,7 @@ apply_twice :: fn(f: fn(i32) -> i32, x: i32) -> i32 => f(f(x))
 
 closure_demo :: fn() -> i32 {
     offset := 10;
-    apply_twice(fn(v) => v + offset, 1)            // 21; `offset` captured
+    apply_twice(fn(v) => v + offset, 1) // 21; `offset` captured
 }
 ```
 
@@ -240,11 +254,9 @@ table_demo :: fn() needs Out {
     ops := [_]Op(
         Op(name: "double", apply: double),
         Op(name: "negate", apply: negate),
-        Op(name: "inc", apply: fn(x: i32) -> i32 => x + 1),   // captures nothing, so it converts
+        Op(name: "inc", apply: fn(x: i32) -> i32 => x + 1), // captures nothing, so it converts
     );
-    for op in ops {
-        print("{}: {}\n", op.name, op.apply(10))
-    }
+    for op in ops { print("{}: {}\n", op.name, op.apply(10)) }
 }
 ```
 
@@ -263,7 +275,7 @@ A `name :: fn(...)` binding written inside a function body is a **nested functio
 
 ```gamma
 sum_squares :: fn(xs: []const i32) -> i32 {
-    sq :: fn(v: i32) -> i32 => v * v;     // nested; captures nothing
+    sq :: fn(v: i32) -> i32 => v * v; // nested; captures nothing
     total := 0;
     for x in xs { total += sq(x) }
     total

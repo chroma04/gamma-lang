@@ -56,7 +56,13 @@ StackAnalysis :: struct {
 
 /// The value of `@stack_size(f)`, or `null` after reporting why there is none.
 stack_size :: fn(s: ^Sema, f: u32, span: source.Span) -> ?u64 needs Load {
-    a := StackAnalysis(s: s, path: list(StackFrame), env: list(StackHandler), memo: list(StackCost), costs: list(StackCost));
+    a := StackAnalysis(
+        s: s,
+        path: list(StackFrame),
+        env: list(StackHandler),
+        memo: list(StackCost),
+        costs: list(StackCost),
+    );
     r := stack_call(&a, f, empty_slice(Expr), empty_slice(StackHandler), span);
     match r {
         !.Quiet => null,
@@ -66,7 +72,9 @@ stack_size :: fn(s: ^Sema, f: u32, span: source.Span) -> ?u64 needs Load {
             name := s.fns[f].name;
             d := diag.error(at, str.format("`@stack_size({})` has no bound: {}", name, why));
             d.add_label(span, "stack size needed here");
-            if chain.len > 1 { d.add_note(str.format("reached through {}", str.join(chain.items, " → "))) }
+            if chain.len > 1 {
+                d.add_note(str.format("reached through {}", str.join(chain.items, " → ")))
+            }
             s.emit(d);
             null
         }
@@ -76,7 +84,13 @@ stack_size :: fn(s: ^Sema, f: u32, span: source.Span) -> ?u64 needs Load {
 
 /// The stack used by a call of `g` (its frame and everything below it) with `args` (when
 /// they are known), in the handler context `env`.
-stack_call :: fn(a: ^StackAnalysis, g: u32, args: []const Expr, env: []const StackHandler, span: source.Span) -> StackFail!u64 needs Load {
+stack_call :: fn(
+    a: ^StackAnalysis,
+    g: u32,
+    args: []const Expr,
+    env: []const StackHandler,
+    span: source.Span,
+) -> StackFail!u64 needs Load {
     name := a.s.fns[g].name;
     for fr in a.path {
         if fr.f is g { return !StackFail.At(span, str.format("`{}` is recursive", name)) }
@@ -84,7 +98,9 @@ stack_call :: fn(a: ^StackAnalysis, g: u32, args: []const Expr, env: []const Sta
     if not ensure_body(a.s, g, span) { return !StackFail.Quiet }
     def := a.s.def_of(g);
     body := def.body or {
-        if def.kind is .Foreign { return !StackFail.At(span, str.format("`{}` is a foreign function", name)) }
+        if def.kind is .Foreign {
+            return !StackFail.At(span, str.format("`{}` is a foreign function", name))
+        }
         a.s.unsupported(span, "stack sizes through functions of the core library");
         return !StackFail.Quiet
     };
@@ -114,7 +130,12 @@ stack_call :: fn(a: ^StackAnalysis, g: u32, args: []const Expr, env: []const Sta
 
 /// Analyzes `body` of `g` as the innermost activation; the activation stays on the chain
 /// when the analysis fails, to name the chain in the error.
-stack_push_expr :: fn(a: ^StackAnalysis, g: u32, bound: List(BoundFn), body: ^Expr) -> StackFail!u64 needs Load {
+stack_push_expr :: fn(
+    a: ^StackAnalysis,
+    g: u32,
+    bound: List(BoundFn),
+    body: ^Expr,
+) -> StackFail!u64 needs Load {
     a.path.push(StackFrame(f: g, bound: bound));
     r := stack_expr(a, body);
     if r is not !_ { _ = a.path.pop() }
@@ -143,9 +164,7 @@ stack_target :: fn(a: ^StackAnalysis, e: ^const Expr) -> ?u32 => match e.kind {
     .Upvar(levels, local) => {
         top := a.path.items.last() or return null;
         owner := top.f;
-        for _ in 0..levels {
-            owner = a.s.def_of(owner).parent or return null
-        }
+        for _ in 0..levels { owner = a.s.def_of(owner).parent or return null }
         k := a.path.len;
         while k > 0 {
             k -= 1;
@@ -176,7 +195,10 @@ stack_expr :: fn(a: ^StackAnalysis, e: ^Expr) -> StackFail!u64 needs Load {
                 .Indirect(f) => {
                     m = m.max(try stack_expr(a, f));
                     g := stack_target(a, f) or {
-                        return !StackFail.At(e.span, "this calls a function value whose target is not known statically")
+                        return !StackFail.At(
+                            e.span,
+                            "this calls a function value whose target is not known statically",
+                        )
                     };
                     c = try stack_call(a, g, args, a.env.items, e.span)
                 }
@@ -191,11 +213,16 @@ stack_expr :: fn(a: ^StackAnalysis, e: ^Expr) -> StackFail!u64 needs Load {
                 .Fn(f) => {
                     m = m.max(try stack_expr(a, f));
                     g := stack_target(a, f) or {
-                        return !StackFail.At(e.span, "this writes to a function whose target is not known statically")
+                        return !StackFail.At(
+                            e.span,
+                            "this writes to a function whose target is not known statically",
+                        )
                     };
                     c = try stack_call(a, g, empty_slice(Expr), a.env.items, e.span)
                 }
-                .Perform(eref, op) => { c = try stack_perform(a, &eref, op, empty_slice(Expr), e.span) }
+                .Perform(eref, op) => {
+                    c = try stack_perform(a, &eref, op, empty_slice(Expr), e.span)
+                }
             }
             m = m.max(c)
         }
@@ -213,7 +240,10 @@ stack_expr :: fn(a: ^StackAnalysis, e: ^Expr) -> StackFail!u64 needs Load {
                         m = m.max(try stack_expr(a, value));
                         for d in decls {
                             info := a.s.handler_decls[d];
-                            installed.push(StackHandler(effect_: info.effect_, clauses: info.clauses))
+                            installed.push(StackHandler(
+                                effect_: info.effect_,
+                                clauses: info.clauses,
+                            ))
                         }
                     }
                 }
@@ -225,7 +255,9 @@ stack_expr :: fn(a: ^StackAnalysis, e: ^Expr) -> StackFail!u64 needs Load {
                 for h in installed {
                     ops := a.s.effects[h.effect_.eff].ops;
                     for op, c in enumerate(h.clauses) {
-                        if op < ops.len and ops[op].kind is .Ctl { m = m.max(try stack_call(a, c, empty_slice(Expr), a.env.items, e.span)) }
+                        if op < ops.len and ops[op].kind is .Ctl {
+                            m = m.max(try stack_call(a, c, empty_slice(Expr), a.env.items, e.span))
+                        }
                     }
                 }
             } else {
@@ -277,11 +309,20 @@ stack_children :: fn(e: ^Expr) -> []^Expr needs Alloc {
 }
 
 /// The stack used by performing operation `op` of `eref`.
-stack_perform :: fn(a: ^StackAnalysis, eref: ^const EffectRef, op: u32, args: []const Expr, span: source.Span) -> StackFail!u64 needs Load {
+stack_perform :: fn(
+    a: ^StackAnalysis,
+    eref: ^const EffectRef,
+    op: u32,
+    args: []const Expr,
+    span: source.Span,
+) -> StackFail!u64 needs Load {
     ops := a.s.effects[eref.eff].ops;
     // The fiber suspends; the clause runs on its driver's stack.
     if usize(op) < ops.len and ops[op].kind is .Ctl { return 0 }
-    unknown := str.format("the handler of `{}` performed here is not known statically", a.s.tys.show_ref(eref));
+    unknown := str.format(
+        "the handler of `{}` performed here is not known statically",
+        a.s.tys.show_ref(eref),
+    );
     k := a.env.len;
     while k > 0 {
         k -= 1;

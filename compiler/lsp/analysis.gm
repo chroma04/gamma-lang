@@ -10,7 +10,8 @@ path_to_uri :: fn(path: string) -> string needs Alloc {
     out.extend("file://");
     for b in path {
         match b {
-            'A'..='Z' => 'a'..='z' => '0'..='9' => '-' => '.' => '_' => '~' => '/' => ':' => out.push(b),
+            'A'..='Z' => 'a'..='z' => '0'..='9' => '-' => '.' => '_' => '~' => '/' => ':' =>
+                out.push(b),
             _ => out.write("%{:02X}", b),
         }
     }
@@ -65,7 +66,11 @@ make_analysis :: fn(ar: ^arena.Arena, primary: string) -> ^Analysis needs Alloc 
 }
 
 /// Checks the module in `dir`, reading the open documents from `overlays`.
-check_module :: fn(dir: string, overlays: []const load.Overlay, primary: string) -> ^Analysis needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+check_module :: fn(
+    dir: string,
+    overlays: []const load.Overlay,
+    primary: string,
+) -> ^Analysis needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     ar := new(arena.new());
     a := make_analysis(ar, primary);
     with ar.allocator() {
@@ -88,7 +93,11 @@ release :: fn(a: ^Analysis) needs Alloc {
 
 /// Loads, checks and indexes the module in `dir`, as the checker is run for `gamma test`
 /// but going on after syntax errors.
-analyze :: fn(a: ^Analysis, dir: string, overlays: []const load.Overlay) needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+analyze :: fn(
+    a: ^Analysis,
+    dir: string,
+    overlays: []const load.Overlay,
+) needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     std := load.std_root();
     l := load.loader(&a.sm, &a.diags, &a.next_id, std, true);
     l.keep_going = true;
@@ -199,9 +208,7 @@ pos_json :: fn(line, character: u32) -> Value needs Alloc {
 }
 
 /// The URIs the client uses for the open documents, by canonical path.
-pub UriMap :: struct {
-    uris: hash_map.HashMap(string, string),
-}
+pub UriMap :: struct { uris: hash_map.HashMap(string, string) }
 
 /// The URI to use for the file at `path`.
 uri_of :: fn(m: ^const UriMap, path: string) -> string needs Alloc {
@@ -217,7 +224,11 @@ pub PathDiags :: struct {
 
 /// The diagnostics of the analysis as LSP diagnostics, by canonical file path, in the order
 /// the files first have one.
-diagnostics :: fn(a: ^Analysis, enc: Encoding, uris: ^const UriMap) -> List(PathDiags) needs Alloc + Env + Fs {
+diagnostics :: fn(
+    a: ^Analysis,
+    enc: Encoding,
+    uris: ^const UriMap,
+) -> List(PathDiags) needs Alloc + Env + Fs {
     out := list(PathDiags);
     index := hash_map.hash_map(string, usize);
     for i in 0..a.diags.list.len {
@@ -251,7 +262,13 @@ range_json_zero :: fn() -> Value needs Alloc {
     o.value()
 }
 
-diagnostic :: fn(a: ^Analysis, d: ^const diag.Diagnostic, range_value: Value, enc: Encoding, uris: ^const UriMap) -> Value needs Alloc + Env + Fs {
+diagnostic :: fn(
+    a: ^Analysis,
+    d: ^const diag.Diagnostic,
+    range_value: Value,
+    enc: Encoding,
+    uris: ^const UriMap,
+) -> Value needs Alloc + Env + Fs {
     message := list(u8);
     message.extend(d.message);
     for n in d.notes {
@@ -302,7 +319,12 @@ ChangeSet :: struct {
 
 /// A fix as `{"title", "changes": {uri: [TextEdit]}}`, unless it edits a file that is not on
 /// disk.
-fix_json :: fn(a: ^Analysis, fx: ^const diag.Fix, enc: Encoding, uris: ^const UriMap) -> ?Value needs Alloc + Env + Fs {
+fix_json :: fn(
+    a: ^Analysis,
+    fx: ^const diag.Fix,
+    enc: Encoding,
+    uris: ^const UriMap,
+) -> ?Value needs Alloc + Env + Fs {
     changes := list(ChangeSet);
     for e in fx.edits {
         path := a.real_path(e.span.file) or return null;

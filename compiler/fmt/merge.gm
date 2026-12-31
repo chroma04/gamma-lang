@@ -71,7 +71,8 @@ merges_with_tail :: fn(out: []const u8, b: string) -> bool needs Alloc {
 }
 
 /// The characters of operators and other punctuation that `merges_with_tail` looks at.
-is_punct_char :: fn(c: u8) -> bool => c in ('-', '+', '*', '/', '%', '<', '>', '=', '!', '&', '|', '^', '~', '.', ':', '?', '@', '#')
+is_punct_char :: fn(c: u8) -> bool =>
+    c in ('-', '+', '*', '/', '%', '<', '>', '=', '!', '&', '|', '^', '~', '.', ':', '?', '@', '#')
 
 /// Writes the line string `text`, without its last line break: every line's `\\` goes in the
 /// column of the first one.

@@ -31,6 +31,7 @@ source :: import "gammac/source"
 
 /// The file the program stands in for, and the directories of the libraries.
 PROGRAM :: "/play/main.gm"
+
 STD :: "/std"
 CORE :: "/core"
 
@@ -66,9 +67,11 @@ main :: fn() needs Alloc + Clock + Env + Err + Fs + In + Out + Proc + Rand + Sys
 /// standard output.
 #export("gamma_play_run")
 run_prepared :: fn() needs Sys {
-    status := with trapping(heap_allocator()), SystemIo: system_io(), Out + Err: system_output(), PlayEnv() {
-        run_input(prepared or prepare())
-    };
+    status := with trapping(heap_allocator()),
+        SystemIo: system_io(),
+        Out + Err: system_output(),
+        PlayEnv()
+    { run_input(prepared or prepare()) };
     libc.exit(i32(status))
 }
 
@@ -88,7 +91,9 @@ libc :: foreign "c" {
 
 /// Checks and runs the program on standard input. Returns the exit status. Its memory is
 /// not freed: the module exits after one run.
-run_input :: fn(p: ^Prepared) -> u8 needs Alloc + Clock + Env + Err + Fs + In + Out + Proc + Rand + Sys {
+run_input :: fn(
+    p: ^Prepared,
+) -> u8 needs Alloc + Clock + Env + Err + Fs + In + Out + Proc + Rand + Sys {
     text := io.read_all() or {
         eprint("gamma: cannot read the program\n");
         return 2
@@ -118,7 +123,10 @@ prepare :: fn() -> ^Prepared needs Alloc + Fs {
 }
 
 /// Checks the program `text` and runs it. Returns the exit status.
-run :: fn(p: ^Prepared, text: string) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
+run :: fn(
+    p: ^Prepared,
+    text: string,
+) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     p.l.overlays.push(load.Overlay(path: PROGRAM, text: text));
     status: u8 = 0;
     if p.ok {

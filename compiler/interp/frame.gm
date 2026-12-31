@@ -8,7 +8,10 @@ mark_addressed :: fn(m: ^Machine, e: ^Expr, addressed: []bool) {
         .Slice(sl) => if m.kind(sl.base.ty) is .Array(_, _, _) {
             if l? = m.s.root_local(sl.base) { addressed[us(l)] = true }
         }
-        .Builtin(op, args) => if op in (.GetPtr, .VecStore) and args.len > 0 and m.kind(args[0].ty) is .Array(_, _, _) {
+        .Builtin(op, args) => if op in (.GetPtr, .VecStore)
+            and args.len > 0
+            and m.kind(args[0].ty) is .Array(_, _, _)
+        {
             if l? = m.s.root_local(&args[0]) { addressed[us(l)] = true }
         }
         _ => {}
@@ -51,7 +54,14 @@ mark_upvar_addressed :: fn(m: ^Machine, e: ^Expr, depth: u32, addressed: []bool)
     target: ?^Expr = match e.kind {
         .AddrOf(x) => x,
         .Slice(sl) => if m.kind(sl.base.ty) is .Array(_, _, _) { sl.base } else { null }
-        .Builtin(op, args) => if op in (.GetPtr, .VecStore) and args.len > 0 and m.kind(args[0].ty) is .Array(_, _, _) { &args[0] } else { null }
+        .Builtin(op, args) => if op in (.GetPtr, .VecStore)
+            and args.len > 0
+            and m.kind(args[0].ty) is .Array(_, _, _)
+        {
+            &args[0]
+        } else {
+            null
+        }
         _ => null,
     };
     if x? = target and u? = root_upvar(m, x) and u.levels is depth { addressed[us(u.local)] = true }

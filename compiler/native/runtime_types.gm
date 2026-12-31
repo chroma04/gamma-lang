@@ -130,7 +130,13 @@ SAFE_SIGS :: [_](string, string)(
 
 /// The type of the function `name` (empty: it is not one of them); `safe`: in a Safe build.
 runtime_sig :: fn(name: string, safe: bool) -> string {
-    if safe { for x in SAFE_SIGS { if x.0 is name { return x.1 } } }
-    for x in RUNTIME_SIGS { if x.0 is name { return x.1 } }
+    if safe {
+        for x in SAFE_SIGS {
+            if x.0 is name { return x.1 }
+        }
+    }
+    for x in RUNTIME_SIGS {
+        if x.0 is name { return x.1 }
+    }
     ""
 }

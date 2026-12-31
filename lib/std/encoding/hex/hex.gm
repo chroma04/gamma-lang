@@ -26,9 +26,7 @@ pub DecodeError :: enum {
 }
 
 /// The error of `decode_append`: the input was invalid, or the list could not grow.
-pub AppendError :: enum {
-    Decode(DecodeError),
-}
+pub AppendError :: enum { Decode(DecodeError) }
 
 // The digit for the value `d` (0 to 15).
 digit :: fn(d: u8, upper: bool) -> u8 {

@@ -125,14 +125,20 @@ pub meta :: fn(doc: ^const Doc) -> Meta needs Alloc {
 /// The sidebar order of a group of pages under `prefix`: the index page first, then (unless
 /// `by_name`) the pages in the order the index links to them, then the others by path.
 /// Returns indices into `docs`.
-ordered :: fn(docs: []const Doc, index_src, prefix: string, by_name: bool) -> List(usize) needs Alloc {
+ordered :: fn(
+    docs: []const Doc,
+    index_src, prefix: string,
+    by_name: bool,
+) -> List(usize) needs Alloc {
     order := list(usize);
     index := position_of(docs, index_src) or return order;
     order.push(index);
     if not by_name {
         for target in docs[index].rendered.link_targets {
             if i? = position_of(docs, target) {
-                if target.starts_with(prefix) and not contains_index(order.items, i) { order.push(i) }
+                if target.starts_with(prefix) and not contains_index(order.items, i) {
+                    order.push(i)
+                }
             }
         }
     }
@@ -163,7 +169,9 @@ position_of :: fn(docs: []const Doc, src: string) -> ?usize {
 }
 
 contains_index :: fn(items: []const usize, i: usize) -> bool {
-    for x in items { if x is i { return true } }
+    for x in items {
+        if x is i { return true }
+    }
     false
 }
 
@@ -192,7 +200,9 @@ pub doc_body :: fn(s: ^const Site, i: usize) -> string needs Alloc {
     doc := &s.docs[i];
     h2 := list(markdown.Heading);
     defer h2.deinit();
-    for h in doc.rendered.headings { if h.level is 2 { h2.push(h) } }
+    for h in doc.rendered.headings {
+        if h.level is 2 { h2.push(h) }
+    }
     aside := list(u8);
     match doc.target.section {
         "guide" => {
@@ -211,11 +221,19 @@ pub doc_body :: fn(s: ^const Site, i: usize) -> string needs Alloc {
     if doc.target.section is "guide" { article.extend(s.pager(i)) }
     article.extend("</article>\n");
     if aside.len is 0 { return str.format("<div class=\"doc solo\">\n{}</div>\n", article.items) }
-    str.format("<div class=\"doc\">\n<aside class=\"side\">\n{}</aside>\n{}</div>\n", aside.items, article.items)
+    str.format(
+        "<div class=\"doc\">\n<aside class=\"side\">\n{}</aside>\n{}</div>\n",
+        aside.items, article.items,
+    )
 }
 
 /// A `<nav class="chapters">` list of the pages in `order`, marking page `current`.
-chapter_list :: fn(s: ^const Site, order: []const usize, current: usize, tag: string) -> string needs Alloc {
+chapter_list :: fn(
+    s: ^const Site,
+    order: []const usize,
+    current: usize,
+    tag: string,
+) -> string needs Alloc {
     cur := s.docs[current].target.out;
     out := list(u8);
     out.write("<nav class=\"chapters\"><{}>\n", tag);
@@ -242,14 +260,24 @@ pager :: fn(s: ^const Site, current: usize) -> string needs Alloc {
     out := list(u8);
     out.extend("<nav class=\"pager\">");
     if pos > 0 { s.write_pager_link(&out, s.guide[pos - 1], current, "prev", "← ", "") }
-    if pos + 1 < s.guide.len { s.write_pager_link(&out, s.guide[pos + 1], current, "next", "", " →") }
+    if pos + 1 < s.guide.len {
+        s.write_pager_link(&out, s.guide[pos + 1], current, "next", "", " →")
+    }
     out.extend("</nav>\n");
     out.items
 }
 
-write_pager_link :: fn(s: ^const Site, out: ^List(u8), j, current: usize, class, before, after: string) needs Alloc {
+write_pager_link :: fn(
+    s: ^const Site,
+    out: ^List(u8),
+    j, current: usize,
+    class, before, after: string,
+) needs Alloc {
     href := links.relative(s.docs[current].target.out, s.docs[j].target.out);
-    out.write("<a class=\"{}\" href=\"{}\">{}{}{}</a>", class, href, before, highlight.escape(s.label(j)), after)
+    out.write(
+        "<a class=\"{}\" href=\"{}\">{}{}{}</a>",
+        class, href, before, highlight.escape(s.label(j)), after,
+    )
 }
 
 /// A one-level table of contents; empty if there are fewer than `min` entries.
@@ -257,7 +285,9 @@ flat_toc :: fn(headings: []const markdown.Heading, min: usize) -> string needs A
     if headings.len < min { return "" }
     out := list(u8);
     out.extend("<nav class=\"toc\"><ul>\n");
-    for h in headings { out.write("<li><a href=\"#{}\">{}</a></li>\n", h.id, highlight.escape(h.text)) }
+    for h in headings {
+        out.write("<li><a href=\"#{}\">{}</a></li>\n", h.id, highlight.escape(h.text))
+    }
     out.extend("</ul></nav>\n");
     out.items
 }
@@ -267,7 +297,7 @@ nested_toc :: fn(headings: []const markdown.Heading) -> string needs Alloc {
     out := list(u8);
     out.extend("<nav class=\"toc\"><ul>\n");
     open := false; // a top-level <li> is open
-    sub := false; // its nested <ul> is open
+    sub := false;  // its nested <ul> is open
     for h in headings {
         if h.level is 2 {
             if sub { out.extend("</ul>") }
@@ -321,9 +351,7 @@ test "fragments" {
 
 test "fragment code is highlighted" {
     with_arena(fn() {
-        out := highlight_fragment_code(
-            "<pre class=\"code gamma\"><code>x := &quot;a&lt;b&quot;</code></pre><pre class=\"code\"><code>y</code></pre>",
-        );
+        out := highlight_fragment_code("<pre class=\"code gamma\"><code>x := &quot;a&lt;b&quot;</code></pre><pre class=\"code\"><code>y</code></pre>");
         expect(str.contains(out, "<span class=\"s\">&quot;a&lt;b&quot;</span>"));
         expect(out.ends_with("<pre class=\"code\"><code>y</code></pre>"))
     })
@@ -331,10 +359,16 @@ test "fragment code is highlighted" {
 
 test "nested toc shape" {
     with_arena(fn() {
-        h :: fn(level: u8, id: string) -> markdown.Heading => markdown.Heading(level: level, id: id, text: id);
-        hs := [6]markdown.Heading(h(1, "t"), h(2, "a"), h(3, "a1"), h(3, "a2"), h(4, "x"), h(2, "b"));
+        h :: fn(level: u8, id: string) -> markdown.Heading =>
+            markdown.Heading(level: level, id: id, text: id);
+        hs := [6]markdown.Heading(
+            h(1, "t"), h(2, "a"), h(3, "a1"), h(3, "a2"), h(4, "x"), h(2, "b"),
+        );
         toc := nested_toc(hs);
         expect_eq(str.count(toc, "<ul>"), 2);
-        expect(str.contains(toc, "<a href=\"#a2\">a2</a></li>\n</ul></li>\n<li><a href=\"#b\">b</a></li>"))
+        expect(str.contains(
+            toc,
+            "<a href=\"#a2\">a2</a></li>\n</ul></li>\n<li><a href=\"#b\">b</a></li>",
+        ))
     })
 }

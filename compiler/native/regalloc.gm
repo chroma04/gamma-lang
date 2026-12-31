@@ -133,15 +133,28 @@ Move :: struct {
 }
 
 /// Calls `f` on each operand of `i` with when it is read and whether it needs a register.
-for_each_use :: fn(E: effects, fun: ^const Fn, i: ^const Ins, f: fn(v: u32, when_: When, must: bool) needs E) needs E {
-    use :: fn(v: u32, w: When, must: bool) needs E { if v is not NONE { f(v, w, must) } };
+for_each_use :: fn(
+    E: effects,
+    fun: ^const Fn,
+    i: ^const Ins,
+    f: fn(v: u32, when_: When, must: bool) needs E,
+) needs E {
+    use :: fn(v: u32, w: When, must: bool) needs E {
+        if v is not NONE { f(v, w, must) }
+    };
     if fun.arch is .A64 {
         // Three operands leave few reasons to keep the result apart from them.
-        must := i.op in (.Load, .Store, .TlsStore, .Vop, .Vop1, .Vshi, .Vmask, .DivU, .DivS, .RemU, .RemS, .MulHiU, .MulHiS, .MulO, .AtomicSwap, .AtomicAdd, .AtomicCas, .MemCopy, .MemZero, .Switch, .Madd, .Msub);
+        must := i.op in (
+            .Load, .Store, .TlsStore, .Vop, .Vop1, .Vshi, .Vmask, .DivU, .DivS, .RemU, .RemS,
+            .MulHiU, .MulHiS, .MulO, .AtomicSwap, .AtomicAdd, .AtomicCas, .MemCopy, .MemZero,
+            .Switch, .Madd, .Msub,
+        );
         use(i.a, if i.op is .Sel => .Late else .Normal, must);
         use(i.b, .Normal, must);
         if i.op is not .Switch { use(i.c, if i.op in (.AddC, .SubB) => .Late else .Normal, must) }
-        if i.op is .Call { for v in fun.args_of(i) { f(v & ~ARG_FLAGS, .Normal, false) } }
+        if i.op is .Call {
+            for v in fun.args_of(i) { f(v & ~ARG_FLAGS, .Normal, false) }
+        }
         return
     }
     match i.op {
@@ -194,7 +207,9 @@ for_each_use :: fn(E: effects, fun: ^const Fn, i: ^const Ins, f: fn(v: u32, when
             use(i.a, .Normal, false);
             use(i.b, .Normal, false);
             use(i.c, .Normal, false);
-            if i.op is .Call { for v in fun.args_of(i) { f(v & ~ARG_FLAGS, .Normal, false) } }
+            if i.op is .Call {
+                for v in fun.args_of(i) { f(v & ~ARG_FLAGS, .Normal, false) }
+            }
         }
     }
 }
@@ -205,7 +220,13 @@ is_remat :: fn(i: ^const Ins) -> bool => i.op in (.Iconst, .Fconst, .Slot, .Sym)
 allocate_registers :: fn(f: ^Fn) -> Regs needs Alloc {
     n := f.ins.len;
     vectors := false;
-    for b in f.order { for v in f.blocks[b].ins { if f.ins[v].op in (.Vop, .Vop1, .Vshi, .Vmask) or f.ins[v].ty is .V128 { vectors = true } } }
+    for b in f.order {
+        for v in f.blocks[b].ins {
+            if f.ins[v].op in (.Vop, .Vop1, .Vshi, .Vmask) or f.ins[v].ty is .V128 {
+                vectors = true
+            }
+        }
+    }
     a := Regs(
         f: f,
         cpu: cpu_of(f.arch, f.os),
@@ -261,7 +282,9 @@ number :: fn(a: ^Regs) needs Alloc {
             if i.op is .Call { a.calls.push(p) }
             if f.arch is .A64 {
                 // Registers for the loops around these.
-                if i.op in (.AtomicSwap, .AtomicAdd, .AtomicCas) { for r in A64_LOOP { a.taken.push(Taken(reg: r, from: p + 2, to: p + 6)) } }
+                if i.op in (.AtomicSwap, .AtomicAdd, .AtomicCas) {
+                    for r in A64_LOOP { a.taken.push(Taken(reg: r, from: p + 2, to: p + 6)) }
+                }
                 p += STEP;
                 continue
             }
@@ -270,7 +293,9 @@ number :: fn(a: ^Regs) needs Alloc {
                     a.taken.push(Taken(reg: RAX, from: p + 2, to: p + 5));
                     a.taken.push(Taken(reg: RDX, from: p + 2, to: p + 5))
                 }
-                .Shl => .Shr => .Sar => .Rotl => if i.b is not NONE { a.taken.push(Taken(reg: RCX, from: p + 2, to: p + 6)) }
+                .Shl => .Shr => .Sar => .Rotl => if i.b is not NONE {
+                    a.taken.push(Taken(reg: RCX, from: p + 2, to: p + 6))
+                }
                 .AtomicCas => a.taken.push(Taken(reg: RAX, from: p + 2, to: p + 5)),
                 _ => {}
             }
@@ -283,7 +308,9 @@ number :: fn(a: ^Regs) needs Alloc {
 
 has_bit :: fn(xs: []const u64, k: u32) -> bool => (xs[k >> 6] >> u64(k & 63)) & 1 is not 0
 
-set_bit :: fn(xs: []u64, k: u32) { xs[k >> 6] |= u64(1) << u64(k & 63) }
+set_bit :: fn(xs: []u64, k: u32) {
+    xs[k >> 6] |= u64(1) << u64(k & 63)
+}
 
 /// Finds the values that are live where each block starts.
 find_live :: fn(a: ^Regs) needs Alloc {
@@ -291,7 +318,9 @@ find_live :: fn(a: ^Regs) needs Alloc {
     // Only values used in another block than their own take part.
     def_in := make_fill(f.ins.len, NONE);
     dense := make_fill(f.ins.len, NONE);
-    for b in f.order { for v in f.blocks[b].ins { def_in[v] = b } }
+    for b in f.order {
+        for v in f.blocks[b].ins { def_in[v] = b }
+    }
     note :: fn(v: u32, b: u32) needs Alloc {
         if def_in[v] is not NONE and def_in[v] is not b and dense[v] is NONE {
             dense[v] = a.wide.len.to(u32);
@@ -328,10 +357,14 @@ find_live :: fn(a: ^Regs) needs Alloc {
             if i.op is .Phi {
                 for j, p in enumerate(f.blocks[b].preds.items) {
                     x := f.pool[i.x + j.to(u32)];
-                    if x is not NONE and dense[x] is not NONE { set_bit(phi_out[usize(p) * words..][..words], dense[x]) }
+                    if x is not NONE and dense[x] is not NONE {
+                        set_bit(phi_out[usize(p) * words..][..words], dense[x])
+                    }
                 }
             } else {
-                for_each_operand(f, i, fn(x: u32) { if dense[x] is not NONE and not has_bit(k, dense[x]) { set_bit(g, dense[x]) } })
+                for_each_operand(f, i, fn(x: u32) {
+                    if dense[x] is not NONE and not has_bit(k, dense[x]) { set_bit(g, dense[x]) }
+                })
             }
             if dense[v] is not NONE { set_bit(k, dense[v]) }
         }
@@ -346,7 +379,9 @@ find_live :: fn(a: ^Regs) needs Alloc {
             b := f.order[j];
             for w in 0..words { out[w] = phi_out[usize(b) * words + w] }
             t := terminator(f, b);
-            for_each_target(f, t, fn(s: u32) { for w in 0..words { out[w] |= a.live_in[s][w] } });
+            for_each_target(f, t, fn(s: u32) {
+                for w in 0..words { out[w] |= a.live_in[s][w] }
+            });
             li := a.live_in[b];
             for w in 0..words {
                 x := gen[usize(b) * words + w] | (out[w] & ~kill_[usize(b) * words + w]);
@@ -362,7 +397,9 @@ find_live :: fn(a: ^Regs) needs Alloc {
     for b in f.order {
         o := gen[usize(b) * words..][..words];
         for w in 0..words { o[w] = phi_out[usize(b) * words + w] }
-        for_each_target(f, terminator(f, b), fn(s: u32) { for w in 0..words { o[w] |= a.live_in[s][w] } })
+        for_each_target(f, terminator(f, b), fn(s: u32) {
+            for w in 0..words { o[w] |= a.live_in[s][w] }
+        })
     }
     a.words = words
 }
@@ -371,7 +408,14 @@ find_live :: fn(a: ^Regs) needs Alloc {
 interval_of :: fn(a: ^Regs, v: u32) -> ^Interval needs Alloc {
     if a.first[v] is NONE {
         a.first[v] = a.ivs.len.to(u32);
-        a.ivs.push(Interval(v: v, start: INF, end: 0, ranges: NONE, uses: NONE, float: is_float_val(&a.f.ins[v])))
+        a.ivs.push(Interval(
+            v: v,
+            start: INF,
+            end: 0,
+            ranges: NONE,
+            uses: NONE,
+            float: is_float_val(&a.f.ins[v]),
+        ))
     }
     &a.ivs[a.first[v]]
 }
@@ -402,7 +446,9 @@ add_use :: fn(a: ^Regs, it: ^Interval, pos: u32, kind: UseKind, from: u32 = 0) n
 build_intervals :: fn(a: ^Regs) needs Alloc {
     f := a.f;
     in_code := make_fill(f.ins.len, false);
-    for b in f.order { for v in f.blocks[b].ins { in_code[v] = true } }
+    for b in f.order {
+        for v in f.blocks[b].ins { in_code[v] = true }
+    }
     j := f.order.len;
     while j > 0 {
         j -= 1;
@@ -411,7 +457,9 @@ build_intervals :: fn(a: ^Regs) needs Alloc {
         to := a.to[b];
         // The loops that this block ends.
         head := INF;
-        for_each_target(f, terminator(f, b), fn(s: u32) { if a.from[s] <= from { head = head.min(a.from[s]) } });
+        for_each_target(f, terminator(f, b), fn(s: u32) {
+            if a.from[s] <= from { head = head.min(a.from[s]) }
+        });
         if head is not INF { a.loops.push((head, to)) }
         for w in 0..a.words {
             bits := a.live_out[usize(b) * a.words + w];
@@ -500,7 +548,9 @@ build_intervals :: fn(a: ^Regs) needs Alloc {
 
 /// Notes the register or value that the result `v` of `i` would best share a register with.
 set_hint :: fn(a: ^Regs, v: u32, i: ^const Ins, it: ^Interval) {
-    if a.f.arch is .A64 and i.op in (.DivU, .DivS, .AtomicCas, .RemU, .RemS, .MulHiU, .MulHiS) { return }
+    if a.f.arch is .A64 and i.op in (.DivU, .DivS, .AtomicCas, .RemU, .RemS, .MulHiU, .MulHiS) {
+        return
+    }
     match i.op {
         .Call => it.hint = a.cpu.result_reg(i.ty, .None),
         .Res2 => {
@@ -509,7 +559,11 @@ set_hint :: fn(a: ^Regs, v: u32, i: ^const Ins, it: ^Interval) {
                 if c.c is not NONE and a.partner[v] is NONE { a.partner[v] = c.c }
                 return
             }
-            if c.op is .Call { it.hint = a.cpu.result_reg(i.ty, c.ty) } else if a.f.arch is .X64 { it.hint = if c.op in (.MulHiU, .MulHiS) => RAX else RDX }
+            if c.op is .Call {
+                it.hint = a.cpu.result_reg(i.ty, c.ty)
+            } else if a.f.arch is .X64 {
+                it.hint = if c.op in (.MulHiU, .MulHiS) => RAX else RDX
+            }
         }
         .DivU => .DivS => .AtomicCas => it.hint = RAX,
         .RemU => .RemS => .MulHiU => .MulHiS => it.hint = RDX,
@@ -521,7 +575,11 @@ set_hint :: fn(a: ^Regs, v: u32, i: ^const Ins, it: ^Interval) {
             if a.partner[v] is NONE or a.pos[x] < a.pos[v] { a.partner[v] = x }
         }
         .Sel => if a.partner[v] is NONE { a.partner[v] = i.b }
-        .Add => .Sub => .Mul => .And => .Or => .Xor => .Shl => .Shr => .Sar => .Rotl => .Neg => .Not => .Bswap => .Ext => .AddC => .SubB => .AddO => .SubO => .MulO => .Fadd => .Fsub => .Fmul => .Fdiv => .Fneg => .Fabs => .Vop => .Vshi => if a.partner[v] is NONE { a.partner[v] = i.a }
+        .Add => .Sub => .Mul => .And => .Or => .Xor => .Shl => .Shr => .Sar => .Rotl => .Neg =>
+            .Not => .Bswap => .Ext => .AddC => .SubB => .AddO => .SubO => .MulO => .Fadd => .Fsub =>
+            .Fmul => .Fdiv => .Fneg => .Fabs => .Vop => .Vshi => if a.partner[v] is NONE {
+            a.partner[v] = i.a
+        }
         _ => {}
     }
 }
@@ -533,7 +591,9 @@ hint_operands :: fn(a: ^Regs, i: ^const Ins) {
     };
     if a.f.arch is .A64 and i.op not in (.Call, .Ret) { return }
     match i.op {
-        .Call => for_each_arg_reg(a.f, i, fn(x: u32, r: u8) { if r is not NOREG { set(x, r) } }),
+        .Call => for_each_arg_reg(a.f, i, fn(x: u32, r: u8) {
+            if r is not NOREG { set(x, r) }
+        }),
         .DivU => .DivS => .RemU => .RemS => .MulHiU => .MulHiS => set(i.a, RAX),
         .Shl => .Shr => .Sar => .Rotl => set(i.b, RCX),
         .AtomicCas => set(i.b, RAX),
@@ -546,7 +606,12 @@ hint_operands :: fn(a: ^Regs, i: ^const Ins) {
 }
 
 /// Calls `f` on each argument of call `i` with the register it goes in (`NOREG`: the stack).
-for_each_arg_reg :: fn(E: effects, fun: ^const Fn, i: ^const Ins, f: fn(v: u32, r: u8) needs E) needs E {
+for_each_arg_reg :: fn(
+    E: effects,
+    fun: ^const Fn,
+    i: ^const Ins,
+    f: fn(v: u32, r: u8) needs E,
+) needs E {
     cpu := cpu_of(fun.arch, fun.os);
     ints: usize = 0;
     floats: u8 = 0;
@@ -581,14 +646,18 @@ param_reg :: fn(f: ^const Fn, k: u32) -> u8 {
         if float or cpu.positional { floats += 1 }
         if not float or cpu.positional { ints += 1 }
     }
-    if is_float_mt(f.params[k]) { return if usize(floats) < cpu.arg_regs(true) => FLOAT0 + floats else NOREG }
+    if is_float_mt(f.params[k]) {
+        return if usize(floats) < cpu.arg_regs(true) => FLOAT0 + floats else NOREG
+    }
     if ints < cpu.args.len => cpu.args[ints] else NOREG
 }
 
 /// The word of the caller's arguments on the stack that holds parameter word `k`.
 param_word :: fn(f: ^const Fn, k: u32) -> u32 {
     n: u32 = 0;
-    for j in 0..k { if param_reg(f, j) is NOREG { n += 1 } }
+    for j in 0..k {
+        if param_reg(f, j) is NOREG { n += 1 }
+    }
     n
 }
 
@@ -631,7 +700,9 @@ scan :: fn(a: ^Regs) needs Alloc {
         a.advance(pos);
         it := &a.ivs[k];
         i := &a.f.ins[it.v];
-        if (not it.first and pos % STEP is not 0) or (it.first and i.op is .Param and param_reg(a.f, i.x) is NOREG) {
+        if (not it.first and pos % STEP is not 0)
+            or (it.first and i.op is .Param and param_reg(a.f, i.x) is NOREG)
+        {
             a.spill(k);
             continue
         }
@@ -678,7 +749,9 @@ advance :: fn(a: ^Regs, pos: u32) needs Alloc {
         k := a.inactive[j];
         j += 1;
         s := if j > m => u8(1) else state(k);
-        if s is 2 { a.active.push(k) } else if s is 1 {
+        if s is 2 {
+            a.active.push(k)
+        } else if s is 1 {
             a.inactive[n] = k;
             n += 1
         }
@@ -804,7 +877,11 @@ try_free :: fn(a: ^Regs, k: u32) -> bool needs Alloc {
         free_[o.reg] = free_[o.reg].min(a.intersection(o, it))
     }
     call := a.first_call(it);
-    if call is not INF { for r in regs { if a.cpu.is_volatile(r) { free_[r] = free_[r].min(call) } } }
+    if call is not INF {
+        for r in regs {
+            if a.cpu.is_volatile(r) { free_[r] = free_[r].min(call) }
+        }
+    }
     if not it.float { a.limit_taken(it, &free_) }
     best := NOREG;
     (h, h2) := a.wanted(it);
@@ -844,14 +921,22 @@ try_blocked :: fn(a: ^Regs, k: u32) needs Alloc {
     }
     for x in a.inactive {
         o := &a.ivs[x];
-        if o.float is it.float and a.intersection(o, it) is not INF { use_at[o.reg] = use_at[o.reg].min(a.next_use(o, start)) }
+        if o.float is it.float and a.intersection(o, it) is not INF {
+            use_at[o.reg] = use_at[o.reg].min(a.next_use(o, start))
+        }
     }
     call := a.first_call(it);
-    if call is not INF { for r in regs { if a.cpu.is_volatile(r) { block_at[r] = call } } }
+    if call is not INF {
+        for r in regs {
+            if a.cpu.is_volatile(r) { block_at[r] = call }
+        }
+    }
     if not it.float { a.limit_taken(it, &block_at) }
     best := NOREG;
     for r in regs {
-        if best is NOREG or use_at[r].min(block_at[r]) > use_at[best].min(block_at[best]) { best = r }
+        if best is NOREG or use_at[r].min(block_at[r]) > use_at[best].min(block_at[best]) {
+            best = r
+        }
     }
     first_use := a.next_use(it, start);
     must := a.next_must(it, start);
@@ -869,7 +954,8 @@ try_blocked :: fn(a: ^Regs, k: u32) needs Alloc {
         x := a.active[j];
         if a.ivs[x].reg is best {
             _ = a.active.remove(j);
-            if a.ivs[x].start is start => a.spill(x) else a.spill(a.split(x, a.before_loops(x, start)));
+            if a.ivs[x].start is start => a.spill(x)
+            else a.spill(a.split(x, a.before_loops(x, start)));
             continue
         }
         j += 1
@@ -906,7 +992,9 @@ before_loops :: fn(a: ^const Regs, k: u32, at: u32) -> u32 {
         u = x.next
     }
     best := at;
-    for l in a.loops { if l.0 < best and l.1 > at and l.0 > live and l.0 > last and next >= l.1 { best = l.0 } }
+    for l in a.loops {
+        if l.0 < best and l.1 > at and l.0 > live and l.0 > last and next >= l.1 { best = l.0 }
+    }
     best
 }
 
@@ -986,7 +1074,8 @@ part_at :: fn(a: ^const Regs, v: u32, pos: u32) -> u32 {
 
 /// The part of `v` that is live where it is defined: not the first one, if a block that `v` is
 /// live in is laid out before the block that makes it.
-def_part :: fn(a: ^const Regs, v: u32) -> u32 => a.part_at(v, if a.f.ins[v].op in (.Phi, .Param) => a.pos[v] else a.pos[v] + 5)
+def_part :: fn(a: ^const Regs, v: u32) -> u32 =>
+    a.part_at(v, if a.f.ins[v].op in (.Phi, .Param) => a.pos[v] else a.pos[v] + 5)
 
 /// Finds a home on the stack for the values that need one, and the moves between the parts of
 /// intervals.
@@ -994,7 +1083,9 @@ place_homes :: fn(a: ^Regs) needs Alloc {
     f := a.f;
     // The position from which all blocks are cold: `emit.gm` puts them last.
     cold := INF;
-    for b in f.order { if f.blocks[b].cold { cold = cold.min(a.from[b]) } }
+    for b in f.order {
+        if f.blocks[b].cold { cold = cold.min(a.from[b]) }
+    }
     needs_home := list(u64);
     ends := make_fill(f.ins.len, u32(0));
     for v in 0..f.ins.len {
@@ -1031,7 +1122,9 @@ place_homes :: fn(a: ^Regs) needs Alloc {
         start := (x >> 32).to(u32);
         n: usize = 0;
         for y in busy {
-            if y.0 <= start { unused.push(y.1) } else {
+            if y.0 <= start {
+                unused.push(y.1)
+            } else {
                 busy[n] = y;
                 n += 1
             }
@@ -1052,15 +1145,26 @@ place_homes :: fn(a: ^Regs) needs Alloc {
             x := &a.ivs[k];
             y := &a.ivs[c];
             gap := y.start / STEP;
-            if x.end is y.start and not (y.start % STEP is 0 and is_head[gap]) and x.reg is not y.reg {
+            if x.end is y.start
+                and not (y.start % STEP is 0 and is_head[gap])
+                and x.reg is not y.reg
+            {
                 if y.reg is not IN_MEMORY {
                     a.moves.push(Move(pos: gap * STEP, from: k, to: c))
                 } else if not a.store_at_def[v] and not is_remat(&f.ins[v]) {
-                    a.moves.push(Move(pos: gap * STEP, from: k, to: c, after: y.start % STEP is not 0))
+                    a.moves.push(Move(
+                        pos: gap * STEP,
+                        from: k,
+                        to: c,
+                        after: y.start % STEP is not 0,
+                    ))
                 }
             }
             k = c
         }
     }
-    a.moves.items.sort_by(fn(x, y: ^const Move) -> bool => x.pos < y.pos or (x.pos is y.pos and not x.after and y.after))
+    a.moves.items.sort_by(
+        fn(x, y: ^const Move) -> bool =>
+            x.pos < y.pos or (x.pos is y.pos and not x.after and y.after),
+    )
 }

@@ -25,7 +25,7 @@ countdown :: fn(start: u32) needs Yield(u32) {
 
 main :: fn() needs Out {
     for n in countdown(3) {
-        print("{}\n", n)          // 3, 2, 1
+        print("{}\n", n) // 3, 2, 1
     }
 }
 ```
@@ -41,14 +41,17 @@ That is all there is to it. The language gives `for` a handful of source forms: 
 Ranges are ordinary values of the core types `Range(T)` and `RangeIncl(T)`, structs with the fields `lo` and `hi`. You can store one, pass it, iterate it later, test membership with `in`, and slice with it:
 
 ```gamma
-Span :: struct { name: string, r: Range(usize) }
+Span :: struct {
+    name: string,
+    r: Range(usize),
+}
 
 ranges_demo :: fn() needs Out {
     word := "abcdefgh";
     sp := Span(name: "mid", r: 2..5);
-    print("{} {}\n", sp.name, word[sp.r]);     // mid cde
-    for i in sp.r { print("{}\n", i) }           // 2, 3 and 4, one per line
-    print("{}\n", 7 in sp.r)                     // false
+    print("{} {}\n", sp.name, word[sp.r]); // mid cde
+    for i in sp.r { print("{}\n", i) }     // 2, 3 and 4, one per line
+    print("{}\n", 7 in sp.r)               // false
 }
 ```
 
@@ -72,7 +75,7 @@ words :: fn(s: string) needs Yield(string) {
 
 words_demo :: fn() needs Out {
     for w in words("the quick  brown fox") {
-        print("[{}]\n", w)           // [the] [quick] [brown] [fox]
+        print("[{}]\n", w) // [the] [quick] [brown] [fox]
     }
 }
 ```
@@ -84,7 +87,7 @@ An iterator can wrap another by looping over it:
 ```gamma
 evens :: fn(xs: []const i32) needs Yield(i32) {
     for x in xs {
-        if x % 2 is 0 { yield(x) }       // goes to evens's caller, not to the loop above
+        if x % 2 is 0 { yield(x) } // goes to evens's caller, not to the loop above
     }
 }
 ```
@@ -99,7 +102,7 @@ numbered :: fn(n: u32) needs Yield(u32) + Out {
 
 early_exit_demo :: fn() needs Out {
     for i in numbered(10) {
-        if i > 3 { break }               // stops the iterator, which runs its defer
+        if i > 3 { break } // stops the iterator, which runs its defer
     }
 }
 ```
@@ -125,7 +128,7 @@ limited :: fn(xs: []const u32, cap: usize) -> Overflow!() needs Yield(u32) {
 total_of :: fn(xs: []const u32) -> Overflow!u32 {
     sum := 0u32;
     try for x in limited(xs, 8) {
-        if x is 0 { break () }           // stop early; the loop's value is a success
+        if x is 0 { break () } // stop early; the loop's value is a success
         sum += x
     };
     sum
@@ -150,13 +153,9 @@ The core library provides these iterators (§21.4). All are `#inline`.
 
 ```gamma
 std_demo :: fn(names: []const string, scores: []u32) needs Out {
-    for i, name in enumerate(names) {
-        print("{}: {}\n", i, name)
-    }
-    for name in reversed(names) {
-        print("{}\n", name)
-    }
-    for p in each_ptr(scores) { p^ = p^ +| 10 }      // saturating add to every score
+    for i, name in enumerate(names) { print("{}: {}\n", i, name) }
+    for name in reversed(names) { print("{}\n", name) }
+    for p in each_ptr(scores) { p^ = p^ +| 10 } // saturating add to every score
 }
 ```
 
@@ -204,7 +203,7 @@ dot :: fn(a, b: []const i32) -> i32 {
     ca := a.cursor();
     cb := b.cursor();
     while x? = ca.next() {
-        y := cb.next() or break;        // stop when the shorter one runs out
+        y := cb.next() or break; // stop when the shorter one runs out
         total += x * y
     }
     total

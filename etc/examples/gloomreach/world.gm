@@ -43,6 +43,7 @@ DOOR_WAIT: f64 : 4.0
 
 // The things a level places.
 T_HUSK: u8 : 0
+
 T_GUNNER: u8 : 1
 T_BRUTE: u8 : 2
 T_BARREL: u8 : 3
@@ -96,11 +97,35 @@ Spot :: struct {
     ch: u8,
 }
 
-ROCK :: Cell(solid: 1, floor: 0.0, ceil: 0.0, wall: TEX_STONE, flat: TEX_TILE, top: TEX_CEIL, light: 0.0, sky: 0, acid: 0, exit: 0, door: 0)
+ROCK :: Cell(
+    solid: 1,
+    floor: 0.0,
+    ceil: 0.0,
+    wall: TEX_STONE,
+    flat: TEX_TILE,
+    top: TEX_CEIL,
+    light: 0.0,
+    sky: 0,
+    acid: 0,
+    exit: 0,
+    door: 0,
+)
 
 /// The cell a terrain character stands for, or null if `ch` is not terrain.
 terrain :: fn(ch: u8) -> ?Cell {
-    room :: Cell(solid: 0, floor: 0.0, ceil: 1.5, wall: TEX_METAL, flat: TEX_TILE, top: TEX_CEIL, light: 0.85, sky: 0, acid: 0, exit: 0, door: 0);
+    room :: Cell(
+        solid: 0,
+        floor: 0.0,
+        ceil: 1.5,
+        wall: TEX_METAL,
+        flat: TEX_TILE,
+        top: TEX_CEIL,
+        light: 0.85,
+        sky: 0,
+        acid: 0,
+        exit: 0,
+        door: 0,
+    );
     wall :: fn(tex: u8) -> Cell => Cell(..ROCK, wall: tex);
     match ch {
         '#' => wall(TEX_BRICK),
@@ -112,13 +137,21 @@ terrain :: fn(ch: u8) -> ?Cell {
         '.' => room,
         ',' => Cell(..room, flat: TEX_GRATE, light: 0.4),
         ':' => Cell(..room, ceil: 2.6, flat: TEX_DIRT, wall: TEX_STONE, light: 1.0, sky: 1),
-        ';' => Cell(..room, floor: 0.1, ceil: 2.6, flat: TEX_DIRT, wall: TEX_STONE, light: 1.0, sky: 1),
+        ';' => Cell(
+            ..room,
+            floor: 0.1,
+            ceil: 2.6,
+            flat: TEX_DIRT,
+            wall: TEX_STONE,
+            light: 1.0,
+            sky: 1,
+        ),
         '_' => Cell(..room, ceil: 1.0, flat: TEX_GRATE, light: 0.6),
         '^' => Cell(..room, ceil: 3.0, light: 0.95, wall: TEX_BRICK),
         '1' => '2' => '3' => '4' => '5' => {
             n := f64(ch - '0');
             Cell(..room, floor: n * 0.15, ceil: 1.5 + n * 0.15, wall: TEX_WOOD)
-        },
+        }
         '~' => Cell(..room, floor: -0.25, flat: TEX_ACID, wall: TEX_STONE, light: 1.0, acid: 1),
         'D' => Cell(..room, ceil: 0.0, wall: TEX_DOOR, light: 0.7),
         _ => null,
@@ -173,8 +206,17 @@ parse_level :: fn(text: string) -> LevelError!Level needs Alloc {
     h := rows.len;
     cells := make(Cell, w * h);
     cells.fill(ROCK);
-    lv := Level(name: copy_bytes(name), w: w.to(u32), h: h.to(u32), cells: cells, doors: list(Door),
-        things: list(Thing), start_x: -1.0, start_y: -1.0, start_angle: facing);
+    lv := Level(
+        name: copy_bytes(name),
+        w: w.to(u32),
+        h: h.to(u32),
+        cells: cells,
+        doors: list(Door),
+        things: list(Thing),
+        start_x: -1.0,
+        start_y: -1.0,
+        start_angle: facing,
+    );
     for y in 0..h {
         for x in 0..w {
             ch := rows[y][x];
@@ -241,13 +283,19 @@ copy_bytes :: fn(s: string) -> []u8 needs Alloc {
 
 neighbour_terrain :: fn(rows: []const string, x: usize, y: usize) -> Cell {
     if x > 0 {
-        if c? = terrain(rows[y][x - 1]) { if c.solid is 0 and c.door is 0 and rows[y][x - 1] is not 'D' { return c } }
+        if c? = terrain(rows[y][x - 1]) {
+            if c.solid is 0 and c.door is 0 and rows[y][x - 1] is not 'D' { return c }
+        }
     }
     if y > 0 {
-        if c? = terrain(rows[y - 1][x]) { if c.solid is 0 and rows[y - 1][x] is not 'D' { return c } }
+        if c? = terrain(rows[y - 1][x]) {
+            if c.solid is 0 and rows[y - 1][x] is not 'D' { return c }
+        }
     }
     if x + 1 < rows[y].len {
-        if c? = terrain(rows[y][x + 1]) { if c.solid is 0 and rows[y][x + 1] is not 'D' { return c } }
+        if c? = terrain(rows[y][x + 1]) {
+            if c.solid is 0 and rows[y][x + 1] is not 'D' { return c }
+        }
     }
     terrain('.')?
 }
@@ -259,7 +307,8 @@ cell :: fn(lv: ^const Level, x: i64, y: i64) -> ^const Cell {
 }
 
 /// The cell holding the point `x, y`.
-cell_at :: fn(lv: ^const Level, x: f64, y: f64) -> ^const Cell => lv.cell(x.floor(i64), y.floor(i64))
+cell_at :: fn(lv: ^const Level, x: f64, y: f64) -> ^const Cell =>
+    lv.cell(x.floor(i64), y.floor(i64))
 
 /// Whether nothing can pass through the cell: a wall, or a door not yet open enough.
 closed :: fn(c: ^const Cell) -> bool => c.solid is not 0 or c.ceil - c.floor < 0.05

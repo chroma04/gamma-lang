@@ -148,7 +148,11 @@ exit, use an `esc` effect op (§12.2).
 ```gamma
 str :: import "std/str"
 
-Err :: enum { Empty, Bad(usize) }
+Err :: enum {
+    Empty,
+    Bad(usize),
+}
+
 Log :: effect { write: fn(msg: string) }
 
 parse_u8 :: fn(s: string) -> Err!u8 {
@@ -181,7 +185,9 @@ main :: fn() needs Alloc + Out {
     xs := collect(evens(6));
     defer xs.deinit();
     seen := 0;
-    h :: handler Log { write(msg) => { seen += msg.len } };
+    h :: handler Log {
+        write(msg) => { seen += msg.len }
+    };
     with h { Log.write("ok") }
     print("n={} max={} seen={}\n", n, largest(xs.items), seen)
 }

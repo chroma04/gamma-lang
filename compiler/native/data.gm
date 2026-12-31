@@ -86,7 +86,8 @@ new_module :: fn(wasm: bool) -> Module needs Alloc => Module(
 )
 
 /// Whether symbol `s` is a function, in WebAssembly.
-is_function :: fn(m: ^const Module, s: u32) -> bool => m.syms[s].kind is .Code or m.syms[s].sig.len > 0
+is_function :: fn(m: ^const Module, s: u32) -> bool =>
+    m.syms[s].kind is .Code or m.syms[s].sig.len > 0
 
 /// Gives symbol `s` the type `sig` of a function.
 sign :: fn(m: ^Module, s: u32, sig: string) needs Alloc {
@@ -95,7 +96,9 @@ sign :: fn(m: ^Module, s: u32, sig: string) needs Alloc {
 
 /// The number of the type `sig` in `types`.
 type_index :: fn(m: ^Module, sig: string) -> u32 needs Alloc {
-    for k, t in enumerate(m.types.items) { if t is sig { return k.to(u32) } }
+    for k, t in enumerate(m.types.items) {
+        if t is sig { return k.to(u32) }
+    }
     m.types.push(with m.alloc { dupe(sig) });
     (m.types.len - 1).to(u32)
 }
@@ -112,7 +115,13 @@ add_sym :: fn(m: ^Module, s: Sym) -> u32 needs Alloc {
 /// The symbol `name` of the runtime or of a C library.
 extern :: fn(m: ^Module, name: string, tls: bool = false) -> u32 needs Alloc {
     if s? = m.externs.get(name) { return s }
-    s := m.add_sym(Sym(name: name, kind: .Extern, global: true, tls: tls, sig: if m.wasm => runtime_sig(name, m.safe) else ""));
+    s := m.add_sym(Sym(
+        name: name,
+        kind: .Extern,
+        global: true,
+        tls: tls,
+        sig: if m.wasm => runtime_sig(name, m.safe) else "",
+    ));
     m.externs.put(m.syms[s].name, s);
     s
 }
@@ -170,13 +179,19 @@ text :: fn(m: ^Module, bytes: []const u8) -> u32 needs Alloc {
 }
 
 /// New static data that `fill` makes.
-kept_data :: fn(m: ^Module, align: u64, constant: bool, fill: fn(d: ^Data) needs Alloc) -> u32 needs Alloc {
+kept_data :: fn(
+    m: ^Module,
+    align: u64,
+    constant: bool,
+    fill: fn(d: ^Data) needs Alloc,
+) -> u32 needs Alloc {
     d := new_data(align, constant);
     fill(&d);
     m.add_data("", d)
 }
 
-new_data :: fn(align: u64, constant: bool) -> Data needs Alloc => Data(bytes: list(u8), size: 0, align: align.max(1), constant: constant, relocs: list(Reloc))
+new_data :: fn(align: u64, constant: bool) -> Data needs Alloc =>
+    Data(bytes: list(u8), size: 0, align: align.max(1), constant: constant, relocs: list(Reloc))
 
 /// Appends the `n` low bytes of `v`.
 put_int :: fn(out: ^List(u8), v: u64, n: usize) needs Alloc {

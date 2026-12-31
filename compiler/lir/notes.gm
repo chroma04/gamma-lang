@@ -21,7 +21,10 @@ pub LoopCheck :: struct {
 /// The checks of the lowerable functions (`lowerable_fns`) whose source is a file for which
 /// `in_scope` holds.
 #allow("needless-pub")
-pub check_notes :: fn(s: ^Sema, in_scope: fn(file: source.FileId) -> bool) -> CheckNotes needs Alloc {
+pub check_notes :: fn(
+    s: ^Sema,
+    in_scope: fn(file: source.FileId) -> bool,
+) -> CheckNotes needs Alloc {
     notes := CheckNotes(in_loops: list(LoopCheck));
     cx := context(s);
     for f in lowerable_fns(s) {
@@ -53,7 +56,12 @@ pub check_notes :: fn(s: ^Sema, in_scope: fn(file: source.FileId) -> bool) -> Ch
 
 /// Counts the bounds and slicing checks of `insts` in `left`, and adds those inside a loop
 /// (`looped`, or a `Loop` within `insts`) to `out`.
-walk_checks :: fn(insts: []const Inst, looped: bool, left: ^u32, out: ^List(LoopCheck)) needs Alloc {
+walk_checks :: fn(
+    insts: []const Inst,
+    looped: bool,
+    left: ^u32,
+    out: ^List(LoopCheck),
+) needs Alloc {
     for inst in insts {
         match inst.op {
             .Check(c) => {

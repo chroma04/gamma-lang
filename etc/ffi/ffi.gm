@@ -4,16 +4,14 @@
 //! ffi :: import "etc/ffi"
 //!
 //! test "round trip" {
-//!     z := ffi.cstr("hello");                    // a NUL-terminated copy
+//!     z := ffi.cstr("hello"); // a NUL-terminated copy
 //!     defer z.deinit();
 //!     expect_eq(ffi.view(z.ptr()), "hello")
 //! }
 //! ```
 
 /// A NUL-terminated copy of a string, for passing to C. Release it with `deinit`.
-pub CStr :: struct {
-    bytes: List(u8),
-}
+pub CStr :: struct { bytes: List(u8) }
 
 /// A NUL-terminated copy of `s`. `s` must not contain a NUL byte; one that does is cut
 /// at it, as C would read it.

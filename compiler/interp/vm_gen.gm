@@ -49,7 +49,13 @@ GenOp :: enum {
     Unsupported(string),
     /// A formatted write (`lir.Op.Write`): the sink's value first if it is one, then the
     /// values (of types `tys`), then the template's number if `table`.
-    Write(sink: GenSink, pieces: []const []const u8, specs: []const tir.FmtSpec, tys: []Ty, table: bool),
+    Write(
+        sink: GenSink,
+        pieces: []const []const u8,
+        specs: []const tir.FmtSpec,
+        tys: []Ty,
+        table: bool,
+    ),
     /// A named function as a second-class value.
     FnRef(u32),
     // These need the frame (`GenF`).
@@ -98,7 +104,13 @@ gen_index :: fn(m: ^Machine, b: []const u8) -> u64 {
 }
 
 /// Runs the generic instruction `g`, in handler context `cx` and (for `GenF`) frame `fr`.
-vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) -> Flow!() needs Run {
+vm_gen :: fn(
+    m: ^Machine,
+    cx: u32,
+    fr: ?^Frame,
+    regs: [^]u64,
+    g: ^const GenIns,
+) -> Flow!() needs Run {
     mk := m.mark();
     // The operands' bytes: most instructions have a few.
     fixed := [4][]u8(..empty_slice(u8));
@@ -112,7 +124,7 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
     d: []u8 = match g.dst {
         .Reg(_) => b[0..us(n.min(8))],
         .Slot(at) => fat(regs, usize(at))[0..us(n)],
-        _ => if n <= 8 => b[0..us(n)] else m.tmp(n)
+        _ => if n <= 8 => b[0..us(n)] else m.tmp(n),
     };
     span := g.span;
     match g.op {
@@ -127,13 +139,16 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
             d[0] = if x is not negated => 1 else 0
         }
         .Coerce(kind, from) => match kind {
-            .FromNever => return !m.trap(span, "internal error: a `never` expression produced a value"),
+            .FromNever =>
+                return !m.trap(span, "internal error: a `never` expression produced a value"),
             .FnToPtr => {
                 to_fn := m.kind(g.ty) is .Fn(_);
                 from_fn := m.kind(from) is .Fn(_);
                 if to_fn and not from_fn {
                     addr := m.ptr_of(v[0]);
-                    if m.fn_from_addr(addr) is null { return !m.trap(span, "call through an invalid function pointer") }
+                    if m.fn_from_addr(addr) is null {
+                        return !m.trap(span, "call through an invalid function pointer")
+                    }
                     m.put_word(d, 0, addr);
                     m.put_word(d, 1, 0);
                     m.put_word(d, 2, u64(cx))
@@ -194,7 +209,8 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
             .Ok => m.make_res(g.ty, d, false, if v.len > 0 => v[0] else empty_slice(u8)),
             .Err => m.make_res(g.ty, d, true, v[0]),
         }
-        .Variant(variant) => m.make_variant(g.ty, d, variant, if v.len > 0 => v[0] else empty_slice(u8)),
+        .Variant(variant) =>
+            m.make_variant(g.ty, d, variant, if v.len > 0 => v[0] else empty_slice(u8)),
         .MakeSlice(inclusive, esz) => {
             lo := gen_index(m, v[1]);
             hi := gen_index(m, v[2]);
@@ -210,13 +226,18 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
             if l? = len and hi > l { bad = true }
             if bad {
                 text := if l? = len => str.format("{}", l) else "?";
-                return !m.trap(span, str.format("slice bounds {}..{} invalid for length {}", lo, hi, text))
+                return !m.trap(span, str.format(
+                    "slice bounds {}..{} invalid for length {}",
+                    lo, hi, text,
+                ))
             }
         }
         .Bounds => {
             i := gen_index(m, v[0]);
             len := gen_index(m, v[1]);
-            if i >= len { return !m.trap(span, str.format("index {} out of bounds for length {}", i, len)) }
+            if i >= len {
+                return !m.trap(span, str.format("index {} out of bounds for length {}", i, len))
+            }
         }
         .TagIs(variant, t) => {
             x := m.variant_index(t, v[0]);
@@ -228,7 +249,8 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
         }
         .Fail(msg) => return !m.trap(span, msg),
         .Unsupported(what) => return !m.unsupported(span, what),
-        .Write(sink, pieces, specs, tys, table) => try m.gen_write(cx, span, sink, pieces, specs, tys, table, v),
+        .Write(sink, pieces, specs, tys, table) =>
+            try m.gen_write(cx, span, sink, pieces, specs, tys, table, v),
         .FnRef(f) => {
             m.put_word(d, 0, m.fn_addr(f));
             m.put_word(d, 1, 0);
@@ -268,7 +290,17 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
 }
 
 /// A formatted write (`GenOp.Write`) of the values `v`.
-gen_write :: fn(m: ^Machine, cx: u32, span: source.Span, sink: GenSink, pieces: []const []const u8, specs: []const tir.FmtSpec, tys: []Ty, table: bool, v: [][]u8) -> Flow!() needs Run {
+gen_write :: fn(
+    m: ^Machine,
+    cx: u32,
+    span: source.Span,
+    sink: GenSink,
+    pieces: []const []const u8,
+    specs: []const tir.FmtSpec,
+    tys: []Ty,
+    table: bool,
+    v: [][]u8,
+) -> Flow!() needs Run {
     first: usize = if sink is .Value(_) => 1 else 0;
     sv: []u8 = if first is 1 => v[0] else empty_slice(u8);
     vals := v[first..first + tys.len];
@@ -277,7 +309,9 @@ gen_write :: fn(m: ^Machine, cx: u32, span: source.Span, sink: GenSink, pieces: 
     index: ?[]const u32 = null;
     if table {
         k := m.rd_word(v[first + tys.len]);
-        if k is 0 or k > u64(m.templates.len) { return !m.trap(span, "internal error: a write of an unknown template") }
+        if k is 0 or k > u64(m.templates.len) {
+            return !m.trap(span, "internal error: a write of an unknown template")
+        }
         t := m.templates[us(k) - 1];
         ps = t.pieces;
         ss = t.specs;
@@ -295,14 +329,23 @@ gen_write :: fn(m: ^Machine, cx: u32, span: source.Span, sink: GenSink, pieces: 
         out := list(u8);
         defer out.deinit();
         custom := i < ss.len and not tir.is_default_spec(&ss[i]);
-        r := if custom => m.format_spec(&out, tys[j], vals[j], &ss[i]) else m.format_value(&out, tys[j], vals[j], true);
+        r :=
+            if custom => m.format_spec(&out, tys[j], vals[j], &ss[i])
+            else m.format_value(&out, tys[j], vals[j], true);
         r or msg => return !m.trap(span, msg);
         if out.len > 0 { try m.gen_emit(cx, span, sink, sv, out.items) }
     }
 }
 
 /// Passes `data` to the sink of a write (`emit`).
-gen_emit :: fn(m: ^Machine, cx: u32, span: source.Span, sink: GenSink, sv: []const u8, data: []const u8) -> Flow!() needs Run {
+gen_emit :: fn(
+    m: ^Machine,
+    cx: u32,
+    span: source.Span,
+    sink: GenSink,
+    sv: []const u8,
+    data: []const u8,
+) -> Flow!() needs Run {
     addr := try m.alloc_mem(span, u64(data.len), 1, .Temp, true);
     _ = m.mem.init(addr, data);
     mk := m.mark();
@@ -319,11 +362,21 @@ gen_emit :: fn(m: ^Machine, cx: u32, span: source.Span, sink: GenSink, sv: []con
 }
 
 /// `@fiber(f, arg, stack)` (§14.6) in a clause running in `fr`.
-gen_fiber :: fn(m: ^Machine, fr: ^Frame, span: source.Span, fb: []u8, fty: Ty, ab: []u8, sb: []u8, dst: []u8) -> Flow!() needs Run {
+gen_fiber :: fn(
+    m: ^Machine,
+    fr: ^Frame,
+    span: source.Span,
+    fb: []u8,
+    fty: Ty,
+    ab: []u8,
+    sb: []u8,
+    dst: []u8,
+) -> Flow!() needs Run {
     try m.check_stack(span, sb);
     inst := fr.installing or return !m.trap(span, "internal error: `@fiber` outside a clause");
     key := WithKey(frame: inst.frame.id, label: inst.label);
-    w := m.with_rec(key) or return !m.trap(span, "internal error: `@fiber` in a clause of a `with` without `on`");
+    w := m.with_rec(key)
+        or return !m.trap(span, "internal error: `@fiber` in a clause of a `with` without `on`");
     f := make(u8, fb.len);
     f.copy_from(fb);
     arg := make(u8, ab.len.max(1));
@@ -341,7 +394,11 @@ vm_exit :: fn(m: ^Machine, a: Act, regs: [^]u64, x: ^const ExitIns) -> Flow!() n
         .Break(target) => {
             t := try m.resolve_target(a, target, x.span);
             if v? = x.v {
-                d := t.frame.label_dst(t.label) or return !m.trap(x.span, "internal error: break to a label that is not running");
+                d := t.frame.label_dst(t.label)
+                    or return !m.trap(
+                        x.span,
+                        "internal error: break to a label that is not running",
+                    );
                 b := gen_bytes(regs, v);
                 k := b.len.min(d.len);
                 d[0..k].copy_from(b[0..k])
@@ -358,7 +415,8 @@ vm_exit :: fn(m: ^Machine, a: Act, regs: [^]u64, x: ^const ExitIns) -> Flow!() n
             !.Continue(t.frame.id, t.label)
         }
         .Return(levels) => {
-            target := frame_up(a.fr, levels) or return !m.trap(x.span, "internal error: return from a missing frame");
+            target := frame_up(a.fr, levels)
+                or return !m.trap(x.span, "internal error: return from a missing frame");
             if v? = x.v {
                 b := gen_bytes(regs, v);
                 k := b.len.min(target.ret.len);
@@ -377,8 +435,17 @@ vm_with_on :: fn(m: ^Machine, a: Act, regs: [^]u64, x: ^const WithOnIns) -> Flow
     stack := gen_bytes(regs, x.stack);
     try m.check_stack(x.span, stack);
     key := WithKey(frame: fr.id, label: x.label);
-    if m.with_rec(key) is not null { return !m.trap(x.span, "internal error: a `with … on` is active twice") }
-    m.fib.withs.push(WithRec(key: key, driver: m.fib.cur, suspended: list(u32), body_cx: a.cx, owned: list(u32), span: x.span));
+    if m.with_rec(key) is not null {
+        return !m.trap(x.span, "internal error: a `with … on` is active twice")
+    }
+    m.fib.withs.push(WithRec(
+        key: key,
+        driver: m.fib.cur,
+        suspended: list(u32),
+        body_cx: a.cx,
+        owned: list(u32),
+        span: x.span,
+    ));
     first := m.new_fiber(key, .Code(fr, a.cx, x.code), .Running, stack);
     r := m.drive(x.span, key, first);
     // Whatever way the driver ended, no fiber may outlive the records it uses.
@@ -403,16 +470,31 @@ vm_sub :: fn(m: ^Machine, a: Act, code: ^Code) -> Flow!() needs Run => m.vm_run(
 
 /// The bytes of a word copied between slots of the storage at a dynamic offset: `SlotGetD`
 /// and `SlotPutD`.
-slot_d :: fn(regs: [^]u64, at: u32, d: u32, size: u32) -> []u8 => fat(regs, usize(at) + us(regs[d]))[0..size]
+slot_d :: fn(regs: [^]u64, at: u32, d: u32, size: u32) -> []u8 =>
+    fat(regs, usize(at) + us(regs[d]))[0..size]
 
 /// The frame `levels` out of the one the code captures (`code.env_reg`).
-gen_up :: fn(m: ^Machine, code: ^const Code, regs: [^]u64, levels: u32, n: ^Node) -> Flow!^Frame needs Alloc {
-    e := us(regs[code.env_reg]).to_ptr(^Frame) or return !m.trap(n.span, "internal error: upvar without an enclosing frame");
+gen_up :: fn(
+    m: ^Machine,
+    code: ^const Code,
+    regs: [^]u64,
+    levels: u32,
+    n: ^Node,
+) -> Flow!^Frame needs Alloc {
+    e := us(regs[code.env_reg]).to_ptr(^Frame)
+        or return !m.trap(n.span, "internal error: upvar without an enclosing frame");
     frame_up(e, levels - 1) or !m.trap(n.span, "internal error: upvar without an enclosing frame")
 }
 
 /// Copies the `size` bytes at offset `rel` of local `l` of frame `up` to `dst`.
-up_get :: fn(m: ^Machine, up: ^Frame, l: u32, rel: u32, dst: []u8, n: ^Node) -> Flow!() needs Alloc {
+up_get :: fn(
+    m: ^Machine,
+    up: ^Frame,
+    l: u32,
+    rel: u32,
+    dst: []u8,
+    n: ^Node,
+) -> Flow!() needs Alloc {
     i := usize(l);
     if up.mem[i] is 0 and not up.info.addressed[i] {
         o := us(up.info.offsets[i]) + usize(rel);
@@ -424,7 +506,14 @@ up_get :: fn(m: ^Machine, up: ^Frame, l: u32, rel: u32, dst: []u8, n: ^Node) -> 
 }
 
 /// Copies `data` to offset `rel` of local `l` of frame `up`.
-up_put :: fn(m: ^Machine, up: ^Frame, l: u32, rel: u32, data: []const u8, n: ^Node) -> Flow!() needs Alloc {
+up_put :: fn(
+    m: ^Machine,
+    up: ^Frame,
+    l: u32,
+    rel: u32,
+    data: []const u8,
+    n: ^Node,
+) -> Flow!() needs Alloc {
     i := usize(l);
     if up.mem[i] is 0 and not up.info.addressed[i] {
         o := us(up.info.offsets[i]) + usize(rel);

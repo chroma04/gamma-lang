@@ -20,19 +20,24 @@
 // A transition not yet computed, and one on a byte the DFA cannot handle.
 UNKNOWN: u32 : 0xffffffff
 GIVE_UP: u32 : 0xfffffffe
+
 // Set in a transition to a matching or dead state: the search loop must look.
 TAGGED: u32 : 0x80000000
+
 // The state without threads: no match can follow.
 DEAD: u32 : 0
+
 // The forward search's answer when it hands over to the Pike VM.
 GAVE_UP :: NONE - 1
 
 // State flags: a match ends here; a thread still starts at each byte.
 MATCHES: u8 : 1
+
 RESTARTS: u8 : 2
 
 // The DFA's transition-table budget, in entries, and its bounds on states.
 DFA_TABLE: usize : 16384
+
 DFA_MIN_STATES: usize : 32
 DFA_MAX_STATES: usize : 4096
 
@@ -74,8 +79,30 @@ Dfa :: struct {
     resets: usize,
 }
 
-no_dfa :: fn() -> Dfa =>
-    Dfa(cut: false, trans: empty_slice(u32), flags: empty_slice(u8), first: empty_slice(u32), count: empty_slice(u32), pool: empty_slice(u32), pool_len: 0, nstates: 0, table: empty_slice(u32), start: UNKNOWN, skip_state: UNKNOWN, skip: [256]u8(..0), skip_count: 0, skip_bytes: [3]u8(..0), skip_pays: false, exits: 0, skipped: 0, dense: empty_slice(u32), sparse: empty_slice(u32), len: 0, stack: empty_slice(u32), resets: 0)
+no_dfa :: fn() -> Dfa => Dfa(
+    cut: false,
+    trans: empty_slice(u32),
+    flags: empty_slice(u8),
+    first: empty_slice(u32),
+    count: empty_slice(u32),
+    pool: empty_slice(u32),
+    pool_len: 0,
+    nstates: 0,
+    table: empty_slice(u32),
+    start: UNKNOWN,
+    skip_state: UNKNOWN,
+    skip: [256]u8(..0),
+    skip_count: 0,
+    skip_bytes: [3]u8(..0),
+    skip_pays: false,
+    exits: 0,
+    skipped: 0,
+    dense: empty_slice(u32),
+    sparse: empty_slice(u32),
+    len: 0,
+    stack: empty_slice(u32),
+    resets: 0,
+)
 
 new_dfa :: fn(cut: bool, n, stride: usize) -> Dfa needs Alloc {
     cap := (DFA_TABLE / stride).max(DFA_MIN_STATES).min(DFA_MAX_STATES);
@@ -365,7 +392,9 @@ find_any3 :: fn(s: string, a, b, c: u8) -> ?usize {
     i: usize = 0;
     while i + 32 <= s.len {
         chunk := V.load(s[i..]);
-        if k? = (chunk.lanes_eq(va) | chunk.lanes_eq(vb) | chunk.lanes_eq(vc)).first() { return i + k }
+        if k? = (chunk.lanes_eq(va) | chunk.lanes_eq(vb) | chunk.lanes_eq(vc)).first() {
+            return i + k
+        }
         i += 32
     }
     while i < s.len {
@@ -619,7 +648,9 @@ group :: fn(re: ^const Regex, k: usize) -> ?Match {
 /// The successive non-overlapping matches in `haystack`, left to right. An empty match
 /// right after the previous match is skipped, as in RE2 and Go: `a*` in "baaac" matches
 /// "" at 0, "aaa" at 1 and "" at 5.
-pub matches :: fn(re: ^Regex, haystack: string) needs Yield(Match) { each_match(re, haystack, false) }
+pub matches :: fn(re: ^Regex, haystack: string) needs Yield(Match) {
+    each_match(re, haystack, false)
+}
 
 // The matches that `matches` gives, each with its slots in `re.slots` while the loop's body
 // runs: all of them if `groups`.
@@ -630,7 +661,10 @@ each_match :: fn(re: ^Regex, haystack: string, groups: bool) needs Yield(Match) 
         m := Match(start: re.slots[0], end: re.slots[1]);
         if m.end > m.start or m.start is not prev_end { yield(m) }
         prev_end = m.end;
-        at = if m.end > at => m.end else if at < haystack.len => at + char_at(haystack, at).len else at + 1
+        at =
+            if m.end > at => m.end
+            else if at < haystack.len => at + char_at(haystack, at).len
+            else at + 1
     }
 }
 

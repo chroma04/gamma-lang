@@ -143,7 +143,9 @@ main :: fn() needs Out + Err + Env + Alloc + Sys {
     w := Work(n: n, total: total, block_size: block_size.max(2), mutex: thread.mutex());
     threads := make_fill(T: ?thread.Thread, usize(thread.cpu_count()), null);
     defer free(threads);
-    for i in 0..threads.len { threads[i] = thread.spawn(worker, &w) or trap("cannot start a thread") }
+    for i in 0..threads.len {
+        threads[i] = thread.spawn(worker, &w) or trap("cannot start a thread")
+    }
     for t in threads { t?.join() }
     print("{}\nPfannkuchen({}) = {}\n", w.checksum, n, w.max_flips)
 }

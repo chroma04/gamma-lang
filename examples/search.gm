@@ -38,7 +38,13 @@ NAME :: term.Style(fg: .Magenta)
 NUMBER :: term.Style(fg: .Green)
 
 /// Prints `line` with its matches highlighted, or just the matches with `-o`.
-show_line :: fn(re: ^regex.Regex, line: string, number: usize, opts: Options, p: term.Painter) needs Out {
+show_line :: fn(
+    re: ^regex.Regex,
+    line: string,
+    number: usize,
+    opts: Options,
+    p: term.Painter,
+) needs Out {
     lead :: fn() {
         if opts.prefix.len > 0 {
             p.print(NAME, "{}", opts.prefix);
@@ -89,7 +95,8 @@ search :: fn(re: ^regex.Regex, text: string, opts: Options, p: term.Painter) -> 
     found
 }
 
-usage :: fn() needs Err => eprint("usage: search [-i] [-n] [-c] [-o] [--color=auto|always|never] PATTERN [FILE...]\n")
+usage :: fn() needs Err =>
+    eprint("usage: search [-i] [-n] [-c] [-o] [--color=auto|always|never] PATTERN [FILE...]\n")
 
 main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
     opts := [_]cli.Opt(
@@ -186,7 +193,9 @@ test "counting" {
     defer re.deinit();
     out: [64]u8 = ---;
     cap := io.Capture(buf: out[..]);
-    n := with &cap { search(&re, "1 a\nb\n2 c\n", Options(count: true), term.Painter(enabled: false)) };
+    n := with &cap {
+        search(&re, "1 a\nb\n2 c\n", Options(count: true), term.Painter(enabled: false))
+    };
     expect_eq(n, 2);
     expect_eq(cap.text(), "2\n")
 }

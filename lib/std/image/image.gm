@@ -14,8 +14,8 @@
 //!
 //!     png := list(u8);
 //!     defer png.deinit();
-//!     img.write_png(&png);                    // bytes of a .png file
-//!     back := ok(image.read(png.items));          // PNG or Netpbm, by its signature
+//!     img.write_png(&png);               // bytes of a .png file
+//!     back := ok(image.read(png.items)); // PNG or Netpbm, by its signature
 //!     defer back.deinit();
 //!     expect(back.pixels is img.pixels)
 //! }
@@ -57,8 +57,10 @@ pub rgba :: fn(r, g, b, a: u8) -> Color => Color(r: r, g: g, b: b, a: a)
 
 /// Opaque black.
 pub BLACK :: Color(r: 0, g: 0, b: 0)
+
 /// Opaque white.
 pub WHITE :: Color(r: 255, g: 255, b: 255)
+
 /// Fully transparent (alpha 0), the default fill of `new`.
 pub TRANSPARENT :: Color(r: 0, g: 0, b: 0, a: 0)
 
@@ -138,11 +140,17 @@ blend :: fn(under, over: Color) -> Color {
     da := u32(under.a) * (255 - sa) / 255;
     oa := sa + da;
     if oa is 0 { return TRANSPARENT }
-    Color(r: mix(over.r, under.r, sa, da), g: mix(over.g, under.g, sa, da), b: mix(over.b, under.b, sa, da), a: oa.wrap(u8))
+    Color(
+        r: mix(over.r, under.r, sa, da),
+        g: mix(over.g, under.g, sa, da),
+        b: mix(over.b, under.b, sa, da),
+        a: oa.wrap(u8),
+    )
 }
 
 // One channel of `blend`: `s` with weight `sa` and `d` with weight `da`, rounded.
-mix :: fn(s, d: u8, sa, da: u32) -> u8 => ((u32(s) * sa + u32(d) * da + (sa + da) / 2) / (sa + da)).wrap(u8)
+mix :: fn(s, d: u8, sa, da: u32) -> u8 =>
+    ((u32(s) * sa + u32(d) * da + (sa + da) / 2) / (sa + da)).wrap(u8)
 
 /// Draws `c` at (`x`, `y`) if that is inside the image, blending it over the pixel there.
 pub plot :: fn(img: ^Image, x, y: i64, c: Color) {
@@ -162,9 +170,7 @@ span :: fn(img: ^Image, x0, x1, y: i64, c: Color) {
     hi := if x1 >= w => w - 1 else x1;
     if lo > hi { return }
     row := y.to(usize) * img.width;
-    for x in lo.to(usize)..=hi.to(usize) {
-        img.pixels[row + x] = blend(img.pixels[row + x], c)
-    }
+    for x in lo.to(usize)..=hi.to(usize) { img.pixels[row + x] = blend(img.pixels[row + x], c) }
 }
 
 /// Draws a straight line from (`x0`, `y0`) to (`x1`, `y1`), both ends included, one pixel
@@ -319,7 +325,12 @@ pub scale :: fn(img: ^const Image, width, height: usize) -> Error!Image needs Al
             }
             c := TRANSPARENT;
             if sum[3] > 0 {
-                c = Color(r: ((sum[0] + sum[3] / 2) / sum[3]).to(u8), g: ((sum[1] + sum[3] / 2) / sum[3]).to(u8), b: ((sum[2] + sum[3] / 2) / sum[3]).to(u8), a: ((sum[3] + total / 2) / total).to(u8))
+                c = Color(
+                    r: ((sum[0] + sum[3] / 2) / sum[3]).to(u8),
+                    g: ((sum[1] + sum[3] / 2) / sum[3]).to(u8),
+                    b: ((sum[2] + sum[3] / 2) / sum[3]).to(u8),
+                    a: ((sum[3] + total / 2) / total).to(u8),
+                )
             }
             out.pixels[(oy * ow + ox).to(usize)] = c
         }

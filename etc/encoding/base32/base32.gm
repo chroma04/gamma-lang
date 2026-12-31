@@ -19,10 +19,7 @@
 //! Decoding accepts lowercase letters and missing padding.
 
 /// The two alphabets.
-pub Alphabet :: enum {
-    Standard,
-    Hex,
-}
+pub Alphabet :: enum { Standard, Hex }
 
 STD :: "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
 HEX :: "0123456789ABCDEFGHIJKLMNOPQRSTUV"
@@ -35,7 +32,12 @@ pub Error :: enum {
 }
 
 /// Appends the encoding of `data`.
-pub encode :: fn(data: []const u8, out: ^List(u8), alphabet: Alphabet = .Standard, pad: bool = true) needs Alloc {
+pub encode :: fn(
+    data: []const u8,
+    out: ^List(u8),
+    alphabet: Alphabet = .Standard,
+    pad: bool = true,
+) needs Alloc {
     chars := if alphabet is .Standard => STD else HEX;
     buf: u64 = 0;
     bits: u32 = 0;
@@ -75,7 +77,11 @@ value :: fn(c: u8, alphabet: Alphabet) -> ?u64 {
 
 /// Appends the bytes that `text` encodes. On `BadCharacter`, `out` may already hold the
 /// bytes before it.
-pub decode :: fn(text: string, out: ^List(u8), alphabet: Alphabet = .Standard) -> Error!() needs Alloc {
+pub decode :: fn(
+    text: string,
+    out: ^List(u8),
+    alphabet: Alphabet = .Standard,
+) -> Error!() needs Alloc {
     end := text.len;
     while end > 0 and text[end - 1] is '=' { end -= 1 }
     // A valid length leaves 0, 2, 4, 5 or 7 characters in the last group.

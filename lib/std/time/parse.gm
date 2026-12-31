@@ -34,7 +34,11 @@ want :: fn(s: string, at: usize, c: u8) -> ParseError!() {
 }
 
 // The numbers of a date, before any range check.
-Fields :: struct { year: u32, month: u32, day: u32 }
+Fields :: struct {
+    year: u32,
+    month: u32,
+    day: u32,
+}
 
 // Reads `YYYY-MM-DD` at `s[at..]`.
 date_fields :: fn(s: string, at: usize) -> ParseError!Fields {
@@ -158,12 +162,24 @@ pub parse_rfc3339 :: fn(s: string) -> ParseError!DateTime {
     if second > 59 { return !.Range(17) }
     if off_hour > 23 { return !.Range(s.len - 5) }
     if off_min > 59 { return !.Range(s.len - 2) }
-    local := DateTime(date: date, hour: hour.to(u8), minute: minute.to(u8), second: second.to(u8), nanosecond: nanos);
+    local := DateTime(
+        date: date,
+        hour: hour.to(u8),
+        minute: minute.to(u8),
+        second: second.to(u8),
+        nanosecond: nanos,
+    );
     if off_minutes is 0 { return local }
     // Apply the offset in whole days and seconds, so dates far from 1970 do not overflow.
     secs := i64(hour) * 3600 + i64(minute) * 60 + i64(second) - off_minutes * 60;
     shifted := add_days(date, floor_div(secs, 86400));
     // A moment that the offset moves out of the years 0 to 9999 cannot be represented.
     if shifted.year < 0 or shifted.year > 9999 { return !.Range(0) }
-    DateTime(date: shifted, hour: (floor_mod(secs, 86400) / 3600).to(u8), minute: (floor_mod(secs, 3600) / 60).to(u8), second: floor_mod(secs, 60).to(u8), nanosecond: nanos)
+    DateTime(
+        date: shifted,
+        hour: (floor_mod(secs, 86400) / 3600).to(u8),
+        minute: (floor_mod(secs, 3600) / 60).to(u8),
+        second: floor_mod(secs, 60).to(u8),
+        nanosecond: nanos,
+    )
 }

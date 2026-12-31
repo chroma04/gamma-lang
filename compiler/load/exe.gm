@@ -122,7 +122,8 @@ find_on_path :: fn(prog: string) -> ?string needs Alloc + Env + Fs {
     null
 }
 
-pub program_on_path :: fn(prog: string) -> bool needs Alloc + Env + Fs => find_on_path(prog) is not null
+pub program_on_path :: fn(prog: string) -> bool needs Alloc + Env + Fs =>
+    find_on_path(prog) is not null
 
 /// The C compiler to use when `CC` is unset, if it is not `cc`: on Windows, where MinGW-w64
 /// installations differ in which of these they provide, the first of `cc`, `gcc` and

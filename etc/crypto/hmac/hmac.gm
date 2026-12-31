@@ -7,7 +7,10 @@
 //! test "hmac-sha256" {
 //!     tag := hmac.sha256("key", "The quick brown fox jumps over the lazy dog");
 //!     expect_eq(tag[0..4], [_]u8(0xf7, 0xbc, 0x83, 0xf4)[..]);
-//!     expect(hmac.equal(tag[..], hmac.sha256("key", "The quick brown fox jumps over the lazy dog")[..]))
+//!     expect(hmac.equal(
+//!         tag[..],
+//!         hmac.sha256("key", "The quick brown fox jumps over the lazy dog")[..],
+//!     ))
 //! }
 //! ```
 //!
@@ -28,11 +31,22 @@ pub Hash :: struct(S: type, N: usize, B: usize) {
 }
 
 /// SHA-256 from `std/hash/sha256`.
-pub SHA256 :: Hash(sha256m.Sha256, 32, 64)(start: sha256m.init, add: sha256m.update, finish: sha256m.final)
+pub SHA256 :: Hash(sha256m.Sha256, 32, 64)(
+    start: sha256m.init,
+    add: sha256m.update,
+    finish: sha256m.final,
+)
+
 /// SHA-1.
 pub SHA1 :: Hash(sha1m.Sha1, 20, 64)(start: sha1m.init, add: sha1m.update, finish: sha1m.final)
+
 /// SHA-512.
-pub SHA512 :: Hash(sha512m.Sha512, 64, 128)(start: sha512m.init, add: sha512m.update, finish: sha512m.final)
+pub SHA512 :: Hash(sha512m.Sha512, 64, 128)(
+    start: sha512m.init,
+    add: sha512m.update,
+    finish: sha512m.final,
+)
+
 /// MD5 (for protocols that still require HMAC-MD5).
 pub MD5 :: Hash(md5m.Md5, 16, 64)(start: md5m.init, add: md5m.update, finish: md5m.final)
 
@@ -44,7 +58,13 @@ pub Hmac :: struct(S: type, N: usize, B: usize) {
 }
 
 /// Starts an HMAC with `key` over the hash `h`.
-pub init :: fn(S: type, const N: usize, const B: usize, h: Hash(S, N, B), key: []const u8) -> Hmac(S, N, B) {
+pub init :: fn(
+    S: type,
+    const N: usize,
+    const B: usize,
+    h: Hash(S, N, B),
+    key: []const u8,
+) -> Hmac(S, N, B) {
     k := [B]u8(..0);
     if key.len > B {
         hs := h.start();
@@ -66,7 +86,8 @@ pub init :: fn(S: type, const N: usize, const B: usize, h: Hash(S, N, B), key: [
 }
 
 /// Adds `data` to the message.
-pub update :: fn(S: type, const N: usize, const B: usize, m: ^Hmac(S, N, B), data: []const u8) => m.h.add(&m.inner, data)
+pub update :: fn(S: type, const N: usize, const B: usize, m: ^Hmac(S, N, B), data: []const u8) =>
+    m.h.add(&m.inner, data)
 
 /// The tag of everything given to `update`; the state is unchanged.
 pub final :: fn(S: type, const N: usize, const B: usize, m: ^const Hmac(S, N, B)) -> [N]u8 {
@@ -78,7 +99,14 @@ pub final :: fn(S: type, const N: usize, const B: usize, m: ^const Hmac(S, N, B)
 }
 
 /// The HMAC of `msg` with `key` over the hash `h`.
-pub mac :: fn(S: type, const N: usize, const B: usize, h: Hash(S, N, B), key: []const u8, msg: []const u8) -> [N]u8 {
+pub mac :: fn(
+    S: type,
+    const N: usize,
+    const B: usize,
+    h: Hash(S, N, B),
+    key: []const u8,
+    msg: []const u8,
+) -> [N]u8 {
     m := init(h, key);
     m.update(msg);
     m.final()

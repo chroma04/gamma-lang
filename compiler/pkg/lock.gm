@@ -48,12 +48,18 @@ check_package :: fn(p: ^const LockedPackage) -> string!() needs Alloc {
     if problem? = load.url_problem(url) { return !str.format("package `{}`: {}", p.name, problem) }
     if s? = p.subdir {
         if not load.is_subdir(s) {
-            return !str.format("package `{}`: `subdir` must be a relative path inside the repository", p.name)
+            return !str.format(
+                "package `{}`: `subdir` must be a relative path inside the repository",
+                p.name,
+            )
         }
     }
     if a? = p.archive {
         if not is_sha256(a) {
-            return !str.format("package `{}`: `archive` must be `sha256:` and 64 hexadecimal digits", p.name)
+            return !str.format(
+                "package `{}`: `archive` must be `sha256:` and 64 hexadecimal digits",
+                p.name,
+            )
         }
     } else {
         hex := true;
@@ -65,7 +71,10 @@ check_package :: fn(p: ^const LockedPackage) -> string!() needs Alloc {
         }
     }
     if not is_sha256(p.checksum) {
-        return !str.format("package `{}`: `checksum` must be `sha256:` and 64 hexadecimal digits", p.name)
+        return !str.format(
+            "package `{}`: `checksum` must be `sha256:` and 64 hexadecimal digits",
+            p.name,
+        )
     }
 }
 
@@ -82,9 +91,7 @@ display_version :: fn(p: ^const LockedPackage) -> string needs Alloc {
     str.format("{} @ {}", p.reference, p.rev[0..if p.rev.len < 12 => p.rev.len else 12])
 }
 
-pub Lock :: struct {
-    pub packages: List(LockedPackage),
-}
+pub Lock :: struct { pub packages: List(LockedPackage) }
 
 /// The entry for the source `url` (and `subdir`), if the lock has it.
 find_locked :: fn(l: ^const Lock, url: string, subdir: ?string) -> ?LockedPackage {
@@ -306,13 +313,18 @@ test "archive entries" {
         l := lock_of(blob, sample("util", "https://h/u"), sample("http", "https://h/a"));
         text := render_lock(&l);
         expect(str.contains(text, "source = \"url+https://h/blob-1.0.tar.gz\""));
-        expect(str.contains(text, "archive = \"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\""));
+        expect(str.contains(
+            text,
+            "archive = \"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"",
+        ));
         back := parse_lock(text) or return;
         expect_eq(render_lock(&back), text);
         found := find_locked(&back, "url+https://h/blob-1.0.tar.gz", null) or return;
         expect(is_archive(&found) and found.rev.len is 0);
         expect(display_version(&found).starts_with("archive cccccccccccc"));
-        bad := parse_lock("version = 1\n[[package]]\nname = \"a\"\nsource = \"url+x\"\nchecksum = \"c\"\n");
+        bad := parse_lock(
+            "version = 1\n[[package]]\nname = \"a\"\nsource = \"url+x\"\nchecksum = \"c\"\n",
+        );
         expect(bad is !_)
     }
 }
@@ -327,10 +339,7 @@ test "bad files are rejected" {
         empty := Lock(packages: list(LockedPackage));
         back := parse_lock(render_lock(&empty)) or return;
         expect_eq(back.packages.len, 0);
-        expect_eq(
-            lock_error("garbage = ["),
-            "line 1, column 12: expected a value",
-        )
+        expect_eq(lock_error("garbage = ["), "line 1, column 12: expected a value")
     }
 }
 

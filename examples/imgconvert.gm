@@ -33,7 +33,12 @@ Plan :: struct {
 
 /// The size the image of `w` × `h` pixels becomes under the plan (at least 1 × 1).
 target_size :: fn(p: Plan, w, h: usize) -> struct { width: usize, height: usize } {
-    if p.percent > 0 { return (width: ((w * p.percent + 50) / 100).max(1), height: ((h * p.percent + 50) / 100).max(1)) }
+    if p.percent > 0 {
+        return (
+            width: ((w * p.percent + 50) / 100).max(1),
+            height: ((h * p.percent + 50) / 100).max(1),
+        )
+    }
     if p.width > 0 and p.height > 0 { return (width: p.width, height: p.height) }
     if p.width > 0 { return (width: p.width, height: ((h * p.width + w / 2) / w.max(1)).max(1)) }
     if p.height > 0 { return (width: ((w * p.height + h / 2) / h.max(1)).max(1), height: p.height) }
@@ -69,7 +74,13 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
                 plan.gray = true;
                 true
             } else if n! = str.parse_int(usize, o.value) {
-                if o.index is 1 { plan.width = n } else if o.index is 2 { plan.height = n } else { plan.percent = n }
+                if o.index is 1 {
+                    plan.width = n
+                } else if o.index is 2 {
+                    plan.height = n
+                } else {
+                    plan.percent = n
+                }
                 n > 0
             } else {
                 false
@@ -107,7 +118,8 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
         match e {
             .UnknownFormat => eprint("imgconvert: {}: not a PNG or Netpbm image\n", input),
             .Malformed(at) => eprint("imgconvert: {}: corrupt image data at byte {}\n", input, at),
-            .Unsupported(at) => eprint("imgconvert: {}: unsupported PNG feature at byte {}\n", input, at),
+            .Unsupported(at) =>
+                eprint("imgconvert: {}: unsupported PNG feature at byte {}\n", input, at),
             .Compressed(_) => eprint("imgconvert: {}: corrupt compressed pixel data\n", input),
             _ => eprint("imgconvert: {}: too large\n", input),
         }

@@ -22,15 +22,15 @@ ascii :: import "std/ascii"
 
 /// A UUID: sixteen bytes in the order of the RFC (most significant first), so comparing
 /// two with `is` compares all 128 bits.
-pub Uuid :: struct {
-    pub bytes: [16]u8,
-}
+pub Uuid :: struct { pub bytes: [16]u8 }
 
 /// The nil UUID, all bits zero (RFC 9562 section 5.9).
 pub NIL :: Uuid(bytes: [_]u8(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 
 /// The max UUID, all bits one (RFC 9562 section 5.10).
-pub MAX :: Uuid(bytes: [_]u8(255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255))
+pub MAX :: Uuid(bytes: [_]u8(
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+))
 
 /// The length of the canonical text form, and the size of a buffer that always holds it.
 pub LEN :: 36
@@ -82,11 +82,7 @@ pub parse :: fn(s: string) -> ParseError!Uuid {
             if c is not '-' { return !.Syntax(i) }
         } else {
             v := ascii.hex_value(c) or return !.Syntax(i);
-            if at % 2 is 0 {
-                u.bytes[at / 2] = v << 4
-            } else {
-                u.bytes[at / 2] |= v
-            }
+            if at % 2 is 0 { u.bytes[at / 2] = v << 4 } else { u.bytes[at / 2] |= v }
             at += 1
         }
     }
@@ -131,9 +127,7 @@ pub v7 :: fn() -> Uuid needs Clock + Rand {
     if ns > 0 { ms = (ns / 1_000_000).wrap(u64) }
     u := NIL;
     Rand.fill(u.bytes[..]);
-    for i in 0..6 {
-        u.bytes[i] = (ms >> ((5 - i) * 8).wrap(u32)).wrap(u8)
-    }
+    for i in 0..6 { u.bytes[i] = (ms >> ((5 - i) * 8).wrap(u32)).wrap(u8) }
     stamp(&u, 7);
     u
 }

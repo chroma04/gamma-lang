@@ -6,6 +6,7 @@ thread :: import "std/thread"
 
 /// The longest header line and the largest body that are accepted.
 MAX_HEADER_LINE :: 8 * 1024
+
 MAX_BODY :: 256 * 1024 * 1024
 
 /// A message from the client (the text of its body), or the reason one could not be read.
@@ -23,7 +24,8 @@ pub Queue :: fn(T: type) -> type => struct {
     closed: bool,
 }
 
-queue :: fn(T: type) -> Queue(T) needs Alloc => Queue(T)(lock: thread.mutex(), ready: thread.condvar(), items: list(T), head: 0, closed: false)
+queue :: fn(T: type) -> Queue(T) needs Alloc =>
+    Queue(T)(lock: thread.mutex(), ready: thread.condvar(), items: list(T), head: 0, closed: false)
 
 /// Messages that the reader thread has read and the server has not yet taken.
 pub Inbox :: Queue(Incoming)
@@ -76,11 +78,7 @@ take :: fn(T: type, b: ^Queue(T)) -> ?T needs Sys {
 try_take :: fn(b: ^Inbox) -> Taken needs Sys {
     thread.lock(&b.lock);
     r := Taken.Empty;
-    if b.head < b.items.len {
-        r = .Got(pop_front(b))
-    } else if b.closed {
-        r = .Closed
-    }
+    if b.head < b.items.len { r = .Got(pop_front(b)) } else if b.closed { r = .Closed }
     thread.unlock(&b.lock);
     r
 }

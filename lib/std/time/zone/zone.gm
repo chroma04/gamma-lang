@@ -19,7 +19,7 @@
 //!     defer zone.deinit(&paris);
 //!     local := zone.to_local(&paris, time.from_unix(1_715_938_200 * 1_000_000_000));
 //!     buf: [zone.RFC3339_LOCAL_LEN]u8 = ---;
-//!     print("{}\n", zone.format_rfc3339_local(local, buf[..]));  // 2024-05-17T11:30:00+02:00
+//!     print("{}\n", zone.format_rfc3339_local(local, buf[..])); // 2024-05-17T11:30:00+02:00
 //!     match zone.from_local(&paris, local.time) {
 //!         .Unique(secs) => print("{}\n", secs),
 //!         _ => print("ambiguous or missing\n"),
@@ -132,11 +132,25 @@ pub Zone :: struct {
 
 no_spec :: fn() -> Spec => Spec(kind: 0, month: 0, week: 0, wday: 0, day: 0, at: 0)
 
-no_rule :: fn() -> Rule =>
-    Rule(has: false, has_dst: false, std_abbr: "", std_off: 0, dst_abbr: "", dst_off: 0, start: no_spec(), end: no_spec())
+no_rule :: fn() -> Rule => Rule(
+    has: false,
+    has_dst: false,
+    std_abbr: "",
+    std_off: 0,
+    dst_abbr: "",
+    dst_off: 0,
+    start: no_spec(),
+    end: no_spec(),
+)
 
-empty_zone :: fn() -> Zone =>
-    Zone(times: empty_slice(i64), idx: empty_slice(u8), types: empty_slice(LType), abbrs: empty_slice(u8), rule: no_rule(), alloc: null)
+empty_zone :: fn() -> Zone => Zone(
+    times: empty_slice(i64),
+    idx: empty_slice(u8),
+    types: empty_slice(LType),
+    abbrs: empty_slice(u8),
+    rule: no_rule(),
+    alloc: null,
+)
 
 // ---------------------------------------------------------------------------------
 // Small helpers
@@ -315,9 +329,7 @@ missing_is_utc :: fn(r: ZoneError!Zone) -> ZoneError!Zone {
 /// A zone that does not exist, and a `$TZ` that is neither a zone nor a rule, give UTC; only
 /// data that exists and is malformed, or running out of memory, is an error.
 pub local :: fn() -> ZoneError!Zone needs Fs + Env + Alloc {
-    tz := Env.var("TZ") or {
-        return missing_is_utc(load_file("/etc/localtime"))
-    };
+    tz := Env.var("TZ") or { return missing_is_utc(load_file("/etc/localtime")) };
     if tz.len is 0 { return utc() }
     if tz[0] is ':' { return missing_is_utc(load(tz[1..tz.len])) }
     from_name_or_rule(tz)
@@ -326,9 +338,7 @@ pub local :: fn() -> ZoneError!Zone needs Fs + Env + Alloc {
 from_name_or_rule :: fn(tz: string) -> ZoneError!Zone needs Fs + Env + Alloc {
     z := load(tz) or e => {
         match e {
-            .Io(_) => {
-                return from_tz_string(tz) or utc()
-            }
+            .Io(_) => { return from_tz_string(tz) or utc() }
             _ => { return !e }
         }
     };
@@ -341,7 +351,11 @@ from_name_or_rule :: fn(tz: string) -> ZoneError!Zone needs Fs + Env + Alloc {
 
 of_type :: fn(z: ^const Zone, i: usize) -> Offset {
     ty := z.types[i];
-    Offset(seconds: ty.off, is_dst: ty.dst is 1, abbreviation: z.abbrs[ty.abbr_start..ty.abbr_start + ty.abbr_len])
+    Offset(
+        seconds: ty.off,
+        is_dst: ty.dst is 1,
+        abbreviation: z.abbrs[ty.abbr_start..ty.abbr_start + ty.abbr_len],
+    )
 }
 
 /// The offset from UTC in force at the instant `unix_seconds`.
@@ -419,7 +433,7 @@ pub RFC3339_LOCAL_LEN :: time.RFC3339_LEN + 5
 /// too small (`RFC3339_LOCAL_LEN` bytes always suffice).
 pub format_rfc3339_local :: fn(t: LocalTime, buf: []u8) -> string {
     s := time.format_rfc3339(t.time, buf);
-    p := s.len - 1;                                              // the `Z`
+    p := s.len - 1; // the `Z`
     if p + 6 > buf.len { trap("zone: buffer too small for the formatted text") }
     off := i64(t.offset.seconds);
     mag := if off < 0 => -off else off;

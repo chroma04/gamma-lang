@@ -13,7 +13,14 @@ is_cmp :: fn(op: tir.BinOp) -> bool => match op {
 
 /// The binary operator `op` on the operand bytes `x` of type `lt` and `y` of type `rt`,
 /// giving `dst` of type `res_ty` (`?T` for the optional flavor).
-binop :: fn(m: ^Machine, span: source.Span, op: tir.BinOp, lt, rt, res_ty: Ty, x, y: []u8, dst: []u8) -> Flow!() needs Run {
+binop :: fn(
+    m: ^Machine,
+    span: source.Span,
+    op: tir.BinOp,
+    lt, rt, res_ty: Ty,
+    x, y: []u8,
+    dst: []u8,
+) -> Flow!() needs Run {
     if is_cmp(op) {
         v := try m.cmp_op(span, op, lt, x, y);
         dst[0] = if v => 1 else 0;
@@ -29,7 +36,10 @@ binop :: fn(m: ^Machine, span: source.Span, op: tir.BinOp, lt, rt, res_ty: Ty, x
                 .Sub(_) => p - q,
                 .Mul(_) => p * q,
                 .Div => p / q,
-                _ => return !m.trap(span, str.format("operator `{}` is not defined on floats", tir.binop_symbol(op))),
+                _ => return !m.trap(span, str.format(
+                    "operator `{}` is not defined on floats",
+                    tir.binop_symbol(op),
+                )),
             };
             m.put_float(lt, r, dst)
         }
@@ -37,7 +47,13 @@ binop :: fn(m: ^Machine, span: source.Span, op: tir.BinOp, lt, rt, res_ty: Ty, x
             esz := us(m.size(elem));
             // A vector shifts every lane by one scalar amount (§5.6.2).
             scalar_r := m.kind(rt) is not .Array(_, _, _);
-            if not scalar_r and .Float(w) = m.kind(elem) and w is not 16 and float_lanes(m, op, w, us(n), x, y, dst) { return }
+            if not scalar_r
+                and .Float(w) = m.kind(elem)
+                and w is not 16
+                and float_lanes(m, op, w, us(n), x, y, dst)
+            {
+                return
+            }
             ety := if scalar_r => rt else elem;
             is_mask := m.kind(elem) is .Bool;
             for i in 0..us(n) {
@@ -57,17 +73,31 @@ binop :: fn(m: ^Machine, span: source.Span, op: tir.BinOp, lt, rt, res_ty: Ty, x
             }
         }
         .Adt(_, _) => {
-            u := m.bits_struct_ty(lt) or return !m.trap(span, str.format("operator `{}` is not defined on {}", tir.binop_symbol(op), m.s.show(lt)));
+            u := m.bits_struct_ty(lt)
+                or return !m.trap(span, str.format(
+                    "operator `{}` is not defined on {}",
+                    tir.binop_symbol(op), m.s.show(lt),
+                ));
             m.int_binop(span, op, u, u, u, x, y, dst)
         }
-        _ => !m.trap(span, str.format("operator `{}` is not defined on {}", tir.binop_symbol(op), m.s.show(lt))),
+        _ => !m.trap(span, str.format(
+            "operator `{}` is not defined on {}",
+            tir.binop_symbol(op), m.s.show(lt),
+        )),
     }
 }
 
 /// The arithmetic operator `op` on the `n` lanes of two vectors of floats of `w` (32 or 64)
 /// bits, as `binop` does it a lane at a time, without working out the lanes' type for each:
 /// false, writing nothing, if `op` is not `+`, `-`, `*` or `/`.
-float_lanes :: fn(m: ^const Machine, op: tir.BinOp, w: u16, n: usize, x, y: []const u8, dst: []u8) -> bool {
+float_lanes :: fn(
+    m: ^const Machine,
+    op: tir.BinOp,
+    w: u16,
+    n: usize,
+    x, y: []const u8,
+    dst: []u8,
+) -> bool {
     k: u8 = match op {
         .Add(_) => 0,
         .Sub(_) => 1,
@@ -110,7 +140,14 @@ float_lanes :: fn(m: ^const Machine, op: tir.BinOp, w: u16, n: usize, x, y: []co
 }
 
 /// The unary operator `op` on the bytes `b` of type `t`.
-unop :: fn(m: ^Machine, span: source.Span, op: tir.UnOp, t: Ty, b: []const u8, dst: []u8) -> Flow!() needs Alloc => match op {
+unop :: fn(
+    m: ^Machine,
+    span: source.Span,
+    op: tir.UnOp,
+    t: Ty,
+    b: []const u8,
+    dst: []u8,
+) -> Flow!() needs Alloc => match op {
     .Not => { dst[0] = if b[0] is 0 => 1 else 0 }
     .Neg => {
         if .Float(_) = m.kind(t) {
@@ -119,7 +156,9 @@ unop :: fn(m: ^Machine, span: source.Span, op: tir.UnOp, t: Ty, b: []const u8, d
         }
         if .Array(n, elem, _) = m.kind(t) {
             esz := us(m.size(elem));
-            for i in 0..us(n) { try m.unop(span, op, elem, b[i * esz..(i + 1) * esz], dst[i * esz..(i + 1) * esz]) }
+            for i in 0..us(n) {
+                try m.unop(span, op, elem, b[i * esz..(i + 1) * esz], dst[i * esz..(i + 1) * esz])
+            }
             return
         }
         info := m.int_info(t) or return !m.trap(span, str.format("cannot negate {}", m.s.show(t)));
@@ -155,7 +194,8 @@ unop :: fn(m: ^Machine, span: source.Span, op: tir.UnOp, t: Ty, b: []const u8, d
             return
         }
         u := m.bits_struct_ty(t) or t;
-        info := m.int_info(u) or return !m.trap(span, str.format("cannot complement {}", m.s.show(u)));
+        info := m.int_info(u)
+            or return !m.trap(span, str.format("cannot complement {}", m.s.show(u)));
         m.put_uint(dst, num_ext(info.signed, info.bits, ~m.get_int(u, b)))
     }
 }
@@ -165,7 +205,13 @@ unop :: fn(m: ^Machine, span: source.Span, op: tir.UnOp, t: Ty, b: []const u8, d
 // ---------------------------------------------------------------------------------
 
 /// `x op y` for a comparison operator on values of type `t`.
-cmp_op :: fn(m: ^Machine, span: source.Span, op: tir.BinOp, t: Ty, x, y: []u8) -> Flow!bool needs Run {
+cmp_op :: fn(
+    m: ^Machine,
+    span: source.Span,
+    op: tir.BinOp,
+    t: Ty,
+    x, y: []u8,
+) -> Flow!bool needs Run {
     if info? = m.int_info(t) {
         a := num_ext(info.signed, info.bits, m.get_uint(x));
         c := num_ext(info.signed, info.bits, m.get_uint(y));
@@ -208,7 +254,12 @@ Seq :: struct {
     data: []u8,
 }
 
-seq_of :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8) -> Flow!Seq needs Alloc => match m.kind(t) {
+seq_of :: fn(
+    m: ^Machine,
+    span: source.Span,
+    t: Ty,
+    b: []u8,
+) -> Flow!Seq needs Alloc => match m.kind(t) {
     .Array(n, elem, _) => Seq(elem: elem, esz: us(m.size(elem)), n: n, data: b),
     .Slice(_, elem) => {
         esz := m.size(elem);
@@ -223,7 +274,12 @@ seq_of :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8) -> Flow!Seq needs A
 }
 
 /// Whether `x` is below `y`, for values of type `t` (§7.5).
-less :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool needs Run => match m.kind(t) {
+less :: fn(
+    m: ^Machine,
+    span: source.Span,
+    t: Ty,
+    x, y: []u8,
+) -> Flow!bool needs Run => match m.kind(t) {
     .Int(_, _) => .Usize => .Isize => {
         info := m.int_info(t) or return false;
         a := num_ext(info.signed, info.bits, m.get_uint(x));
@@ -272,7 +328,12 @@ less :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool needs
 
 /// Whether `x` and `y`, values of type `t`, are equal (`is`, §7.6): structurally, with
 /// slices by contents, floats as IEEE and enums by variant and payload.
-equal :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool needs Run => match m.kind(t) {
+equal :: fn(
+    m: ^Machine,
+    span: source.Span,
+    t: Ty,
+    x, y: []u8,
+) -> Flow!bool needs Run => match m.kind(t) {
     .Int(_, _) => .Usize => .Isize => m.get_int(t, x) is m.get_int(t, y),
     .Float(_) => m.get_float(t, x) is m.get_float(t, y),
     .Bool => (x[0] is not 0) is (y[0] is not 0),
@@ -280,14 +341,23 @@ equal :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool need
     .Never => true,
     .Tuple(elems, _) => {
         for i in 0..elems.len {
-            if not try m.equal(span, elems[i], m.field_bytes(t, x, i.to(u32)), m.field_bytes(t, y, i.to(u32))) { return false }
+            if not try m.equal(
+                span,
+                elems[i],
+                m.field_bytes(t, x, i.to(u32)),
+                m.field_bytes(t, y, i.to(u32)),
+            ) {
+                return false
+            }
         }
         true
     }
     .Array(n, elem, _) => {
         esz := us(m.size(elem));
         for i in 0..us(n) {
-            if not try m.equal(span, elem, x[i * esz..(i + 1) * esz], y[i * esz..(i + 1) * esz]) { return false }
+            if not try m.equal(span, elem, x[i * esz..(i + 1) * esz], y[i * esz..(i + 1) * esz]) {
+                return false
+            }
         }
         true
     }
@@ -300,9 +370,18 @@ equal :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool need
         if (pa.ptr is pb.ptr or pa.len is 0) and (pa.len is 0 or not is_float) { return true }
         sa := try m.seq_of(span, t, x);
         sb := try m.seq_of(span, t, y);
-        if sa.esz is 1 and m.kind(elem) is .Int(_, _) { return sa.data.len is sb.data.len and bytes_equal(sa.data, sb.data) }
+        if sa.esz is 1 and m.kind(elem) is .Int(_, _) {
+            return sa.data.len is sb.data.len and bytes_equal(sa.data, sb.data)
+        }
         for i in 0..us(pa.len) {
-            if not try m.equal(span, elem, sa.data[i * sa.esz..(i + 1) * sa.esz], sb.data[i * sa.esz..(i + 1) * sa.esz]) { return false }
+            if not try m.equal(
+                span,
+                elem,
+                sa.data[i * sa.esz..(i + 1) * sa.esz],
+                sb.data[i * sa.esz..(i + 1) * sa.esz],
+            ) {
+                return false
+            }
         }
         true
     }
@@ -331,7 +410,10 @@ equal :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool need
             return m.equal(span, pt, x[off..off + n], y[off..off + n])
         }
         a := m.adt_of(t) or return !m.trap(span, str.format("unknown type {}", m.s.show(t)));
-        .Struct(def) = a.kind else return !m.trap(span, str.format("{} cannot be compared with `is`", m.s.show(t)));
+        .Struct(def) = a.kind else return !m.trap(span, str.format(
+            "{} cannot be compared with `is`",
+            m.s.show(t),
+        ));
         for i in 0..def.fields.len {
             fl := m.field_layout(t, i.to(u32));
             off := us(fl.off);
@@ -373,7 +455,14 @@ bytes_equal :: fn(a, b: []const u8) -> bool {
 
 /// Whether the value `x` of type `elem_ty` is in the container `c` of type `cty` (`in`,
 /// §7.7): an element of an array, slice or tuple, or in a `Range` or `RangeIncl`.
-contains :: fn(m: ^Machine, span: source.Span, _elem_ty: Ty, x: []u8, cty: Ty, c: []u8) -> Flow!bool needs Run => match m.kind(cty) {
+contains :: fn(
+    m: ^Machine,
+    span: source.Span,
+    _elem_ty: Ty,
+    x: []u8,
+    cty: Ty,
+    c: []u8,
+) -> Flow!bool needs Run => match m.kind(cty) {
     .Array(_, _, _) => .Slice(_, _) => {
         s := try m.seq_of(span, cty, c);
         if s.esz is 0 { return false }

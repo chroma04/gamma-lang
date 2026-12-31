@@ -83,7 +83,10 @@ mark_pointer_words :: fn(lay: ^Layouts, t: Ty, off: u64, words: []bool) -> bool 
             not lay.may_hold_pointers(t)
         }
         // A closure's code, environment and context; a handler value's frame and context.
-        .Fn(_) => pointer_at(words, off, p) and pointer_at(words, off + p, p) and pointer_at(words, off + 2 * p, p),
+        .Fn(_) =>
+            pointer_at(words, off, p)
+                and pointer_at(words, off + p, p)
+                and pointer_at(words, off + 2 * p, p),
         .Handler(_) => pointer_at(words, off, p) and pointer_at(words, off + p, p),
         .Array(len, elem, _) => {
             size := lay.layout_of(elem).size;

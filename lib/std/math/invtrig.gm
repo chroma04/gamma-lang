@@ -8,6 +8,7 @@ PI_LO :: 1.2246467991473531772e-16
 
 // Rational approximation R(z) = z * P(z) / Q(z) of (asin(sqrt(z)) - sqrt(z)) / sqrt(z)**3.
 ASIN_PS0 :: 1.66666666666666657415e-01
+
 ASIN_PS1 :: -3.25565818622400915405e-01
 ASIN_PS2 :: 2.01212532134862925881e-01
 ASIN_PS3 :: -4.00555345006794114027e-02
@@ -20,7 +21,9 @@ ASIN_QS4 :: 7.70381505559019352791e-02
 
 // z * P(z) / Q(z).
 asin_ratio :: fn(z: f64) -> f64 {
-    p := z * (ASIN_PS0 + z * (ASIN_PS1 + z * (ASIN_PS2 + z * (ASIN_PS3 + z * (ASIN_PS4 + z * ASIN_PS5)))));
+    p := z
+        * (ASIN_PS0
+            + z * (ASIN_PS1 + z * (ASIN_PS2 + z * (ASIN_PS3 + z * (ASIN_PS4 + z * ASIN_PS5)))));
     q := 1.0 + z * (ASIN_QS1 + z * (ASIN_QS2 + z * (ASIN_QS3 + z * ASIN_QS4)));
     p / q
 }
@@ -99,17 +102,15 @@ pub acos :: fn(x: f64) -> f64 {
 }
 
 ATAN_HI :: [4]f64(
-    4.63647609000806093515e-01,
-    7.85398163397448278999e-01,
-    9.82793723247329054082e-01,
-    1.57079632679489655800e+00
+    4.63647609000806093515e-01, 7.85398163397448278999e-01, 9.82793723247329054082e-01,
+    1.57079632679489655800e+00,
 )
+
 ATAN_LO :: [4]f64(
-    2.26987774529616870924e-17,
-    3.06161699786838301793e-17,
-    1.39033110312309984516e-17,
-    6.12323399573676603587e-17
+    2.26987774529616870924e-17, 3.06161699786838301793e-17, 1.39033110312309984516e-17,
+    6.12323399573676603587e-17,
 )
+
 ATAN_T0 :: 3.33333333333329318027e-01
 ATAN_T1 :: -1.99999999998764832476e-01
 ATAN_T2 :: 1.42857142725034663711e-01
@@ -163,7 +164,8 @@ atan_hl :: fn(ax: f64, tail: f64) -> (f64, f64) {
     z := x * x;
     w := z * z;
     // Split the sum of aT[i] * z**(i+1) into odd and even terms.
-    s1 := z * (ATAN_T0 + w * (ATAN_T2 + w * (ATAN_T4 + w * (ATAN_T6 + w * (ATAN_T8 + w * ATAN_T10)))));
+    s1 := z
+        * (ATAN_T0 + w * (ATAN_T2 + w * (ATAN_T4 + w * (ATAN_T6 + w * (ATAN_T8 + w * ATAN_T10)))));
     s2 := w * (ATAN_T1 + w * (ATAN_T3 + w * (ATAN_T5 + w * (ATAN_T7 + w * ATAN_T9))));
     if id < 0 { return fast_two_sum(x, corr - x * (s1 + s2)) }
     iu := id.wrap(usize);
@@ -201,9 +203,7 @@ pub atan2 :: fn(y: f64, x: f64) -> f64 {
         return -PI_F64
     }
     // x is zero.
-    if ix is 0 and lx is 0 {
-        return if hy < 0 => -PIO2_HI else PIO2_HI
-    }
+    if ix is 0 and lx is 0 { return if hy < 0 => -PIO2_HI else PIO2_HI }
     // x is infinite.
     if ix is 0x7ff00000 {
         if iy is 0x7ff00000 {
@@ -222,9 +222,7 @@ pub atan2 :: fn(y: f64, x: f64) -> f64 {
         }
     }
     // y is infinite.
-    if iy is 0x7ff00000 {
-        return if hy < 0 => -PIO2_HI else PIO2_HI
-    }
+    if iy is 0x7ff00000 { return if hy < 0 => -PIO2_HI else PIO2_HI }
     // Compute atan(|y/x|) as a head and a tail.
     ay := abs(y);
     ax := abs(x);

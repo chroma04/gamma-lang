@@ -100,7 +100,10 @@ dv_note_returned :: fn(w: ^DvWalk, leaves: []const DvLeaf) needs Alloc {
     if not w.s.holds_pointer(w.s.fns[w.fid].ret) { return }
     for leaf in leaves {
         for a in leaf.anchors {
-            root := if dv_is_owned(a) => w.owned[a.id].root else if dv_is_exact(a) => dv_unexact(a) else a;
+            root :=
+                if dv_is_owned(a) => w.owned[a.id].root
+                else if dv_is_exact(a) => dv_unexact(a)
+                else a;
             p := dv_param_of(root) or continue;
             arg := w.dv_arg_of(p) or continue;
             if t? = w.summary.tied and t is not arg { w.summary.tied_many = true }
@@ -110,7 +113,9 @@ dv_note_returned :: fn(w: ^DvWalk, leaves: []const DvLeaf) needs Alloc {
 }
 
 dv_same_summary :: fn(a, b: ^const DvSummary) -> bool {
-    if a.tied is not b.tied or a.tied_many is not b.tied_many or a.inval.len is not b.inval.len { return false }
+    if a.tied is not b.tied or a.tied_many is not b.tied_many or a.inval.len is not b.inval.len {
+        return false
+    }
     for x in a.inval {
         found := false;
         for y in b.inval {

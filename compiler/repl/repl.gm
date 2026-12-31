@@ -127,7 +127,8 @@ HELPERS :: "__repl_type :: fn(T: type, v: T) -> string => @type_name(T)\n\n"
 
 ALL_EFFECTS :: "Alloc + Out + Err + In + Clock + Rand + Fs + Net + Proc + Env + Sys"
 
-new_repl :: fn(opts: Options) -> Repl needs Alloc => Repl(opts: opts, chunks: list(Chunk), recs: list(Rec), vars: list(Var), fresh: 0)
+new_repl :: fn(opts: Options) -> Repl needs Alloc =>
+    Repl(opts: opts, chunks: list(Chunk), recs: list(Rec), vars: list(Var), fresh: 0)
 
 /// Forgets the session.
 reset :: fn(r: ^Repl) {
@@ -138,7 +139,15 @@ reset :: fn(r: ^Repl) {
 
 /// Checks the session plus `new_decls` (replacing the chunks that declare `replaced`),
 /// the statements `replay`, and `tail`.
-compile :: fn(r: ^Repl, new_decls: ?string, replaced: []const string, replay: []const string, tail: ?Tail, effects: string, sentinel: bool) -> Compiled needs Host {
+compile :: fn(
+    r: ^Repl,
+    new_decls: ?string,
+    replaced: []const string,
+    replay: []const string,
+    tail: ?Tail,
+    effects: string,
+    sentinel: bool,
+) -> Compiled needs Host {
     src := list(u8);
     src.extend(HELPERS);
     for c in r.chunks {
@@ -166,7 +175,9 @@ compile :: fn(r: ^Repl, new_decls: ?string, replaced: []const string, replay: []
         src.extend(t);
         // The `;` goes on a line of its own: the last line may be one of a `\\` string.
         last := t[(str.rfind(t, "\n") or 0)..];
-        if not str.trim_end(t).ends_with(";") or str.contains(last, "\\\\") { src.extend("\n    ;") }
+        if not str.trim_end(t).ends_with(";") or str.contains(last, "\\\\") {
+            src.extend("\n    ;")
+        }
         src.push('\n')
     }
     if sentinel and replay.len > 0 {
@@ -227,11 +238,7 @@ submit :: fn(r: ^Repl, text: string, c: Classified) needs Host {
             if all { local = s }
         }
         msg := r.try_decls(text, items) or return;
-        if s? = local {
-            _ = r.statements(text, s)
-        } else {
-            show(msg)
-        }
+        if s? = local { _ = r.statements(text, s) } else { show(msg) }
         return
     }
     if s? = c.stmts { _ = r.statements(text, s) }
@@ -298,7 +305,11 @@ statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
     if c_raw.prog is not null {
         // The raw reading is the one to run.
     } else if info.single_expr {
-        tail := Tail(prefix: "    __repl_v := ", input: body, suffix: "\n    ;\n    print(\"{}\\n\", __repl_v)\n");
+        tail := Tail(
+            prefix: "    __repl_v := ",
+            input: body,
+            suffix: "\n    ;\n    print(\"{}\\n\", __repl_v)\n",
+        );
         c_val := r.compile(null, empty_slice(string), replay.items, tail, ALL_EFFECTS, true);
         if c_val.prog is not null {
             chosen = c_val;
@@ -309,7 +320,11 @@ statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
             is_value := false;
             for d in c_raw.diags.list {
                 if str.contains(d.message, "is unused") { is_value = true }
-                if d.message.starts_with("expected `IoError!()`, found") and c_val.diags.list.len < c_raw.diags.list.len { is_value = true }
+                if d.message.starts_with("expected `IoError!()`, found")
+                    and c_val.diags.list.len < c_raw.diags.list.len
+                {
+                    is_value = true
+                }
             }
             shown_c := if is_value => &c_val else &c_raw;
             show(shown_c.shown(r.opts.format));
@@ -330,11 +345,7 @@ statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
     // What to replay later: the statement itself, or for a printed expression only when it
     // may change variables.
     kept: ?string = null;
-    if not value {
-        kept = body
-    } else if may_mutate(body) {
-        kept = str.format("_ = {}", body)
-    }
+    if not value { kept = body } else if may_mutate(body) { kept = str.format("_ = {}", body) }
     impure := false;
     kept_text: ?string = null;
     if k? = kept {
@@ -353,7 +364,10 @@ statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
             names := list(string);
             for b in info.bindings { names.push(b.name) }
             joined := str.join(names.items, ", ");
-            eprint("note: {} will be evaluated again before each later input, because its definition has effects\n", joined)
+            eprint(
+                "note: {} will be evaluated again before each later input, because its definition has effects\n",
+                joined,
+            )
         }
         r.recs.push(Rec(shown: dupe(text), text: k, impure: impure))
     }
@@ -379,7 +393,11 @@ type_of :: fn(r: ^Repl, source_text: string) needs Host {
     uses := r.renamed_vars();
     expr := source_text;
     if uses.len > 0 { expr = rename(source_text, empty_slice(Def), uses.items) }
-    direct := Tail(prefix: `    print("{}\n", @type_name(@type_of(`, input: expr, suffix: "\n    )))\n");
+    direct := Tail(
+        prefix: `    print("{}\n", @type_name(@type_of(`,
+        input: expr,
+        suffix: "\n    )))\n",
+    );
     c := r.compile(null, empty_slice(string), replay.items, direct, ALL_EFFECTS, true);
     if c.prog is null {
         bound := Tail(prefix: `    print("{}\n", __repl_type(`, input: expr, suffix: "\n    ))\n");
@@ -471,7 +489,11 @@ command :: fn(r: ^Repl, line: string) -> bool needs Host {
             if arg.len is 0 => eprint("error: `:type` needs an expression\n") else r.type_of(arg)
         }
         ":load" => {
-            if arg.len is 0 { eprint("error: `:load` needs a file\n") } else { _ = r.load_file(arg) }
+            if arg.len is 0 {
+                eprint("error: `:load` needs a file\n")
+            } else {
+                _ = r.load_file(arg)
+            }
         }
         ":cancel" => {}
         _ => eprint("error: unknown command `{}` (`:help` lists the commands)\n", cmd),
@@ -551,7 +573,9 @@ pub command_run :: fn(options: Options) -> u8 needs Host {
         pending.extend(line);
         c := classify(pending.items);
         // A blank line ends an input that only lacks its end, so that its error shows.
-        if c.incomplete and not (str.trim(line).len is 0 and not open_brackets(pending.items)) { continue }
+        if c.incomplete and not (str.trim(line).len is 0 and not open_brackets(pending.items)) {
+            continue
+        }
         text := dupe(pending.items);
         pending.clear();
         r.submit(text, c)

@@ -204,7 +204,17 @@ Ins :: enum {
     /// Writes the slice from `lo` to `hi` (registers) of the elements of `esz` bytes at the
     /// address in `p` to the slot at `at`; traps if the bounds are out of order or (if
     /// `has_len`) past the length in `len`.
-    SliceMake(at: u32, p: u32, len: u32, lo: u32, hi: u32, has_len: bool, inclusive: bool, esz: u64, n: ^Node),
+    SliceMake(
+        at: u32,
+        p: u32,
+        len: u32,
+        lo: u32,
+        hi: u32,
+        has_len: bool,
+        inclusive: bool,
+        esz: u64,
+        n: ^Node,
+    ),
     /// The address of a local of this frame, which is given memory of its own.
     LocalAddr(r: u32, local: u32, n: ^Node),
     /// Copies a register.
@@ -277,7 +287,21 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
     // keeps only them and the index of the instruction in variables of its own; the rest
     // of what is running is in its record `cur`: this one for the body, and one in
     // scratch memory for each call made in the loop.
-    base := CallRec(prev: null, code: body, regs: a.fr.store.ptr.cast([^]u64), dst: ret, fr: a.fr, cx: a.cx, base_cx: a.cx, pc: 0, f: 0, ret_reg: NO_REG, buf: [8]u8(..0), mark: Mark(cur: 0, top: 0), dbase: if body.sub => a.fr.defers.len else 0);
+    base := CallRec(
+        prev: null,
+        code: body,
+        regs: a.fr.store.ptr.cast([^]u64),
+        dst: ret,
+        fr: a.fr,
+        cx: a.cx,
+        base_cx: a.cx,
+        pc: 0,
+        f: 0,
+        ret_reg: NO_REG,
+        buf: [8]u8(..0),
+        mark: Mark(cur: 0, top: 0),
+        dbase: if body.sub => a.fr.defers.len else 0,
+    );
     cur := &base;
     regs := cur.regs;
     bc := body.bc.ptr;
@@ -312,12 +336,24 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
                 .AddW => { regs[i.a] = regs[i.b] +% regs[i.c] }
                 .SubW => { regs[i.a] = regs[i.b] -% regs[i.c] }
                 .MulW => { regs[i.a] = regs[i.b] *% regs[i.c] }
-                .AddS => { regs[i.a] = arith32(0, true, false, u32(i.w), regs[i.b], regs[i.c]) or break }
-                .SubS => { regs[i.a] = arith32(1, true, false, u32(i.w), regs[i.b], regs[i.c]) or break }
-                .MulS => { regs[i.a] = arith32(2, true, false, u32(i.w), regs[i.b], regs[i.c]) or break }
-                .AddN => { regs[i.a] = arith32(0, false, false, u32(i.w), regs[i.b], regs[i.c]) or break }
-                .SubN => { regs[i.a] = arith32(1, false, false, u32(i.w), regs[i.b], regs[i.c]) or break }
-                .MulN => { regs[i.a] = arith32(2, false, false, u32(i.w), regs[i.b], regs[i.c]) or break }
+                .AddS => {
+                    regs[i.a] = arith32(0, true, false, u32(i.w), regs[i.b], regs[i.c]) or break
+                }
+                .SubS => {
+                    regs[i.a] = arith32(1, true, false, u32(i.w), regs[i.b], regs[i.c]) or break
+                }
+                .MulS => {
+                    regs[i.a] = arith32(2, true, false, u32(i.w), regs[i.b], regs[i.c]) or break
+                }
+                .AddN => {
+                    regs[i.a] = arith32(0, false, false, u32(i.w), regs[i.b], regs[i.c]) or break
+                }
+                .SubN => {
+                    regs[i.a] = arith32(1, false, false, u32(i.w), regs[i.b], regs[i.c]) or break
+                }
+                .MulN => {
+                    regs[i.a] = arith32(2, false, false, u32(i.w), regs[i.b], regs[i.c]) or break
+                }
                 .AddM => { regs[i.a] = (regs[i.b] +% regs[i.c]) & mask64(u32(i.w)) }
                 .SubM => { regs[i.a] = (regs[i.b] -% regs[i.c]) & mask64(u32(i.w)) }
                 .MulM => { regs[i.a] = (regs[i.b] *% regs[i.c]) & mask64(u32(i.w)) }
@@ -337,8 +373,13 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
                 .LeU => { regs[i.a] = if regs[i.b] <= regs[i.c] => 1 else 0 }
                 .LtI => { regs[i.a] = if regs[i.b].bits(i64) < regs[i.c].bits(i64) => 1 else 0 }
                 .LeI => { regs[i.a] = if regs[i.b].bits(i64) <= regs[i.c].bits(i64) => 1 else 0 }
-                .LtS => { regs[i.a] = if sext(regs[i.b], u32(i.w)) < sext(regs[i.c], u32(i.w)) => 1 else 0 }
-                .LeS => { regs[i.a] = if sext(regs[i.b], u32(i.w)) <= sext(regs[i.c], u32(i.w)) => 1 else 0 }
+                .LtS => {
+                    regs[i.a] = if sext(regs[i.b], u32(i.w)) < sext(regs[i.c], u32(i.w)) => 1 else 0
+                }
+                .LeS => {
+                    regs[i.a] =
+                        if sext(regs[i.b], u32(i.w)) <= sext(regs[i.c], u32(i.w)) => 1 else 0
+                }
                 .LtF => { regs[i.a] = if regs[i.b].bits(f64) < regs[i.c].bits(f64) => 1 else 0 }
                 .LeF => { regs[i.a] = if regs[i.b].bits(f64) <= regs[i.c].bits(f64) => 1 else 0 }
                 .Eq => { regs[i.a] = if regs[i.b] is regs[i.c] => 1 else 0 }
@@ -464,7 +505,8 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
                 .ShrS => {
                     q := regs[i.c];
                     if q >= u64(i.w) { break }
-                    regs[i.a] = (sext(regs[i.b], u32(i.w)) >> q.wrap(u32)).bits(u64) & mask64(u32(i.w))
+                    regs[i.a] = (sext(regs[i.b], u32(i.w)) >> q.wrap(u32)).bits(u64)
+                        & mask64(u32(i.w))
                 }
                 .ShlM => {
                     q := regs[i.c];
@@ -505,13 +547,20 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
                     up := us(regs[cur.code.env_reg]).to_ptr(^Frame) or break;
                     l := usize(i.b);
                     if up.mem.ptr[l] is not 0 or up.info.addressed.ptr[l] { break }
-                    regs[i.a] = ldn((&up.store.ptr[us(up.info.offsets.ptr[l]) + usize(i.c)]).cast([^]u8), i.f)
+                    regs[i.a] = ldn(
+                        (&up.store.ptr[us(up.info.offsets.ptr[l]) + usize(i.c)]).cast([^]u8),
+                        i.f,
+                    )
                 }
                 .UpSet => {
                     up := us(regs[cur.code.env_reg]).to_ptr(^Frame) or break;
                     l := usize(i.a);
                     if up.mem.ptr[l] is not 0 or up.info.addressed.ptr[l] { break }
-                    stn((&up.store.ptr[us(up.info.offsets.ptr[l]) + usize(i.c)]).cast([^]u8), i.f, regs[i.b])
+                    stn(
+                        (&up.store.ptr[us(up.info.offsets.ptr[l]) + usize(i.c)]).cast([^]u8),
+                        i.f,
+                        regs[i.b],
+                    )
                 }
                 .LocalAddrH => {
                     v := regs[i.c];
@@ -535,11 +584,13 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
                     if regs[i.a] > hi or (i.f & 1 is not 0 and hi > regs[i.c]) { break }
                 }
                 .MemGet => {
-                    p := m.vm_view(regs[i.b] +% u64(i.c), u64(i.w), u64(1) << u64(i.f), false) or break;
+                    p := m.vm_view(regs[i.b] +% u64(i.c), u64(i.w), u64(1) << u64(i.f), false)
+                        or break;
                     fat(regs, usize(i.a))[0..i.w].copy_from(p[0..i.w])
                 }
                 .MemPut => {
-                    p := m.vm_view(regs[i.a] +% u64(i.c), u64(i.w), u64(1) << u64(i.f), true) or break;
+                    p := m.vm_view(regs[i.a] +% u64(i.c), u64(i.w), u64(1) << u64(i.f), true)
+                        or break;
                     p[0..i.w].copy_from(fat(regs, usize(i.b))[0..i.w])
                 }
                 .CopySlot => {
@@ -599,7 +650,8 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
         // goes to the loop it targets or leaves bodies (`vm_raise`).
         next: usize = 0;
         if bc[pc].op is .Framed {
-            fr := cur.fr or return !m.trap(source.DUMMY, "internal error: an instruction needs a frame");
+            fr := cur.fr
+                or return !m.trap(source.DUMMY, "internal error: an instruction needs a frame");
             act := Act(fr: fr, cx: cur.cx);
             res := m.vm_framed(&act, cur.code, regs, pc);
             cur.cx = act.cx;

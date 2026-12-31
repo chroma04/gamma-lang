@@ -13,9 +13,15 @@ str :: import "std/str"
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "corpus_has_one_form", run: corpus_has_one_form));
     out.push(kit.Test(name: "library_is_formatted", run: library_is_formatted));
-    out.push(kit.Test(name: "crlf_input_gives_lf_output_inside_raw_strings_too", run: crlf_input_gives_lf_output_inside_raw_strings_too));
+    out.push(kit.Test(
+        name: "crlf_input_gives_lf_output_inside_raw_strings_too",
+        run: crlf_input_gives_lf_output_inside_raw_strings_too,
+    ));
     out.push(kit.Test(name: "lexical_errors_are_reported", run: lexical_errors_are_reported));
-    out.push(kit.Test(name: "directory_walk_skips_hidden_directories_and_package_target", run: directory_walk_skips_hidden_directories_and_package_target))
+    out.push(kit.Test(
+        name: "directory_walk_skips_hidden_directories_and_package_target",
+        run: directory_walk_skips_hidden_directories_and_package_target,
+    ))
 }
 
 /// What `gamma fmt -` did with a text.
@@ -40,7 +46,10 @@ format_ok :: fn(t: ^kit.T, src: string) -> kit.Fail!string needs kit.Run {
 }
 
 /// A token of a file: its offset, and its kind and text as `gamma lex` prints them.
-Tok :: struct { at: usize, shown: string }
+Tok :: struct {
+    at: usize,
+    shown: string,
+}
 
 /// The tokens of the text in `file`, which is only read: the files of the corpus are in
 /// use by the tests that run at the same time.
@@ -83,13 +92,16 @@ kinds :: fn(toks: []const Tok) -> string needs Alloc {
 }
 
 /// The file `name` in the directory of the running test.
-work_file :: fn(t: ^kit.T, name: string) -> string needs Alloc => kit.join(kit.join(t.cfg.tmp, t.name), name)
+work_file :: fn(t: ^kit.T, name: string) -> string needs Alloc =>
+    kit.join(kit.join(t.cfg.tmp, t.name), name)
 
 /// The `.gm` files below `dir`, in name order.
 gm_files :: fn(t: ^kit.T, dir: string, out: ^List(string)) -> kit.Fail!() needs Alloc + Fs {
     for r in fs.walk(dir) {
         e := r or err => return !t.fail("cannot list {}: {}", dir, err);
-        if e.kind is .File and str.strip_suffix(e.path, ".gm") is not null { out.push(dupe(e.path)) }
+        if e.kind is .File and str.strip_suffix(e.path, ".gm") is not null {
+            out.push(dupe(e.path))
+        }
     }
     out.items.sort()
 }
@@ -118,7 +130,11 @@ corpus_has_one_form :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try t.expect_text(str.format("{}: a second pass", path), f.text, again);
         for space in [_]string(" ", "\n") {
             other := try format_ok(t, respaced(src, before, space));
-            try t.expect_text(str.format("{}: with {} between tokens", path, kit.quote(space)), f.text, other)
+            try t.expect_text(
+                str.format("{}: with {} between tokens", path, kit.quote(space)),
+                f.text,
+                other,
+            )
         }
     }
     try t.check(formatted > 250, "only {} files were formatted", formatted)
@@ -171,7 +187,9 @@ lexical_errors_are_reported :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(not g.ok, "`==` was formatted")
 }
 
-directory_walk_skips_hidden_directories_and_package_target :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+directory_walk_skips_hidden_directories_and_package_target :: fn(
+    t: ^kit.T,
+) -> kit.Fail!() needs kit.Run {
     root := try t.scratch(t.name);
     ugly :: "main::fn(){\n}\n";
     for d in [_]string("src", ".git", "target", "src/target", ".claude/x") {
@@ -180,12 +198,21 @@ directory_walk_skips_hidden_directories_and_package_target :: fn(t: ^kit.T) -> k
     try t.write(kit.join(root, "gamma.toml"), "[package]\nname = \"w\"\nversion = \"0.1.0\"\n");
     _ = try t.run_ok(t.gamma([_]string("fmt", root)));
     try t.check((try t.read(kit.join(root, "src/a.gm"))) is not ugly, "src was not formatted");
-    try t.check((try t.read(kit.join(root, "src/target/a.gm"))) is not ugly, "only the package's own target directory is skipped");
+    try t.check(
+        (try t.read(kit.join(root, "src/target/a.gm"))) is not ugly,
+        "only the package's own target directory is skipped",
+    );
     for d in [_]string(".git", "target", ".claude/x") {
-        try t.check((try t.read(kit.join(kit.join(root, d), "a.gm"))) is ugly, "{} must be left alone", d)
+        try t.check(
+            (try t.read(kit.join(kit.join(root, d), "a.gm"))) is ugly,
+            "{} must be left alone",
+            d,
+        )
     }
     // A file named explicitly is always formatted.
     _ = try t.run_ok(t.gamma([_]string("fmt", kit.join(root, "target/a.gm"))));
-    try t.check((try t.read(kit.join(root, "target/a.gm"))) is not ugly, "a file named explicitly was not formatted")
+    try t.check(
+        (try t.read(kit.join(root, "target/a.gm"))) is not ugly,
+        "a file named explicitly was not formatted",
+    )
 }
-

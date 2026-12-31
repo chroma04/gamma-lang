@@ -11,10 +11,14 @@ val :: fn(b: ^Body, v: lir.Value) -> Val needs Alloc => match v {
     }
     .Word(t, bits) => match b.g.rep_of(t) {
         .Unit => .Unit,
-        .Scalar(mt) => .V(if is_float_mt(mt) => b.add(Ins(op: .Fconst, ty: mt, imm: bits.bits(i64))) else b.int(bits.bits(i64))),
+        .Scalar(mt) => .V(
+            if is_float_mt(mt) => b.add(Ins(op: .Fconst, ty: mt, imm: bits.bits(i64)))
+            else b.int(bits.bits(i64)),
+        ),
         .Mem => b.zero_val(t),
     }
-    .Big(_, bits) => .At(b.pair(b.int(bits.wrap(u64).bits(i64)), b.int((bits >> 64).wrap(u64).bits(i64)))),
+    .Big(_, bits) =>
+        .At(b.pair(b.int(bits.wrap(u64).bits(i64)), b.int((bits >> 64).wrap(u64).bits(i64)))),
     .Zero(t) => b.zero_val(t),
     .Uninit(t) => b.unspecified(t),
 }
@@ -55,7 +59,10 @@ UNSPECIFIED_ZEROS: u64 : 64
 /// Makes the value of type `t` at `a` unspecified.
 leave_unspecified :: fn(b: ^Body, t: Ty, a: u32) needs Alloc {
     n := b.g.size_of(t);
-    if b.g.opts.debug => b.fill(a, PATTERN, n) else if n <= UNSPECIFIED_ZEROS or b.g.opts.safe { b.zero_mem(a, n) }
+    if b.g.opts.debug => b.fill(a, PATTERN, n)
+    else if n <= UNSPECIFIED_ZEROS or b.g.opts.safe {
+        b.zero_mem(a, n)
+    }
 }
 
 // ---------------------------------------------------------------------------------
@@ -100,10 +107,13 @@ place_addr :: fn(b: ^Body, p: ^const lir.Place, span: source.Span) -> u32 needs 
         .Local(l) => b.local_addr(l),
         .Upvar(levels, l) => b.upvar_addr(levels, l),
         .Global(decl) => b.global_addr(decl, span),
-        .Const(_, at, t) => b.static_ptr(b.g.const_sym(at, t) or {
-            b.give_up(span, "this constant");
-            0
-        }, b.g.size_of(t)),
+        .Const(_, at, t) => b.static_ptr(
+            b.g.const_sym(at, t) or {
+                b.give_up(span, "this constant");
+                0
+            },
+            b.g.size_of(t),
+        ),
         .Deref(t) => b.whole(b.program_address(b.scalar(b.temps[t])), b.lf?.temps[t]),
     };
     if p.base is not .Deref(_) { a = b.owned(a) }
@@ -125,7 +135,11 @@ element :: fn(b: ^Body, a, i: u32, size: u64) -> u32 needs Alloc {
         if n >= 0 { return b.offset(a, n.to(u64)) }
         return b.take_side(b.op2(.Add, a, b.int(n)), a, fn(s: Side) -> Side => stepped(s, size))
     }
-    b.take_side(b.op2(.Add, a, b.op_imm(.Mul, i, size.to(i64))), a, fn(s: Side) -> Side => stepped(s, size))
+    b.take_side(
+        b.op2(.Add, a, b.op_imm(.Mul, i, size.to(i64))),
+        a,
+        fn(s: Side) -> Side => stepped(s, size),
+    )
 }
 
 /// The index `v`, of any integer type, as 64 bits.
@@ -154,7 +168,9 @@ touch :: fn(b: ^Body, p: ^const lir.Place, span: source.Span, write: bool) needs
 
 /// Whether the value at `p` is never written.
 steady :: fn(b: ^const Body, p: ^const lir.Place) -> bool {
-    for x in p.proj { if x is .Deref { return false } }
+    for x in p.proj {
+        if x is .Deref { return false }
+    }
     match p.base {
         .Local(l) => b.locals[l] is .At(_),
         .Const(_) => true,
@@ -173,7 +189,9 @@ clear_gaps :: fn(b: ^Body, a: u32, size: u64, parts: []const (u64, u64)) needs A
         // The nearest part that ends past `at`.
         best: ?(u64, u64) = null;
         for p in parts {
-            if p.1 > 0 and p.0 + p.1 > at { if best is null or p.0 < (best?).0 { best = p } }
+            if p.1 > 0 and p.0 + p.1 > at {
+                if best is null or p.0 < (best?).0 { best = p }
+            }
         }
         p := best or (size, u64(0));
         if p.0 > at { b.zero_mem(b.offset(a, at), p.0.min(size) - at) }
@@ -217,10 +235,12 @@ int_const :: fn(b: ^Body, t: Ty, x: bigint.Int) -> Val needs Alloc {
     match b.g.rep_of(t) {
         .Unit => .Unit,
         .Scalar(_) => {
-            n := b.g.num_of(t) or Num(signed: false, bits: b.g.at.word.to(u32) * 8, size: b.g.at.word);
+            n := b.g.num_of(t)
+                or Num(signed: false, bits: b.g.at.word.to(u32) * 8, size: b.g.at.word);
             .V(b.int(cut(n, bits.wrap(u64).bits(i64))))
         }
-        .Mem => .At(b.pair(b.int(bits.wrap(u64).bits(i64)), b.int((bits >> 64).wrap(u64).bits(i64)))),
+        .Mem =>
+            .At(b.pair(b.int(bits.wrap(u64).bits(i64)), b.int((bits >> 64).wrap(u64).bits(i64)))),
     }
 }
 
@@ -239,9 +259,15 @@ make_variant :: fn(b: ^Body, t: Ty, k: u32, payload: ?Val) -> Val needs Alloc {
     if b.g.rep_of(t) is .Unit { return .Unit }
     s := b.temp_slot(t);
     n := if p? = v.payload and payload is not null => b.g.size_of(p) else 0;
-    b.clear_gaps(s, b.g.size_of(t), [_](u64, u64)((offs[0], b.g.size_of(u.tag)), (if offs.len > 1 => offs[1] else 0, n))[..]);
+    b.clear_gaps(
+        s,
+        b.g.size_of(t),
+        [_](u64, u64)((offs[0], b.g.size_of(u.tag)), (if offs.len > 1 => offs[1] else 0, n))[..],
+    );
     b.store_at(u.tag, s, b.int_const(u.tag, v.tag), offs[0]);
-    if x? = payload { if p? = v.payload { b.store_at(p, s, x, offs[1]) } }
+    if x? = payload {
+        if p? = v.payload { b.store_at(p, s, x, offs[1]) }
+    }
     .At(s)
 }
 
@@ -255,7 +281,9 @@ make_slice :: fn(b: ^Body, ptr, len: u32) -> Val needs Alloc {
         return .At(s)
     }
     mt := b.g.ptr_mt();
-    if x? = b.const_parts(2 * w, w, [_](u64, Mt, Val)((0, mt, .V(ptr)), (w, mt, .V(len)))[..]) { return x }
+    if x? = b.const_parts(2 * w, w, [_](u64, Mt, Val)((0, mt, .V(ptr)), (w, mt, .V(len)))[..]) {
+        return x
+    }
     s := b.slot_bytes(2 * w, 8);
     b.set_usize(s, ptr);
     b.set_usize(s, len, w);
@@ -275,7 +303,9 @@ const_parts :: fn(b: ^Body, size, align: u64, parts: []const (u64, Mt, Val)) -> 
                 if i.op is not .Sym or i.imm is not 0 { return null }
                 // Data that is still to be made may not be read yet.
                 d := m.data_of(i.x) or return null;
-                if not d.constant or d.bytes.len is 0 or p.0 + u64(d.bytes.len) > size { return null }
+                if not d.constant or d.bytes.len is 0 or p.0 + u64(d.bytes.len) > size {
+                    return null
+                }
             }
         }
     }
@@ -283,7 +313,9 @@ const_parts :: fn(b: ^Body, size, align: u64, parts: []const (u64, Mt, Val)) -> 
     d.align = align;
     d.bytes.reserve(size.to(usize));
     for _ in 0..size { d.bytes.push(0) }
-    write :: fn(at: u64, bytes: []const u8) { for k, x in enumerate(bytes) { d.bytes[at.to(usize) + k] = x } };
+    write :: fn(at: u64, bytes: []const u8) {
+        for k, x in enumerate(bytes) { d.bytes[at.to(usize) + k] = x }
+    };
     for p in parts {
         match p.2 {
             .Unit => {}
@@ -300,7 +332,9 @@ const_parts :: fn(b: ^Body, size, align: u64, parts: []const (u64, Mt, Val)) -> 
             .At(x) => {
                 from := m.data_of(b.f.ins[x].x)?;
                 write(p.0, from.bytes.items);
-                for r in from.relocs { d.relocs.push(Reloc(at: r.at + p.0, sym: r.sym, addend: r.addend)) }
+                for r in from.relocs {
+                    d.relocs.push(Reloc(at: r.at + p.0, sym: r.sym, addend: r.addend))
+                }
             }
         }
     }
@@ -330,7 +364,8 @@ is_present :: fn(b: ^Body, t: Ty, a: u32) -> u32 needs Alloc {
 }
 
 /// Whether the result of type `t` at `a` is an error.
-is_error :: fn(b: ^Body, t: Ty, a: u32) -> u32 needs Alloc => b.cmp_imm(.Ne, b.get_mem(.U8, a, b.g.s.layout(t).offsets[0]), 0)
+is_error :: fn(b: ^Body, t: Ty, a: u32) -> u32 needs Alloc =>
+    b.cmp_imm(.Ne, b.get_mem(.U8, a, b.g.s.layout(t).offsets[0]), 0)
 
 // ---------------------------------------------------------------------------------
 // Instructions
@@ -361,7 +396,9 @@ inst_flush :: fn(b: ^Body, i: ^const lir.Inst) needs sema.Load {
         match i.op {
             // A value stored or returned is read in place as it is written.
             .Store(_, .Temp(t)) => .Return(.Temp(t)) => if b.uses[t] is 1 { keep.push(t) }
-            .Write(_, _, _, args, _) => for a in args { if .Temp(t) = a and b.uses[t] is 1 { keep.push(t) } }
+            .Write(_, _, _, args, _) => for a in args {
+                if .Temp(t) = a and b.uses[t] is 1 { keep.push(t) }
+            }
             _ => {}
         }
         b.flush(keep.items)
@@ -372,7 +409,9 @@ inst_flush :: fn(b: ^Body, i: ^const lir.Inst) needs sema.Load {
     b.inst_one(i);
     b.objects_end(i);
     // What was read in place is not valid after the instruction wrote.
-    for t in keep { if b.lazy[t] is not NONE { b.stale(t) } }
+    for t in keep {
+        if b.lazy[t] is not NONE { b.stale(t) }
+    }
 }
 
 /// Forgets temporary `t`, which the only instruction that reads it read in place.
@@ -382,7 +421,9 @@ stale :: fn(b: ^Body, t: u32) {
     b.temps[t] = .Unit
 }
 
-set_temp :: fn(b: ^Body, d: u32, v: Val) { b.temps[d] = v }
+set_temp :: fn(b: ^Body, d: u32, v: Val) {
+    b.temps[d] = v
+}
 
 inst_one :: fn(b: ^Body, i: ^const lir.Inst) needs sema.Load {
     g := b.g;
@@ -424,7 +465,8 @@ inst_one :: fn(b: ^Body, i: ^const lir.Inst) needs sema.Load {
             b.set_temp(d, .V(if negated => b.op_imm(.Xor, r, 1) else r))
         }
         .Call(d, callee, args) => b.call_inst(span, d, callee, args),
-        .Coerce(d, kind, v) => b.set_temp(d, b.coerce(span, b.lf?.temps[d], kind, b.type_of(v), b.val(v))),
+        .Coerce(d, kind, v) =>
+            b.set_temp(d, b.coerce(span, b.lf?.temps[d], kind, b.type_of(v), b.val(v))),
         .Builtin(d, op, args) => {
             t := if x? = d => b.lf?.temps[x] else g.s.tys.unit();
             r := b.builtin(span, t, op, args);
@@ -460,13 +502,21 @@ inst_one :: fn(b: ^Body, i: ^const lir.Inst) needs sema.Load {
         .FnRef(d, f, _) => {
             t := b.lf?.temps[d];
             // The code of a function value is not checked: it is what Gamma functions call.
-            code := b.sym_addr(if g.opts.safe and g.kind_of(t) is .Fn(_) => g.fn_entry(f) else g.fn_addr_sym(f));
+            code := b.sym_addr(
+                if g.opts.safe and g.kind_of(t) is .Fn(_) => g.fn_entry(f) else g.fn_addr_sym(f),
+            );
             // Where code that takes a context is expected, a plain function is marked.
-            if g.is_plain(f) and not g.ptr_type_plain(t) { code = if g.at.word is 4 => b.op_imm(.Or, code, g.fn_mark()) else b.offset(code, 1) }
+            if g.is_plain(f) and not g.ptr_type_plain(t) {
+                code = if g.at.word is 4 => b.op_imm(.Or, code, g.fn_mark()) else b.offset(code, 1)
+            }
             if g.is_fat(t) { code = b.pointer(code, b.int(g.fn_cap(f))) }
-            b.set_temp(d, if g.kind_of(t) is .Fn(_) => b.make_closure(code, b.int(0), b.cx) else .V(code))
+            b.set_temp(
+                d,
+                if g.kind_of(t) is .Fn(_) => b.make_closure(code, b.int(0), b.cx) else .V(code),
+            )
         }
-        .Closure(d, f) => b.set_temp(d, b.make_closure(b.sym_addr(g.fn_sym(f)), b.frame_addr, b.cx)),
+        .Closure(d, f) =>
+            b.set_temp(d, b.make_closure(b.sym_addr(g.fn_sym(f)), b.frame_addr, b.cx)),
         .HandlerRef(d, _) => {
             s := b.slot_bytes(2 * g.at.word, 8);
             b.set_usize(s, b.frame_addr);
@@ -479,11 +529,19 @@ inst_one :: fn(b: ^Body, i: ^const lir.Inst) needs sema.Load {
             b.set_temp(d, .V(if negated => b.op_imm(.Xor, r, 1) else r))
         }
         .BitsGet(d, v, k) => b.set_temp(d, b.bits_get(b.type_of(v), b.val_now(v), k)),
-        .BitsSet(d, whole, k, v) => b.set_temp(d, b.bits_set(b.lf?.temps[d], b.val_now(whole), k, b.type_of(v), b.val_now(v))),
+        .BitsSet(d, whole, k, v) => b.set_temp(d, b.bits_set(
+            b.lf?.temps[d],
+            b.val_now(whole),
+            k,
+            b.type_of(v),
+            b.val_now(v),
+        )),
         .IsPresent(d, p, result) => {
             t := b.place_ty(&p, span);
             a := b.place_addr(&p, span);
-            b.set_temp(d, .V(if result => b.op_imm(.Xor, b.is_error(t, a), 1) else b.is_present(t, a)))
+            b.set_temp(d, .V(
+                if result => b.op_imm(.Xor, b.is_error(t, a), 1) else b.is_present(t, a),
+            ))
         }
         .TagIs(d, p, k) => {
             t := b.place_ty(&p, span);
@@ -526,7 +584,10 @@ inst_one :: fn(b: ^Body, i: ^const lir.Inst) needs sema.Load {
             next := b.fresh();
             leave_ := b.fresh();
             v := b.use(c);
-            b.end(if negated => Ins(op: .Br, a: v, x: next, n: leave_) else Ins(op: .Br, a: v, x: leave_, n: next));
+            b.end(
+                if negated => Ins(op: .Br, a: v, x: next, n: leave_)
+                else Ins(op: .Br, a: v, x: leave_, n: next),
+            );
             b.start(leave_);
             b.break_to(l);
             b.start(next)
@@ -544,7 +605,8 @@ inst_one :: fn(b: ^Body, i: ^const lir.Inst) needs sema.Load {
             }
             b.exit_here(EXIT_RETURN, 0, is_err)
         }
-        .Defer(is_err, body) => b.scopes[b.scopes.len - 1].defers.push(Defer(is_err: is_err, body: body, span: span)),
+        .Defer(is_err, body) =>
+            b.scopes[b.scopes.len - 1].defers.push(Defer(is_err: is_err, body: body, span: span)),
         .Trap(m) => {
             (p0, n) := b.slice_parts(b.val(m));
             p := b.readable(g.s.tys.u8_ty(), p0, n);
@@ -564,7 +626,9 @@ inst_one :: fn(b: ^Body, i: ^const lir.Inst) needs sema.Load {
             }
         }
         .DebugOnly(body) => if g.opts.checks { b.nested(body) }
-        .With(l, tl, install, on, body) => if on is null => b.with_inst(i.addr(), l, tl, install, body) else b.with_on(span, i.addr(), l, tl, install, on?, body),
+        .With(l, tl, install, on, body) =>
+            if on is null => b.with_inst(i.addr(), l, tl, install, body)
+            else b.with_on(span, i.addr(), l, tl, install, on?, body),
         .Install(h) => b.install(&h),
         .Exit(kind, v) => b.exit_inst(kind, v),
         .Resume(k, v) => {
@@ -592,23 +656,44 @@ inst_one :: fn(b: ^Body, i: ^const lir.Inst) needs sema.Load {
     }
 }
 
-place_ty :: fn(b: ^Body, p: ^const lir.Place, span: source.Span) -> Ty needs Alloc => lir.place_type(b.g.s, b.lf?, p) or {
-    b.give_up(span, "a place of unknown type");
-    b.g.s.tys.unit()
-}
+place_ty :: fn(b: ^Body, p: ^const lir.Place, span: source.Span) -> Ty needs Alloc =>
+    lir.place_type(b.g.s, b.lf?, p) or {
+        b.give_up(span, "a place of unknown type");
+        b.g.s.tys.unit()
+    }
 
 /// The checks that trap (§18.2).
 check :: fn(b: ^Body, c: ^const lir.Check, span: source.Span) needs sema.Load {
     match c^ {
-        .Bounds(i, len) => _ = b.add(Ins(op: .Check, cc: .Uge, a: b.bound(i), b: b.use(len), x: b.site(.Index, "", span))),
+        .Bounds(i, len) => _ = b.add(Ins(
+            op: .Check,
+            cc: .Uge,
+            a: b.bound(i),
+            b: b.use(len),
+            x: b.site(.Index, "", span),
+        )),
         .Range(lo, hi, len, inclusive) => if n? = len {
             l := b.bound(lo);
             h := b.bound(hi);
             // An inclusive bound that is the largest number stays past every length.
             if inclusive { h = b.op2(.Add, h, b.cmp_imm(.Ne, h, -1)) }
             size := b.use(n);
-            _ = b.add(Ins(op: .Check, cc: .Ugt, a: l, b: h, c: size, x: b.site(.SliceLoHi, "", span)));
-            _ = b.add(Ins(op: .Check, cc: .Ugt, a: h, b: size, c: l, x: b.site(.SliceHiLen, "", span)))
+            _ = b.add(Ins(
+                op: .Check,
+                cc: .Ugt,
+                a: l,
+                b: h,
+                c: size,
+                x: b.site(.SliceLoHi, "", span),
+            ));
+            _ = b.add(Ins(
+                op: .Check,
+                cc: .Ugt,
+                a: h,
+                b: size,
+                c: l,
+                x: b.site(.SliceHiLen, "", span),
+            ))
         }
         .Unwrap(present, p, result) => {
             ok := b.use(present);
@@ -626,7 +711,12 @@ check :: fn(b: ^Body, c: ^const lir.Check, span: source.Span) needs sema.Load {
                 // The runtime shows the error, and checks the memory that it points to.
                 v := b.addr_of(err, b.value_at(err, a));
                 args := list(u32);
-                args.extend([_]u32(b.sym_addr(b.g.desc(err)), v, b.offset(b.bare(v), b.g.dist_of(err)), b.count(if b.g.has_caps(err) => b.g.dist_of(err) / b.g.at.word else 0))[..]);
+                args.extend([_]u32(
+                    b.sym_addr(b.g.desc(err)),
+                    v,
+                    b.offset(b.bare(v), b.g.dist_of(err)),
+                    b.count(if b.g.has_caps(err) => b.g.dist_of(err) / b.g.at.word else 0),
+                )[..]);
                 b.where_args(span, &args);
                 b.do_rt("gm_nt_unwrap", args.items);
                 b.end(Ins(op: .Unreachable))
@@ -638,7 +728,13 @@ check :: fn(b: ^Body, c: ^const lir.Check, span: source.Span) needs sema.Load {
     }
 }
 
-call_inst :: fn(b: ^Body, span: source.Span, d: ?u32, callee: lir.Callee, args: []const lir.Value) needs sema.Load {
+call_inst :: fn(
+    b: ^Body,
+    span: source.Span,
+    d: ?u32,
+    callee: lir.Callee,
+    args: []const lir.Value,
+) needs sema.Load {
     g := b.g;
     cv := if .Value(v) = callee => b.val(v) else Val.Unit;
     vals := list(Val);
@@ -658,9 +754,14 @@ call_inst :: fn(b: ^Body, span: source.Span, d: ?u32, callee: lir.Callee, args: 
                     if sig.win64 { b.give_up(span, "`#callconv(.Win64)`") }
                     hidden := not lir.within_sys(g.prog, &sig.effects);
                     p := b.scalar(cv);
-                    x := if g.opts.safe => b.call_checked(p, b.cx, hidden, vals.items, tys.items, sig.ret) else b.call_ptr(p, b.int(0), b.cx, hidden, vals.items, tys.items, sig.ret);
+                    x :=
+                        if g.opts.safe =>
+                            b.call_checked(p, b.cx, hidden, vals.items, tys.items, sig.ret)
+                        else b.call_ptr(p, b.int(0), b.cx, hidden, vals.items, tys.items, sig.ret);
                     takes_fn := false;
-                    for at in tys { if g.kind_of(at) is .Fn(_) { takes_fn = true } }
+                    for at in tys {
+                        if g.kind_of(at) is .Fn(_) { takes_fn = true }
+                    }
                     if hidden or takes_fn { b.check_unwind() }
                     x
                 }
@@ -670,7 +771,14 @@ call_inst :: fn(b: ^Body, span: source.Span, d: ?u32, callee: lir.Callee, args: 
                 }
             }
         }
-        .Perform(eff, op) => b.perform(span, &eff, op, vals.items, tys.items, if x? = d => b.lf?.temps[x] else g.s.effects[eff.eff].ops[op].ret),
+        .Perform(eff, op) => b.perform(
+            span,
+            &eff,
+            op,
+            vals.items,
+            tys.items,
+            if x? = d => b.lf?.temps[x] else g.s.effects[eff.eff].ops[op].ret,
+        ),
     };
     if x? = d { b.set_temp(x, r) }
     ret := match callee {
@@ -678,7 +786,7 @@ call_inst :: fn(b: ^Body, span: source.Span, d: ?u32, callee: lir.Callee, args: 
         .Value(v) => match g.kind_of(b.type_of(v)) {
             .Fn(sig) => .FnPtr(sig) => sig.ret,
             _ => g.s.tys.unit(),
-        },
+        }
         .Perform(eff, op) => g.s.effects[eff.eff].ops[op].ret,
     };
     if g.kind_of(ret) is .Never { b.end(Ins(op: .Unreachable)) }
@@ -713,16 +821,22 @@ aggregate :: fn(b: ^Body, t: Ty, items: []const lir.Value) -> Val needs sema.Loa
     }
     s := b.temp_slot(t);
     parts := list((u64, u64));
-    for k, x in enumerate(items) { parts.push((if is_array => u64(k) * step else offs[k], g.size_of(b.type_of(x)))) }
-    if is_array => b.clear_tail(s, g.size_of(t), u64(items.len) * step) else b.clear_gaps(s, g.size_of(t), parts.items);
+    for k, x in enumerate(items) {
+        parts.push((if is_array => u64(k) * step else offs[k], g.size_of(b.type_of(x))))
+    }
+    if is_array => b.clear_tail(s, g.size_of(t), u64(items.len) * step)
+    else b.clear_gaps(s, g.size_of(t), parts.items);
     for k, x in enumerate(items) {
         xt := b.type_of(x);
-        if x is .Uninit(_) => b.leave_unspecified(xt, b.offset(s, parts[k].0)) else b.store_at(xt, s, b.val_now(x), parts[k].0)
+        if x is .Uninit(_) => b.leave_unspecified(xt, b.offset(s, parts[k].0))
+        else b.store_at(xt, s, b.val_now(x), parts[k].0)
     }
     .At(s)
 }
 
-clear_tail :: fn(b: ^Body, a: u32, size: u64, used: u64) needs Alloc { if used < size { b.zero_mem(b.offset(a, used), size - used) } }
+clear_tail :: fn(b: ^Body, a: u32, size: u64, used: u64) needs Alloc {
+    if used < size { b.zero_mem(b.offset(a, used), size - used) }
+}
 
 /// The array of type `t` with every element `v`.
 fill_array :: fn(b: ^Body, t: Ty, v: lir.Value) -> Val needs sema.Load {
@@ -748,7 +862,9 @@ fill_array :: fn(b: ^Body, t: Ty, v: lir.Value) -> Val needs sema.Load {
         for k in 0..n { b.store_at(elem, s, x, k * size) }
         return .At(s)
     }
-    b.count_loop(b.int(n.to(i64)), fn(k: u32) needs Alloc { b.store_at(elem, b.element(s, k, size), x) });
+    b.count_loop(b.int(n.to(i64)), fn(k: u32) needs Alloc {
+        b.store_at(elem, b.element(s, k, size), x)
+    });
     .At(s)
 }
 
@@ -779,7 +895,9 @@ block_inst :: fn(b: ^Body, at: usize, l: u32, body: []const lir.Inst) needs sema
         for x in b.lf?.loops {
             if x.brk is l and x.cont is not l {
                 sc := new_scope(.Loop(x.label, b.labels[x.brk], b.labels[x.cont]), at);
-                for k in 0..body.len { if body[k].op is .Loop(_, _) { sc.loop_ = (&body[k]).addr() } }
+                for k in 0..body.len {
+                    if body[k].op is .Loop(_, _) { sc.loop_ = (&body[k]).addr() }
+                }
                 b.scopes.push(sc);
                 scoped = true
             }

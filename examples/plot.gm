@@ -25,7 +25,14 @@ math :: import "std/math"
 stats :: import "std/stats"
 str :: import "std/str"
 
-COLORS :: [_]image.Color(image.rgb(200, 40, 40), image.rgb(30, 90, 200), image.rgb(30, 150, 60), image.rgb(220, 140, 0), image.rgb(130, 50, 170))
+COLORS :: [_]image.Color(
+    image.rgb(200, 40, 40),
+    image.rgb(30, 90, 200),
+    image.rgb(30, 150, 60),
+    image.rgb(220, 140, 0),
+    image.rgb(130, 50, 170),
+)
+
 COLOR_NAMES :: [_]string("red", "blue", "green", "orange", "purple")
 GRID :: image.rgba(0, 0, 0, 40)
 MARGIN: i64 : 20
@@ -64,7 +71,8 @@ read_table :: fn(text: string) -> ReadError!Table needs Alloc {
     line: usize = 2;
     while row? = try r.next() {
         for i, field in enumerate(row) {
-            x := str.parse_float(f64, str.trim(field)) or return !.NotNumber(line: line, column: i + 1);
+            x := str.parse_float(f64, str.trim(field))
+                or return !.NotNumber(line: line, column: i + 1);
             if i < t.columns.len { t.columns[i].push(x) }
         }
         line += 1
@@ -86,7 +94,11 @@ axis :: fn(lo, hi: f64) -> Axis {
     span := if hi > lo => hi - lo else 1.0;
     raw := span / 5.0;
     p := math.pow(10.0, math.floor(math.log10(raw)));
-    step := if raw / p < 1.5 => p else if raw / p < 3.5 => 2.0 * p else if raw / p < 7.5 => 5.0 * p else 10.0 * p;
+    step :=
+        if raw / p < 1.5 => p
+        else if raw / p < 3.5 => 2.0 * p
+        else if raw / p < 7.5 => 5.0 * p
+        else 10.0 * p;
     Axis(lo: math.floor(lo / step) * step, hi: math.ceil(hi / step) * step, step: step)
 }
 
@@ -102,8 +114,10 @@ draw :: fn(t: ^const Table, width, height: usize) -> image.Error!image.Image nee
     w := width.sat(i64) - 2 * MARGIN;
     h := height.sat(i64) - 2 * MARGIN;
     // Pixel coordinates of a data point.
-    px :: fn(x: f64) -> i64 => MARGIN + ((x - ax.lo) / (ax.hi - ax.lo) * (w - 1).to(f64)).round(i64);
-    py :: fn(y: f64) -> i64 => MARGIN + h - 1 - ((y - ay.lo) / (ay.hi - ay.lo) * (h - 1).to(f64)).round(i64);
+    px :: fn(x: f64) -> i64 =>
+        MARGIN + ((x - ax.lo) / (ax.hi - ax.lo) * (w - 1).to(f64)).round(i64);
+    py :: fn(y: f64) -> i64 =>
+        MARGIN + h - 1 - ((y - ay.lo) / (ay.hi - ay.lo) * (h - 1).to(f64)).round(i64);
     gx := ax.lo;
     while gx <= ax.hi + ax.step / 2.0 {
         img.line(px(gx), MARGIN, px(gx), MARGIN + h - 1, GRID);
@@ -137,7 +151,10 @@ legend :: fn(t: ^const Table) needs Err {
 }
 
 main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
-    opts := [_]cli.Opt(cli.Opt(long: "width", value: "N", help: "image width"), cli.Opt(long: "height", value: "N", help: "image height"));
+    opts := [_]cli.Opt(
+        cli.Opt(long: "width", value: "N", help: "image width"),
+        cli.Opt(long: "height", value: "N", help: "image height"),
+    );
     size := [_]usize(480, 320);
     output: ?string = null;
     for a in cli.parse(Env.args()[1..], opts[..]) {
@@ -172,7 +189,8 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
     t := read_table(text) or e => {
         match e {
             .Csv(p) => eprint("plot: malformed CSV: {}\n", p),
-            .NotNumber(at) => eprint("plot: line {}, column {}: not a number\n", at.line, at.column),
+            .NotNumber(at) =>
+                eprint("plot: line {}, column {}: not a number\n", at.line, at.column),
             .TooLittle => eprint("plot: need at least two columns and two rows\n"),
         }
         return 1
@@ -222,10 +240,10 @@ test "draw" {
     defer t.deinit();
     img := ok(draw(&t, 60, 60));
     defer img.deinit();
-    expect_eq(img.get(30, 20), image.BLACK);                 // the frame's top edge
-    expect_eq(img.get(20, 39), COLORS[0]);                   // series a starts bottom left
-    expect_eq(img.get(20, 20), COLORS[1]);                   // series b starts top left
-    expect_eq(img.get(5, 5), image.WHITE);                   // the margin
+    expect_eq(img.get(30, 20), image.BLACK); // the frame's top edge
+    expect_eq(img.get(20, 39), COLORS[0]);   // series a starts bottom left
+    expect_eq(img.get(20, 20), COLORS[1]);   // series b starts top left
+    expect_eq(img.get(5, 5), image.WHITE);   // the margin
     expect(read_table("x,y\n1,2\n3,oops\n") is !.NotNumber(line: 3, column: 2));
     expect(read_table("x\n1\n2\n") is !.TooLittle)
 }

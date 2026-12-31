@@ -56,7 +56,11 @@ host_from_env :: fn(optimized: bool) -> string!Toolchain needs Alloc + Env + Fs 
 
 /// The toolchain given the values of `CC`, `CFLAGS` and `LDFLAGS` (`null` when unset).
 from_vars :: fn(cc, cflags, ldflags: ?string) -> string!Toolchain needs Alloc {
-    t := Toolchain(cc: words_of(DEFAULT_CC, null), cflags: empty_slice(string), ldflags: empty_slice(string));
+    t := Toolchain(
+        cc: words_of(DEFAULT_CC, null),
+        cflags: empty_slice(string),
+        ldflags: empty_slice(string),
+    );
     if c? = cc {
         words := split_words(c) or e => { return !str.format("cannot read CC: {}", e) };
         if words.len > 0 { t.cc = words.items }
@@ -84,11 +88,21 @@ for_target :: fn(triple: string) -> string!Toolchain needs Alloc + Env + Fs {
             while end > 0 and (sdk[end - 1] is '/' or sdk[end - 1] is '\\') { end -= 1 }
             root := sdk[0..end];
             t := try from_vars(null, env_var("CFLAGS"), env_var("LDFLAGS"));
-            t.cc = words_of(str.format("{}/bin/clang", root), str.format("--sysroot={}/share/wasi-sysroot", root));
+            t.cc = words_of(
+                str.format("{}/bin/clang", root),
+                str.format("--sysroot={}/share/wasi-sysroot", root),
+            );
             return with_target_arg(t, triple)
         }
     }
-    for_triple(triple, cc, env_var("CFLAGS"), env_var("LDFLAGS"), load.program_on_path(str.format("{}-gcc", triple)), load.program_on_path("clang"))
+    for_triple(
+        triple,
+        cc,
+        env_var("CFLAGS"),
+        env_var("LDFLAGS"),
+        load.program_on_path(str.format("{}-gcc", triple)),
+        load.program_on_path("clang"),
+    )
 }
 
 /// Adds `--target=<triple>` (or `-target <triple>` for `zig cc`) to `t.cc` when it is clang
@@ -122,13 +136,15 @@ with_target_arg :: fn(t: Toolchain, triple: string) -> Toolchain needs Alloc {
 ///
 /// Whether the resulting compiler really produces code for `triple` is checked by
 /// `target_for`.
-for_triple :: fn(triple: string, cc, cflags, ldflags: ?string, have_gcc, have_clang: bool) -> string!Toolchain needs Alloc {
+for_triple :: fn(
+    triple: string,
+    cc, cflags, ldflags: ?string,
+    have_gcc, have_clang: bool,
+) -> string!Toolchain needs Alloc {
     if triple.len is 0 or has_white_space(triple) {
         return !str.format("`{}` is not a target triple (such as `aarch64-linux-gnu`)", triple)
     }
-    if c? = cc {
-        return with_target_arg(try from_vars(c, cflags, ldflags), triple)
-    }
+    if c? = cc { return with_target_arg(try from_vars(c, cflags, ldflags), triple) }
     t := try from_vars(null, cflags, ldflags);
     gcc := str.format("{}-gcc", triple);
     if have_gcc {
@@ -136,7 +152,10 @@ for_triple :: fn(triple: string, cc, cflags, ldflags: ?string, have_gcc, have_cl
     } else if have_clang {
         t.cc = words_of("clang", str.format("--target={}", triple))
     } else {
-        return !str.format("no C compiler for the target `{}`: `{}-gcc` and `clang` are not on PATH; install a cross compiler or set CC", triple, triple)
+        return !str.format(
+            "no C compiler for the target `{}`: `{}-gcc` and `clang` are not on PATH; install a cross compiler or set CC",
+            triple, triple,
+        )
     }
     t
 }
@@ -158,7 +177,10 @@ has_white_space :: fn(s: string) -> bool {
 
 /// Whether this is the plain system compiler (`cc` with no extra options), or a compiler
 /// the driver chose for the host (`host_from_env`), which compile for the host.
-is_default :: fn(t: ^const Toolchain) -> bool => (t.host or (t.cc.len is 1 and t.cc[0] is DEFAULT_CC)) and t.cflags.len is 0 and t.ldflags.len is 0
+is_default :: fn(t: ^const Toolchain) -> bool =>
+    (t.host or (t.cc.len is 1 and t.cc[0] is DEFAULT_CC))
+        and t.cflags.len is 0
+        and t.ldflags.len is 0
 
 /// `t` with the flags of gamma.toml placed before those of the environment.
 with_manifest_flags :: fn(t: Toolchain, cflags, ldflags: []const string) -> Toolchain needs Alloc {
@@ -190,8 +212,12 @@ pub target :: fn(t: ^Toolchain) -> string!load.Target needs Alloc + Proc {
 /// (its architecture, operating system and byte order).
 target_for :: fn(t: ^Toolchain, triple: string) -> string!load.Target needs Alloc + Proc {
     defs := parse_macros(try with_int128(t, try macros(t)));
-    tg := target_from_defs(&defs) or e => { return !str.format("the C compiler `{}` {}", display(t), e) };
-    check_triple_defs(triple, &defs, tg) or e => { return !str.format("the C compiler `{}` {}", display(t), e) };
+    tg := target_from_defs(&defs) or e => {
+        return !str.format("the C compiler `{}` {}", display(t), e)
+    };
+    check_triple_defs(triple, &defs, tg) or e => {
+        return !str.format("the C compiler `{}` {}", display(t), e)
+    };
     tg
 }
 
@@ -224,7 +250,10 @@ macros :: fn(t: ^const Toolchain) -> string!string needs Alloc + Proc {
         return !str.format("cannot run the C compiler `{}`: {}", display(t), io.describe(e))
     };
     if not process.success(out.status) {
-        return !str.format("cannot ask the C compiler `{}` for its target:\n{}", display(t), string(out.err.items))
+        return !str.format(
+            "cannot ask the C compiler `{}` for its target:\n{}",
+            display(t), string(out.err.items),
+        )
     }
     string(out.out.items)
 }
@@ -254,7 +283,9 @@ pub runner_for :: fn(exe: string) -> string!List(string) needs Alloc + Env {
 /// current directory (and everything below it) and the environment variables. Its stack for
 /// WebAssembly frames is made large enough that the program's own stack (whose overflow
 /// the program reports) runs out first.
-WASI_RUNNER :: [7]string("wasmtime", "run", "--dir=.", "-S", "inherit-env", "-W", "max-wasm-stack=268435456")
+WASI_RUNNER :: [7]string(
+    "wasmtime", "run", "--dir=.", "-S", "inherit-env", "-W", "max-wasm-stack=268435456",
+)
 
 /// `stderr` of a WebAssembly module run by Wasmtime without the report Wasmtime adds when
 /// the module traps, which follows the program's own report of the trap (the module traps
@@ -268,7 +299,11 @@ pub strip_wasm_trap_report :: fn(stderr: string) -> string {
 
 /// Checks that the compiler whose predefined macros are `defs` produces code for the
 /// target triple `triple`. The error completes the sentence "the C compiler … ".
-check_triple_defs :: fn(triple: string, defs: ^const hash_map.HashMap(string, string), tg: load.Target) -> string!() needs Alloc {
+check_triple_defs :: fn(
+    triple: string,
+    defs: ^const hash_map.HashMap(string, string),
+    tg: load.Target,
+) -> string!() needs Alloc {
     parts := list(string);
     for p in str.split(triple, "-") { parts.push(p) }
     arch := parts[0];
@@ -319,17 +354,28 @@ check_triple_defs :: fn(triple: string, defs: ^const hash_map.HashMap(string, st
             // 32-bit Arm: `arm…` or `thumb…` and a version (`armv7a`, `thumbv7em`,
             // `thumbv8m.main`), with `eb` at the end when big-endian.
             if not (arch.starts_with("arm") or arch.starts_with("thumb")) {
-                return !str.format("cannot be checked against `{}`: unknown architecture `{}`", triple, arch)
+                return !str.format(
+                    "cannot be checked against `{}`: unknown architecture `{}`",
+                    triple, arch,
+                )
             }
             m1 = "__arm__";
             big = arch.ends_with("eb")
         }
     }
     if defs.get(m1) is null and (m2.len is 0 or defs.get(m2) is null) {
-        return !str.format("does not target the architecture of `{}` (it does not define {})", triple, m1)
+        return !str.format(
+            "does not target the architecture of `{}` (it does not define {})",
+            triple, m1,
+        )
     }
     if big is tg.little_endian {
-        return !str.format("targets a {}-endian machine, but `{}` is {}-endian", if tg.little_endian => "little" else "big", triple, if big => "big" else "little")
+        return !str.format(
+            "targets a {}-endian machine, but `{}` is {}-endian",
+            if tg.little_endian => "little" else "big",
+            triple,
+            if big => "big" else "little",
+        )
     }
     os_name: string = "";
     os_macro: string = "";
@@ -391,7 +437,9 @@ target_from_macros :: fn(macros: string) -> string!load.Target needs Alloc {
     target_from_defs(&defs)
 }
 
-target_from_defs :: fn(defs: ^const hash_map.HashMap(string, string)) -> string!load.Target needs Alloc {
+target_from_defs :: fn(
+    defs: ^const hash_map.HashMap(string, string),
+) -> string!load.Target needs Alloc {
     num :: fn(m: string) -> ?u64 {
         v := defs.get(m) or return null;
         if str.contains(v, "_") { return null }
@@ -458,17 +506,13 @@ target_from_defs :: fn(defs: ^const hash_map.HashMap(string, string)) -> string!
 
 /// The error of a toolchain choice, or "" when it succeeded.
 toolchain_error :: fn(r: string!Toolchain) -> string {
-    _ = r or e => {
-        return e
-    };
+    _ = r or e => { return e };
     ""
 }
 
 /// The error of a triple check, or "" when it succeeded.
 triple_error :: fn(r: string!()) -> string {
-    r or e => {
-        return e
-    };
+    r or e => { return e };
     ""
 }
 
@@ -476,11 +520,24 @@ test "a compiler chosen for the host is not asked for its target" {
     ar := arena.new();
     defer ar.deinit();
     with ar.allocator() {
-        cc := Toolchain(cc: words_of(DEFAULT_CC, null), cflags: empty_slice(string), ldflags: empty_slice(string));
+        cc := Toolchain(
+            cc: words_of(DEFAULT_CC, null),
+            cflags: empty_slice(string),
+            ldflags: empty_slice(string),
+        );
         expect(is_default(&cc));
-        named := Toolchain(cc: words_of(OPTIMIZING_CC, null), cflags: empty_slice(string), ldflags: empty_slice(string));
+        named := Toolchain(
+            cc: words_of(OPTIMIZING_CC, null),
+            cflags: empty_slice(string),
+            ldflags: empty_slice(string),
+        );
         expect(not is_default(&named));
-        chosen := Toolchain(cc: words_of(OPTIMIZING_CC, null), cflags: empty_slice(string), ldflags: empty_slice(string), host: true);
+        chosen := Toolchain(
+            cc: words_of(OPTIMIZING_CC, null),
+            cflags: empty_slice(string),
+            ldflags: empty_slice(string),
+            host: true,
+        );
         expect(is_default(&chosen));
         flagged := with_manifest_flags(chosen, words_of("-m32", null), empty_slice(string));
         expect(not is_default(&flagged))
@@ -504,7 +561,9 @@ test "a target triple picks the cross compiler" {
         expect_eq(clang.cc.len, 2);
         expect_eq(clang.cc[0], "clang");
         expect_eq(clang.cc[1], "--target=s390x-linux-gnu");
-        expect(toolchain_error(for_triple("s390x-linux-gnu", null, null, null, false, false)).len > 0);
+        expect(
+            toolchain_error(for_triple("s390x-linux-gnu", null, null, null, false, false)).len > 0,
+        );
         expect(toolchain_error(for_triple("a b", null, null, null, true, true)).len > 0)
     }
 }
@@ -518,7 +577,10 @@ test "CC names the compiler for the target" {
             return
         };
         expect_eq(c.cc[1], "--target=aarch64-linux-gnu");
-        named := for_triple("aarch64-linux-gnu", "clang --target=x86_64-linux-gnu", null, null, false, false) or e => {
+        named := for_triple(
+            "aarch64-linux-gnu",
+            "clang --target=x86_64-linux-gnu", null, null, false, false,
+        ) or e => {
             expect_eq(e, "");
             return
         };

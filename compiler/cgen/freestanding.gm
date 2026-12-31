@@ -5,8 +5,10 @@
 /// `gm_start`, which every export of a freestanding program calls first: the program has no
 /// `main` to prepare its constants and the build mode before the first call. A WASI module
 /// with exports has one as well, which its `main` calls too.
-gen_start :: fn(g: ^const Gen) -> string needs Alloc =>
-    str.format("static void gm_start(void) {{\n    static int started;\n    if (started) return;\n    started = 1;\n    gm_debug = {};\n    gm_init_consts();\n}}\n", if g.opts.debug => 1 else 0)
+gen_start :: fn(g: ^const Gen) -> string needs Alloc => str.format(
+    "static void gm_start(void) {{\n    static int started;\n    if (started) return;\n    started = 1;\n    gm_debug = {};\n    gm_init_consts();\n}}\n",
+    if g.opts.debug => 1 else 0,
+)
 
 /// `gm_trap_hook_call`, which the runtime calls on a trap in a freestanding program with a
 /// `#trap_hook` (§3.7.1): it builds the message and the `SourceLocation` and calls the hook.
@@ -20,7 +22,8 @@ gen_trap_hook :: fn(g: ^Gen) -> Unsup!string needs sema.Load {
     loc_size := g.ty.size(loc_ty);
     loc_align := g.ty.align(loc_ty).max(1);
     offs := g.ty.offsets(loc_ty);
-    loc_arg: string = if g.ty.by_ref(loc_ty) => "loc" else str.format("GM_LD({}, loc)", g.ty.cty(loc_ty));
+    loc_arg: string =
+        if g.ty.by_ref(loc_ty) => "loc" else str.format("GM_LD({}, loc)", g.ty.cty(loc_ty));
     name := g.fn_name(hook);
     s := list(u8);
     s.write("static _Noreturn void gm_trap_hook_call(const uint8_t *msg, size_t len, const char *file, uint32_t line, uint32_t col) {{\n");
@@ -31,20 +34,41 @@ gen_trap_hook :: fn(g: ^Gen) -> Unsup!string needs sema.Load {
         s.write("    gm_safe_frame_cap fc_m, fc_f;\n");
         s.write("    uint64_t cm = msg ? gm_safe_stack_push(&fc_m, (void *)msg, len) : 0;\n");
         s.write("    {} m; memset(&m, 0, sizeof m);\n", msg_c);
-        s.write("    gm_safe_val_store_ptr(m.b, m.c, {}, 0, (gm_sptr){{(uintptr_t)msg, cm}});\n", mw);
+        s.write(
+            "    gm_safe_val_store_ptr(m.b, m.c, {}, 0, (gm_sptr){{(uintptr_t)msg, cm}});\n",
+            mw,
+        );
         s.write("    GM_ST(uintptr_t, m.b + {}, (uintptr_t)len);\n", p);
         s.write("    {} loc; memset(&loc, 0, sizeof loc);\n", loc_c);
-        s.write("    if (file != NULL) {{ size_t fl = strlen(file); uint64_t cf = gm_safe_stack_push(&fc_f, (void *)file, fl); gm_safe_val_store_ptr(loc.b, loc.c, {}, {}, (gm_sptr){{(uintptr_t)file, cf}}); GM_ST(uintptr_t, loc.b + {} + {}, (uintptr_t)fl); }}\n", lw, offs[0], offs[0], p);
-        s.write("    GM_ST(uint32_t, loc.b + {}, line);\n    GM_ST(uint32_t, loc.b + {}, col);\n", offs[1], offs[2]);
+        s.write(
+            "    if (file != NULL) {{ size_t fl = strlen(file); uint64_t cf = gm_safe_stack_push(&fc_f, (void *)file, fl); gm_safe_val_store_ptr(loc.b, loc.c, {}, {}, (gm_sptr){{(uintptr_t)file, cf}}); GM_ST(uintptr_t, loc.b + {} + {}, (uintptr_t)fl); }}\n",
+            lw, offs[0], offs[0], p,
+        );
+        s.write(
+            "    GM_ST(uint32_t, loc.b + {}, line);\n    GM_ST(uint32_t, loc.b + {}, col);\n",
+            offs[1], offs[2],
+        );
         loc_pass := if g.ty.by_ref(loc_ty) => "&loc" else "loc";
         s.write("    {}(m, {});\n    __builtin_trap();\n}}\n", name, loc_pass);
         return s.items
     }
     s.write("    {} m;\n    memset(&m, 0, sizeof m);\n", msg_c);
-    s.write("    {{ const void *mp = msg; uintptr_t ml = len; memcpy((uint8_t *)&m, &mp, sizeof mp); memcpy((uint8_t *)&m + {}, &ml, sizeof ml); }}\n", p);
-    s.write("    uint8_t loc[{}] __attribute__((aligned({})));\n    memset(loc, 0, sizeof loc);\n", loc_size.max(1), loc_align);
-    s.write("    if (file != NULL) {{ const void *fp = file; uintptr_t fl = strlen(file); memcpy(loc + {}, &fp, sizeof fp); memcpy(loc + {} + {}, &fl, sizeof fl); }}\n", offs[0], offs[0], p);
-    s.write("    GM_ST(uint32_t, loc + {}, line);\n    GM_ST(uint32_t, loc + {}, col);\n", offs[1], offs[2]);
+    s.write(
+        "    {{ const void *mp = msg; uintptr_t ml = len; memcpy((uint8_t *)&m, &mp, sizeof mp); memcpy((uint8_t *)&m + {}, &ml, sizeof ml); }}\n",
+        p,
+    );
+    s.write(
+        "    uint8_t loc[{}] __attribute__((aligned({})));\n    memset(loc, 0, sizeof loc);\n",
+        loc_size.max(1), loc_align,
+    );
+    s.write(
+        "    if (file != NULL) {{ const void *fp = file; uintptr_t fl = strlen(file); memcpy(loc + {}, &fp, sizeof fp); memcpy(loc + {} + {}, &fl, sizeof fl); }}\n",
+        offs[0], offs[0], p,
+    );
+    s.write(
+        "    GM_ST(uint32_t, loc + {}, line);\n    GM_ST(uint32_t, loc + {}, col);\n",
+        offs[1], offs[2],
+    );
     s.write("    {}(m, {});\n    __builtin_trap();\n}}\n", name, loc_arg);
     s.items
 }
@@ -57,7 +81,10 @@ pub check_export_names :: fn(p: ^Prog, rt: string, code: string) -> Unsup!() nee
     for k, sym in enumerate(p.s.exports.items) {
         if idents.get(sym) is not null {
             return !Unsup(
-                message: str.format("the exported name `{}` is also a name of the compiled program's runtime; choose another", sym),
+                message: str.format(
+                    "the exported name `{}` is also a name of the compiled program's runtime; choose another",
+                    sym,
+                ),
                 span: p.s.fns[p.s.export_fns[k]].span,
             )
         }

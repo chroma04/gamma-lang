@@ -20,9 +20,7 @@ str :: import "std/str"
 USAGE :: "usage: sitegen --out <dir> [--root <repo dir>]"
 
 /// An error that ends the run, with the text to report.
-Failure :: struct {
-    message: string,
-}
+Failure :: struct { message: string }
 
 main :: fn() needs Alloc + Env + Err + Fs + Out {
     a := arena.new();
@@ -66,7 +64,10 @@ run :: fn() -> Failure!bool needs Alloc + Env + Err + Fs + Out {
     print("wrote {} pages to {}\n", built.pages, out_dir);
     for p in built.code_pipes { eprint("{}\n", p) }
     if built.code_pipes.len > 0 {
-        eprint("{} table rows with `|` inside code: write it as `\\|` to keep it in the cell\n", built.code_pipes.len)
+        eprint(
+            "{} table rows with `|` inside code: write it as `\\|` to keep it in the cell\n",
+            built.code_pipes.len,
+        )
     }
     problems := check.check_site(out_dir);
     for p in problems { eprint("{}\n", p) }
@@ -82,13 +83,15 @@ Built :: struct {
 }
 
 /// A failure with the path it concerns and what went wrong.
-failed :: fn(path, what: string) -> Failure needs Alloc => Failure(message: str.format("{}: {}", path, what))
+failed :: fn(path, what: string) -> Failure needs Alloc =>
+    Failure(message: str.format("{}: {}", path, what))
 
 /// Writes `text` to `out/rel`, creating directories.
 write_file :: fn(out, rel: string, text: string) -> Failure!() needs Alloc + Fs {
     path := check.join(out, rel);
     if slash? = str.rfind(path, "/") {
-        fs.make_dir_all(path[0..slash]) or _ => return !failed(path[0..slash], "cannot create the directory")
+        fs.make_dir_all(path[0..slash])
+            or _ => return !failed(path[0..slash], "cannot create the directory")
     }
     fs.write_all(path, text) or _ => return !failed(path, "cannot write the file")
 }
@@ -116,7 +119,9 @@ markdown_sources :: fn(root: string) -> List(string) needs Alloc + Fs {
 
 /// The title of a page: its first level-1 heading, else its first heading, else the file stem.
 page_title :: fn(src: string, rendered: markdown.Rendered) -> string {
-    for h in rendered.headings { if h.level is 1 { return h.text } }
+    for h in rendered.headings {
+        if h.level is 1 { return h.text }
+    }
     if first? = rendered.headings.items.first() { return first.text }
     stem := src;
     while stem.ends_with(".md") { stem = stem[0..stem.len - 3] }
@@ -133,7 +138,8 @@ build :: fn(root, out: string) -> Failure!Built needs Alloc + Fs {
     for rel in check.walk(static_dir) {
         dest := check.join(out, check.join("assets", rel));
         if slash? = str.rfind(dest, "/") {
-            fs.make_dir_all(dest[0..slash]) or _ => return !failed(dest[0..slash], "cannot create the directory")
+            fs.make_dir_all(dest[0..slash])
+                or _ => return !failed(dest[0..slash], "cannot create the directory")
         }
         from := check.join(static_dir, rel);
         fs.copy(from, dest) or _ => return !failed(from, "cannot copy the file")
@@ -153,7 +159,12 @@ build :: fn(root, out: string) -> Failure!Built needs Alloc + Fs {
         for line in rendered.code_pipe_lines {
             code_pipes.push(str.format("{}:{}: a `|` inside code splits the table cell", src, line))
         }
-        docs.push(pages.Doc(src: src, target: target, rendered: rendered, title: page_title(src, rendered)))
+        docs.push(pages.Doc(
+            src: src,
+            target: target,
+            rendered: rendered,
+            title: page_title(src, rendered),
+        ))
     }
     site := pages.site(docs.items);
     count: usize = 0;

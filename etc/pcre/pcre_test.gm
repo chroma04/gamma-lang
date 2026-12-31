@@ -50,7 +50,7 @@ test "find_all, count, split" {
     expect_eq(words.count("one two  three"), 3);
     empty := compile(`x*`)!;
     defer empty.deinit();
-    expect_eq(empty.count("aé"), 3)                     // before a, before é, at the end
+    expect_eq(empty.count("aé"), 3) // before a, before é, at the end
 }
 
 test "replace" {

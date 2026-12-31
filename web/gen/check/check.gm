@@ -26,11 +26,7 @@ collect :: fn(root, rel: string, files: ^List(string)) needs Alloc + Fs {
     for name in names {
         child := join(rel, name);
         info := Fs.stat(join(root, child)) or continue;
-        if info.kind is .Dir {
-            collect(root, child, files)
-        } else {
-            files.push(child)
-        }
+        if info.kind is .Dir { collect(root, child, files) } else { files.push(child) }
     }
 }
 
@@ -63,11 +59,7 @@ normalize :: fn(path: string) -> ?string needs Alloc {
     defer parts.deinit();
     for seg in str.split(path, "/") {
         if seg in ("", ".") { continue }
-        if seg is ".." {
-            _ = parts.pop() or return null
-        } else {
-            parts.push(seg)
-        }
+        if seg is ".." { _ = parts.pop() or return null } else { parts.push(seg) }
     }
     str.join(parts.items, "/")
 }
@@ -134,7 +126,9 @@ pub check_site :: fn(out: string) -> List(string) needs Alloc + Fs {
 
 /// The ids and names defined by the page `target` (cached).
 anchors_of :: fn(cache: ^List(Anchors), out, target: string) -> []const string needs Alloc + Fs {
-    for a in cache { if a.path is target { return a.ids.items } }
+    for a in cache {
+        if a.path is target { return a.ids.items }
+    }
     text := read_text(join(out, target));
     ids := attr_values(text, "id");
     ids.extend(attr_values(text, "name").items);
@@ -143,7 +137,9 @@ anchors_of :: fn(cache: ^List(Anchors), out, target: string) -> []const string n
 }
 
 contains :: fn(items: []const string, s: string) -> bool {
-    for x in items { if x is s { return true } }
+    for x in items {
+        if x is s { return true }
+    }
     false
 }
 

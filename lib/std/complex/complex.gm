@@ -48,7 +48,8 @@ pub sub :: fn(T: type, a, b: Complex(T)) -> Complex(T) where Float(T) =>
     Complex(T)(re: a.re - b.re, im: a.im - b.im)
 
 /// The negation `-a`.
-pub neg :: fn(T: type, a: Complex(T)) -> Complex(T) where Float(T) => Complex(T)(re: -a.re, im: -a.im)
+pub neg :: fn(T: type, a: Complex(T)) -> Complex(T) where Float(T) =>
+    Complex(T)(re: -a.re, im: -a.im)
 
 /// The product `a * b`.
 pub mul :: fn(T: type, a, b: Complex(T)) -> Complex(T) where Float(T) =>
@@ -71,7 +72,8 @@ pub div :: fn(T: type, a, b: Complex(T)) -> Complex(T) where Float(T) {
 }
 
 /// The complex conjugate `re - im·i`.
-pub conj :: fn(T: type, z: Complex(T)) -> Complex(T) where Float(T) => Complex(T)(re: z.re, im: -z.im)
+pub conj :: fn(T: type, z: Complex(T)) -> Complex(T) where Float(T) =>
+    Complex(T)(re: z.re, im: -z.im)
 
 /// The magnitude √(re² + im²), without overflow or underflow in intermediate steps:
 /// infinite if either part is, else NaN if either part is.
@@ -97,8 +99,7 @@ pub arg :: fn(z: Complex(f64)) -> f64 => math.atan2(z.im, z.re)
 
 /// The number with magnitude `r` and argument `theta`: `r*cos(theta) +
 /// r*sin(theta)*i`.
-pub from_polar :: fn(r, theta: f64) -> Complex(f64) =>
-    mk(r * math.cos(theta), r * math.sin(theta))
+pub from_polar :: fn(r, theta: f64) -> Complex(f64) => mk(r * math.cos(theta), r * math.sin(theta))
 
 /// The exponential `e^z`. On the real axis it is exact (`exp(x + 0i)` has the
 /// imaginary part of `z`), and a part whose true value is finite is not lost to
@@ -135,9 +136,7 @@ pub log :: fn(z: Complex(f64)) -> Complex(f64) {
     x := z.re;
     y := z.im;
     m := math.hypot(x, y);
-    if m > 0.5 and m < 2.0 {
-        return mk(0.5 * math.log1p((x - 1.0) * (x + 1.0) + y * y), arg(z))
-    }
+    if m > 0.5 and m < 2.0 { return mk(0.5 * math.log1p((x - 1.0) * (x + 1.0) + y * y), arg(z)) }
     mk(math.log(m), arg(z))
 }
 
@@ -211,6 +210,7 @@ pub cos :: fn(z: Complex(f64)) -> Complex(f64) => cosh(mk(-z.im, z.re))
 // Constants and helpers
 
 EPS: f64 : 0x1p-52
+
 RECIP_EPS: f64 : 0x1p52
 SQRT_3_EPS: f64 : 2.5809568279517849e-8
 SQRT_6_EPS_4: f64 : 9.1250603749721418e-9

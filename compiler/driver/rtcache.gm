@@ -48,10 +48,23 @@ compiler_version :: fn(tc: ^const Toolchain) -> ?string needs Alloc + Proc {
 /// a name starting with `prefix`; compiled now if it is not there. `compiler` is the
 /// compiler's `compiler_version`. `null` if there is no cache, no version, or the object
 /// cannot be made.
-runtime_object :: fn(tc: ^const Toolchain, flags: []const string, source: string, prefix: string, compiler: ?string) -> ?string needs Alloc + Clock + Env + Fs + Proc + Rand {
+runtime_object :: fn(
+    tc: ^const Toolchain,
+    flags: []const string,
+    source: string,
+    prefix: string,
+    compiler: ?string,
+) -> ?string needs Alloc + Clock + Env + Fs + Proc + Rand {
     dir := pkg.cache_dir() or return null;
     version := compiler or return null;
-    key := cache_key([6]string("gammac", source, str.join(tc.cc, "\0"), str.join(tc.cflags, "\0"), str.join(flags, "\0"), version)[..]);
+    key := cache_key([6]string(
+        "gammac",
+        source,
+        str.join(tc.cc, "\0"),
+        str.join(tc.cflags, "\0"),
+        str.join(flags, "\0"),
+        version,
+    )[..]);
     stem := str.format("{}-{}", prefix, key);
     obj := load.join(dir, str.format("{}.o", stem));
     if load.is_file(obj) {
@@ -81,7 +94,8 @@ runtime_object :: fn(tc: ^const Toolchain, flags: []const string, source: string
 }
 
 /// A file name in `dir` no other process or thread uses.
-private_name :: fn(dir, stem, ext: string) -> string needs Alloc + Rand => pkg.private_file(dir, stem, ext)
+private_name :: fn(dir, stem, ext: string) -> string needs Alloc + Rand =>
+    pkg.private_file(dir, stem, ext)
 
 /// Puts the private file `from` in the cache as `to`, a name that stands for its contents,
 /// and gives null if neither ends up there. A `to` that exists already is the same file,
@@ -143,7 +157,12 @@ CachedProgram :: struct {
 /// optional `ext`), sparing any used within `recent_secs` seconds, and removes stale
 /// `.tmp-` leftovers over an hour old. When `drop_c` is true, also removes companion `.c`
 /// files of pruned `.o` entries.
-prune_dir :: fn(dir, prefix, ext: string, keep: usize, recent_secs: i64, drop_c: bool) needs Alloc + Clock + Fs {
+prune_dir :: fn(
+    dir, prefix, ext: string,
+    keep: usize,
+    recent_secs: i64,
+    drop_c: bool,
+) needs Alloc + Clock + Fs {
     now := Clock.wall();
     stale := now - 3600 * NS_PER_SECOND;
     items := list(CachedProgram);
@@ -168,10 +187,18 @@ prune_dir :: fn(dir, prefix, ext: string, keep: usize, recent_secs: i64, drop_c:
 
 /// The entries of `objs` beyond the `keep` most recently used, older than `recent_secs`
 /// before `now`.
-entries_to_prune :: fn(objs: []CachedProgram, now: i64, keep: usize, recent_secs: i64) -> []const string needs Alloc {
+entries_to_prune :: fn(
+    objs: []CachedProgram,
+    now: i64,
+    keep: usize,
+    recent_secs: i64,
+) -> []const string needs Alloc {
     out := list(string);
     if objs.len <= keep { return out.items }
-    objs.sort_by(fn(a, b: ^const CachedProgram) -> bool => a.modified < b.modified or (a.modified is b.modified and a.path < b.path));
+    objs.sort_by(
+        fn(a, b: ^const CachedProgram) -> bool =>
+            a.modified < b.modified or (a.modified is b.modified and a.path < b.path),
+    );
     recent := now - recent_secs * NS_PER_SECOND;
     for i in 0..(objs.len - keep) {
         if objs[i].modified >= recent { break }
@@ -197,7 +224,14 @@ KEPT_UNITS :: 4000
 /// cached file for its `#line` directives (see `cgen.resolve_lines`). `.NoCache` if there
 /// is no cache or no compiler version; `.Failed` (reported) if a unit does not compile.
 /// An object made ahead (`adopt_object`) is taken instead of compiling its unit.
-unit_objects :: fn(tc: ^const Toolchain, flags: []const string, sources: []const string, compiler: ?string, jobs: usize, line_paths: bool) -> UnitObjects needs Alloc + Clock + Env + Err + Fs + Proc + Rand + Sys {
+unit_objects :: fn(
+    tc: ^const Toolchain,
+    flags: []const string,
+    sources: []const string,
+    compiler: ?string,
+    jobs: usize,
+    line_paths: bool,
+) -> UnitObjects needs Alloc + Clock + Env + Err + Fs + Proc + Rand + Sys {
     dir := pkg.cache_dir() or return .NoCache;
     version := compiler or return .NoCache;
     pkg.make_cache_dirs(dir) or return .NoCache;
@@ -270,7 +304,9 @@ test "unit objects used in the last day are kept" {
         objs := list(CachedProgram);
         // Two objects more than are kept: an old one, and the rest used just now.
         objs.push(CachedProgram(modified: 0, path: "old.o"));
-        for i in 0..(KEPT_UNITS + 1) { objs.push(CachedProgram(modified: now - i64(i), path: "new.o")) }
+        for i in 0..(KEPT_UNITS + 1) {
+            objs.push(CachedProgram(modified: now - i64(i), path: "new.o"))
+        }
         pruned := units_to_prune(objs.items, now);
         expect_eq(pruned.len, 1);
         expect_eq(pruned[0], "old.o");
@@ -329,7 +365,11 @@ gcc_major :: fn(version: ?string) -> u32 {
         } else if c is ')' {
             depth = depth -| 1
         } else if seen and depth is 0 {
-            if c in '0'..='9' { major = major *| 10 +| u32(c - '0') } else if c is not ' ' or major > 0 { break }
+            if c in '0'..='9' {
+                major = major *| 10 +| u32(c - '0')
+            } else if c is not ' ' or major > 0 {
+                break
+            }
         }
     }
     major
@@ -342,11 +382,26 @@ is_clang :: fn(version: ?string) -> bool {
 }
 
 test "the major version of gcc" {
-    expect_eq(gcc_major("cc (Ubuntu 13.3.0-6ubuntu2~24.04) 13.3.0\nCopyright (C) 2023 Free Software Foundation, Inc.\n"), 13);
-    expect_eq(gcc_major("gcc (GCC) 15.2.1 20250813 (Red Hat 15.2.1-1)\nCopyright (C) 2025 Free Software Foundation, Inc.\n"), 15);
-    expect_eq(gcc_major("x86_64-w64-mingw32-gcc (GCC) 12-win32\nCopyright (C) 2022 Free Software Foundation, Inc.\n"), 12);
-    expect_eq(gcc_major("aarch64-none-linux-gnu-gcc (Arm GNU Toolchain 14.2.Rel1 (Build arm-14.52)) 14.2.1 20241119\nCopyright (C) 2024 Free Software Foundation, Inc.\n"), 14);
-    expect_eq(gcc_major("Ubuntu clang version 18.1.3 (1ubuntu1)\nTarget: x86_64-pc-linux-gnu\n"), 0);
+    expect_eq(
+        gcc_major("cc (Ubuntu 13.3.0-6ubuntu2~24.04) 13.3.0\nCopyright (C) 2023 Free Software Foundation, Inc.\n"),
+        13,
+    );
+    expect_eq(
+        gcc_major("gcc (GCC) 15.2.1 20250813 (Red Hat 15.2.1-1)\nCopyright (C) 2025 Free Software Foundation, Inc.\n"),
+        15,
+    );
+    expect_eq(
+        gcc_major("x86_64-w64-mingw32-gcc (GCC) 12-win32\nCopyright (C) 2022 Free Software Foundation, Inc.\n"),
+        12,
+    );
+    expect_eq(
+        gcc_major("aarch64-none-linux-gnu-gcc (Arm GNU Toolchain 14.2.Rel1 (Build arm-14.52)) 14.2.1 20241119\nCopyright (C) 2024 Free Software Foundation, Inc.\n"),
+        14,
+    );
+    expect_eq(
+        gcc_major("Ubuntu clang version 18.1.3 (1ubuntu1)\nTarget: x86_64-pc-linux-gnu\n"),
+        0,
+    );
     expect_eq(gcc_major(null), 0)
 }
 

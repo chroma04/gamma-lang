@@ -100,7 +100,7 @@ write_string :: fn(out: ^List(u8), s: string) needs Alloc {
             '\n' => out.extend("\\n"),
             '\t' => out.extend("\\t"),
             '\r' => out.extend("\\r"),
-            _ => if c < 0x20 or c is 0x7f => out.write("\\u{:04x}", c) else out.push(c)
+            _ => if c < 0x20 or c is 0x7f => out.write("\\u{:04x}", c) else out.push(c),
         }
     }
     out.push('"')

@@ -116,7 +116,9 @@ make_frame :: fn(g: ^Gen, f: u32) -> ^Frame needs sema.Load {
         }
     };
     for l, d in enumerate(def.locals) {
-        if all or g.locals_shown() or g.captured.get((f, l.to(u32))) is not null { local(l, d.ty) } else {
+        if all or g.locals_shown() or g.captured.get((f, l.to(u32))) is not null {
+            local(l, d.ty)
+        } else {
             offs.push(NO_OFF);
             nodes.push(NO_OFF)
         }
@@ -128,8 +130,18 @@ make_frame :: fn(g: ^Gen, f: u32) -> ^Frame needs sema.Load {
     ret := NO_OFF;
     if all or g.parents[f] { ret = put(def.ret) }
     withs := hash_map.hash_map(u32, (u64, Ty));
-    if e? = def.body { for_each_with(e, fn(label: u32, t: Ty) needs Alloc { withs.put(label, (put(t), t)) }) }
-    new(Frame(size: size, align: al, locals: offs.items, nodes: nodes.items, ret: ret, withs: withs, all: all))
+    if e? = def.body {
+        for_each_with(e, fn(label: u32, t: Ty) needs Alloc { withs.put(label, (put(t), t)) })
+    }
+    new(Frame(
+        size: size,
+        align: al,
+        locals: offs.items,
+        nodes: nodes.items,
+        ret: ret,
+        withs: withs,
+        all: all,
+    ))
 }
 
 /// Calls `f` with the label and type of each `with` in `e` (not in nested functions).
@@ -185,9 +197,16 @@ fn_sym :: fn(g: ^Gen, f: u32) -> u32 needs Alloc {
             known := g.m.syms[s].sig;
             // One declaration may leave out what the function returns.
             short := known.len.min(sig.len);
-            if known.len > 0 and (known[..short] is not sig[..short] or known.len.max(sig.len) > short + 1) {
-                g.conflict = unsupported(def.span, str.format("the function `{}` of C with other types than elsewhere in the program or its runtime", link_name))
-            } else if sig.len > known.len { g.m.sign(s, sig) }
+            if known.len > 0
+                and (known[..short] is not sig[..short] or known.len.max(sig.len) > short + 1)
+            {
+                g.conflict = unsupported(def.span, str.format(
+                    "the function `{}` of C with other types than elsewhere in the program or its runtime",
+                    link_name,
+                ))
+            } else if sig.len > known.len {
+                g.m.sign(s, sig)
+            }
         }
     } else {
         s = g.m.add_sym(Sym(name: def.name, kind: .Code));
@@ -210,10 +229,18 @@ clone_sym :: fn(g: ^Gen, f, spec_: u32) -> u32 needs Alloc {
 /// The symbol of function `f` for a function pointer: a plain function is called as C calls,
 /// which for some types differs from how Gamma functions call each other.
 fn_addr_sym :: fn(g: ^Gen, f: u32) -> u32 needs Alloc {
-    if not g.is_plain(f) or g.prog.func(f).kind is .Foreign(_) or (if g.opts.safe => not g.has_c_entry(f) else g.same_in_c(f)) { return g.fn_sym(f) }
+    if not g.is_plain(f)
+        or g.prog.func(f).kind is .Foreign(_)
+        or (if g.opts.safe => not g.has_c_entry(f) else g.same_in_c(f))
+    {
+        return g.fn_sym(f)
+    }
     while g.c_syms.len <= usize(f) { g.c_syms.push(NONE) }
     if g.c_syms[f] is NONE {
-        g.c_syms[f] = g.m.add_sym(Sym(name: str.format("{} (C)", g.prog.func(f).name), kind: .Code));
+        g.c_syms[f] = g.m.add_sym(Sym(
+            name: str.format("{} (C)", g.prog.func(f).name),
+            kind: .Code,
+        ));
         g.queue.push(.Wrapper(f))
     }
     g.c_syms[f]
@@ -253,11 +280,17 @@ same_in_c :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
     for p in def.params {
         match g.rep_of(def.locals[p].ty) {
             .Unit => {}
-            .Scalar(mt) => if mt not in (.I64, .F32, .F64) or g.kind_of(def.locals[p].ty) is .Float(16) { return false }
+            .Scalar(mt) => if mt not in (.I64, .F32, .F64)
+                or g.kind_of(def.locals[p].ty) is .Float(16)
+            {
+                return false
+            }
             .Mem => return false,
         }
     }
-    if g.opts.arch is .Wasm and .Scalar(mt) = g.rep_of(def.ret) and mt not in (.I64, .F32, .F64) { return false }
+    if g.opts.arch is .Wasm and .Scalar(mt) = g.rep_of(def.ret) and mt not in (.I64, .F32, .F64) {
+        return false
+    }
     g.rep_of(def.ret) is not .Mem and g.kind_of(def.ret) is not .Float(16)
 }
 
@@ -282,18 +315,24 @@ c_passing :: fn(g: ^Gen, t: Ty, result: bool = false) -> Passing needs Alloc {
     size := g.size_of(t);
     if size is 0 { return .Nothing }
     if g.kind_of(t) is .Float(16) { return .Words(dupe([_]Word(Word(off: 0, mt: .F32, n: 2))[..])) }
-    if .Scalar(mt) = g.rep_of(t) { return .Words(dupe([_]Word(Word(off: 0, mt: mt, n: mt_size(mt)))[..])) }
+    if .Scalar(mt) = g.rep_of(t) {
+        return .Words(dupe([_]Word(Word(off: 0, mt: mt, n: mt_size(mt)))[..]))
+    }
     out := list(Word);
     if g.opts.arch is .A64 {
         if g.same_floats(t, 0, &out) and out.len > 0 and out.len <= 4 { return .Words(out.items) }
         if size > 16 { return .Address }
         out.clear();
-        for off in [_]u64(0, 8) { if off < size { out.push(Word(off: off, mt: .I64, n: (size - off).min(8))) } }
+        for off in [_]u64(0, 8) {
+            if off < size { out.push(Word(off: off, mt: .I64, n: (size - off).min(8))) }
+        }
         return .Words(out.items)
     }
     if g.opts.is_win64() {
         // A 128-bit integer comes back in an SSE register.
-        if result and g.kind_of(t) is .Int(_, 128) { return .Words(dupe([_]Word(Word(off: 0, mt: .V128, n: 16))[..])) }
+        if result and g.kind_of(t) is .Int(_, 128) {
+            return .Words(dupe([_]Word(Word(off: 0, mt: .V128, n: 16))[..]))
+        }
         if size not in (1, 2, 4, 8) { return .Address }
         out.push(Word(off: 0, mt: .I64, n: size));
         return .Words(out.items)
@@ -302,7 +341,9 @@ c_passing :: fn(g: ^Gen, t: Ty, result: bool = false) -> Passing needs Alloc {
         // A struct of one scalar is passed as that, and any other by its address.
         if g.kind_of(t) is .Int(_) {
             if result { return .Address }
-            return .Words(dupe([_]Word(Word(off: 0, mt: .I64, n: 8), Word(off: 8, mt: .I64, n: 8))[..]))
+            return .Words(dupe(
+                [_]Word(Word(off: 0, mt: .I64, n: 8), Word(off: 8, mt: .I64, n: 8))[..],
+            ))
         }
         mt := g.only_scalar(t) or return .Address;
         out.push(Word(off: 0, mt: mt, n: size));
@@ -315,7 +356,11 @@ c_passing :: fn(g: ^Gen, t: Ty, result: bool = false) -> Passing needs Alloc {
         off := u64(k) * 8;
         if off >= size { break }
         n := (size - off).min(8);
-        out.push(Word(off: off, mt: if cls[k] is not .Float => .I64 else if n <= 4 => .F32 else .F64, n: n))
+        out.push(Word(
+            off: off,
+            mt: if cls[k] is not .Float => .I64 else if n <= 4 => .F32 else .F64,
+            n: n,
+        ))
     }
     .Words(out.items)
 }
@@ -343,7 +388,7 @@ only_scalar :: fn(g: ^Gen, t: Ty) -> ?Mt needs Alloc {
                     if u? = def.bits { return g.only_scalar(u) }
                     for f in def.fields { tys.push(f.ty) }
                 }
-                .CUnion(fields) => for f in fields { tys.push(f.ty) },
+                .CUnion(fields) => for f in fields { tys.push(f.ty) }
                 .Union(_) => return null,
             }
             part(tys.items)
@@ -360,32 +405,44 @@ same_floats :: fn(g: ^Gen, t: Ty, off: u64, out: ^List(Word)) -> bool needs Allo
     match g.kind_of(t) {
         .Float(bits) => {
             w := Word(off: off, mt: if bits is 64 => .F64 else .F32, n: bits / 8);
-            for x in out { if x.n is not w.n { return false } }
+            for x in out {
+                if x.n is not w.n { return false }
+            }
             // The fields of a union are in the same place.
-            for x in out { if x.off is off { return true } }
+            for x in out {
+                if x.off is off { return true }
+            }
             out.push(w);
             out.len <= 4
         }
         .Array(len, elem, kind) where kind is not .Simd => {
-            for k in 0..len { if not g.same_floats(elem, off + k * g.size_of(elem), out) { return false } }
+            for k in 0..len {
+                if not g.same_floats(elem, off + k * g.size_of(elem), out) { return false }
+            }
             true
         }
         .Tuple(elems, _) => {
-            for k, e in enumerate(elems) { if not g.same_floats(e, off + offs[k], out) { return false } }
+            for k, e in enumerate(elems) {
+                if not g.same_floats(e, off + offs[k], out) { return false }
+            }
             true
         }
         .Adt(id, _) => match g.s.adts[id].kind {
             .Struct(def) => {
                 if def.bits is not null { return false }
-                for k, f in enumerate(def.fields) { if not g.same_floats(f.ty, off + offs[k], out) { return false } }
+                for k, f in enumerate(def.fields) {
+                    if not g.same_floats(f.ty, off + offs[k], out) { return false }
+                }
                 true
             }
             .CUnion(fields) => {
-                for f in fields { if not g.same_floats(f.ty, off, out) { return false } }
+                for f in fields {
+                    if not g.same_floats(f.ty, off, out) { return false }
+                }
                 true
             }
             .Union(_) => false,
-        },
+        }
         _ => false,
     }
 }
@@ -466,7 +523,11 @@ place_c :: fn(a: ^CArgs, g: ^Gen, t: Ty) -> CPlace needs Alloc {
         // Numbers and structs of floats are as in memory; others take whole words.
         tight := not a.rest and (f > 0 or g.rep_of(t) is .Scalar(_));
         size := g.size_of(t);
-        return .Packed(if tight => a.take(size, g.align_of(t)) else a.take((size + 7) / 8 * 8, g.align_of(t).max(8)), copy: false)
+        return .Packed(
+            if tight => a.take(size, g.align_of(t))
+            else a.take((size + 7) / 8 * 8, g.align_of(t).max(8)),
+            copy: false,
+        )
     }
     if .Words(ws) = how {
         (i, f) := count_words(ws);
@@ -478,7 +539,9 @@ place_c :: fn(a: ^CArgs, g: ^Gen, t: Ty) -> CPlace needs Alloc {
             return .Regs(ws, skip)
         }
         // On AArch64, no register is taken after one was too few.
-        if arm { if f > 0 { a.floats = 8 } else { a.ints = max } }
+        if arm {
+            if f > 0 { a.floats = 8 } else { a.ints = max }
+        }
     }
     n := (g.size_of(t) + 7) / 8;
     skip := wide and a.stack % 2 is 1;
@@ -500,20 +563,32 @@ classify :: fn(g: ^Gen, t: Ty, off: u64, cls: ^[2]CClass) -> bool needs Alloc {
     if off % g.align_of(t) is not 0 { return false }
     offs := g.s.layout(t).offsets;
     match g.kind_of(t) {
-        .Float(_) => { if cls[off / 8] is .None { cls[off / 8] = .Float } }
-        .Array(len, elem, kind) where kind is not .Simd => for k in 0..len { if not g.classify(elem, off + k * g.size_of(elem), cls) { return false } }
-        .Tuple(elems, _) => for k, e in enumerate(elems) { if not g.classify(e, off + offs[k], cls) { return false } }
+        .Float(_) => {
+            if cls[off / 8] is .None { cls[off / 8] = .Float }
+        }
+        .Array(len, elem, kind) where kind is not .Simd => for k in 0..len {
+            if not g.classify(elem, off + k * g.size_of(elem), cls) { return false }
+        }
+        .Tuple(elems, _) => for k, e in enumerate(elems) {
+            if not g.classify(e, off + offs[k], cls) { return false }
+        }
         .Adt(id, _) => match g.s.adts[id].kind {
             .Struct(def) => {
                 if u? = def.bits { return g.classify(u, off, cls) }
                 for k, f in enumerate(def.fields) {
-                    if (off + offs[k]) % g.align_of(f.ty) is not 0 or not g.classify(f.ty, off + offs[k], cls) { return false }
+                    if (off + offs[k]) % g.align_of(f.ty) is not 0
+                        or not g.classify(f.ty, off + offs[k], cls)
+                    {
+                        return false
+                    }
                 }
             }
-            .CUnion(fields) => for f in fields { if not g.classify(f.ty, off, cls) { return false } }
-            .Union(_) => for k in off / 8..(off + size + 7) / 8 { cls[k] = .Int },
+            .CUnion(fields) => for f in fields {
+                if not g.classify(f.ty, off, cls) { return false }
+            }
+            .Union(_) => for k in off / 8..(off + size + 7) / 8 { cls[k] = .Int }
         }
-        _ => for k in off / 8..(off + size + 7) / 8 { cls[k] = .Int },
+        _ => for k in off / 8..(off + size + 7) / 8 { cls[k] = .Int }
     }
     true
 }
@@ -529,7 +604,11 @@ push_words :: fn(b: ^Body, t: Ty, v: Val, how: Passing, out: ^List(u32)) needs A
         .Address => out.push(b.addr_of(t, v)),
         .Words(ws) => match v {
             .V(x) => {
-                out.push(if b.g.kind_of(t) is .Float(16) and is_float_mt(ws[0].mt) => b.add(Ins(op: .BitsToF, ty: .F32, a: x)) else x);
+                out.push(
+                    if b.g.kind_of(t) is .Float(16) and is_float_mt(ws[0].mt) =>
+                        b.add(Ins(op: .BitsToF, ty: .F32, a: x))
+                    else x,
+                );
                 if ws.len > 1 { out.push(b.cap_of(x)) }
             }
             .At(a0) => {
@@ -543,18 +622,36 @@ push_words :: fn(b: ^Body, t: Ty, v: Val, how: Passing, out: ^List(u32)) needs A
 
 /// The value of type `t` whose words are `got` (not `Address`). With `raw`, the bits past the
 /// width of an integer may be anything.
-from_words :: fn(b: ^Body, t: Ty, ws: []const Word, got: []const u32, raw: bool) -> Val needs Alloc => match b.g.rep_of(t) {
+from_words :: fn(
+    b: ^Body,
+    t: Ty,
+    ws: []const Word,
+    got: []const u32,
+    raw: bool,
+) -> Val needs Alloc => match b.g.rep_of(t) {
     .Unit => .Unit,
     .Scalar(mt) => {
         x := got[0];
-        if b.g.kind_of(t) is .Float(16) and is_float_mt(ws[0].mt) { return .V(b.add(Ins(op: .Ext, ty: .U16, a: b.add(Ins(op: .FToBits, ty: .F32, a: x))))) }
-        if raw and mt not in (.I64, .F32, .F64) { x = b.clean(t, b.add(Ins(op: .Ext, ty: mt, a: x))) }
+        if b.g.kind_of(t) is .Float(16) and is_float_mt(ws[0].mt) {
+            return .V(b.add(Ins(op: .Ext, ty: .U16, a: b.add(Ins(op: .FToBits, ty: .F32, a: x)))))
+        }
+        if raw and mt not in (.I64, .F32, .F64) {
+            x = b.clean(t, b.add(Ins(op: .Ext, ty: mt, a: x)))
+        }
         .V(if ws.len > 1 => b.pointer(x, got[1]) else x)
     }
     .Mem => {
         s := b.temp_slot(t);
         at := b.bare(s);
-        for k, w in enumerate(ws) { b.set_word(at, &ws[k], if raw and w.mt not in (.I64, .V128) and not is_float_mt(w.mt) => b.add(Ins(op: .Ext, ty: w.mt, a: got[k])) else got[k]) }
+        for k, w in enumerate(ws) {
+            b.set_word(
+                at,
+                &ws[k],
+                if raw and w.mt not in (.I64, .V128) and not is_float_mt(w.mt) =>
+                    b.add(Ins(op: .Ext, ty: w.mt, a: got[k]))
+                else got[k],
+            )
+        }
         .At(s)
     }
 }
@@ -584,25 +681,47 @@ invoke :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret: Ty) 
     res := NONE;
     many := if .Words(ws) = how => ws.len > 2 else false;
     if how is .Address or many { res = b.temp_slot(ret) }
-    if how is .Address { args.push(if not to.c => b.bare(res) else if g.opts.arch is .A64 => res | RESULT_ARG else if g.opts.arch is .Wasm => res | WORD32_ARG else b.bare(res)) }
+    if how is .Address {
+        args.push(
+            if not to.c => b.bare(res)
+            else if g.opts.arch is .A64 => res | RESULT_ARG
+            else if g.opts.arch is .Wasm => res | WORD32_ARG
+            else b.bare(res),
+        )
+    }
     if to.hidden {
         args.push(if to.env is NONE => b.int(0) else to.env);
         args.push(if to.cx is NONE => b.int(0) else to.cx);
         args.push(if to.inst is NONE => b.int(0) else to.inst)
     }
-    if to.c { b.c_args(vals, tys, to.fixed, &args) } else {
+    if to.c {
+        b.c_args(vals, tys, to.fixed, &args)
+    } else {
         for k in 0..vals.len {
             pass := g.passing(tys[k]);
             from := args.len;
             b.push_words(tys[k], vals[k], pass, &args);
-            if g.opts.arch is .Wasm and .Words(ws) = pass { for j, w in enumerate(ws) { args[from + j] |= type_flag(w.mt, false) } }
+            if g.opts.arch is .Wasm and .Words(ws) = pass {
+                for j, w in enumerate(ws) { args[from + j] |= type_flag(w.mt, false) }
+            }
         }
     }
     at := b.f.pool.len.to(u32);
     b.f.pool.extend(args.items);
     words: []const Word = if .Words(ws) = how => ws else empty_slice(Word);
-    first: Mt = if words.len is 0 or many => .None else if is_float_mt(words[0].mt) => words[0].mt else if to.c and g.opts.arch is .Wasm and type_flag(words[0].mt, true) is WORD32_ARG => .U32 else .I64;
-    call_ := Ins(op: .Call, ty: first, a: to.ptr, imm: if to.ptr is NONE => i64(to.sym) else 0, x: at, n: args.len.to(u32));
+    first: Mt =
+        if words.len is 0 or many => .None
+        else if is_float_mt(words[0].mt) => words[0].mt
+        else if to.c and g.opts.arch is .Wasm and type_flag(words[0].mt, true) is WORD32_ARG => .U32
+        else .I64;
+    call_ := Ins(
+        op: .Call,
+        ty: first,
+        a: to.ptr,
+        imm: if to.ptr is NONE => i64(to.sym) else 0,
+        x: at,
+        n: args.len.to(u32),
+    );
     if many {
         call_.b = res;
         call_.scale = words.len.to(u8);
@@ -616,7 +735,13 @@ invoke :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret: Ty) 
             if many { return .At(res) }
             got := list(u32);
             got.push(c);
-            if ws.len > 1 { got.push(b.add(Ins(op: .Res2, ty: if is_float_mt(ws[1].mt) => ws[1].mt else .I64, a: c))) }
+            if ws.len > 1 {
+                got.push(b.add(Ins(
+                    op: .Res2,
+                    ty: if is_float_mt(ws[1].mt) => ws[1].mt else .I64,
+                    a: c,
+                )))
+            }
             b.from_words(ret, ws, got.items, to.c)
         }
     }
@@ -626,11 +751,21 @@ invoke :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret: Ty) 
 float_of_size :: fn(n: u64) -> Mt => if n is 8 => .F64 else if n is 4 => .F32 else .U16
 
 /// Appends the arguments of a call of a C function; those from `fixed` on are variadic.
-c_args :: fn(b: ^Body, vals: []const Val, tys: []const Ty, fixed: usize, args: ^List(u32)) needs Alloc {
+c_args :: fn(
+    b: ^Body,
+    vals: []const Val,
+    tys: []const Ty,
+    fixed: usize,
+    args: ^List(u32),
+) needs Alloc {
     if b.g.opts.arch is .Wasm { return b.wasm_args(vals, tys, fixed, args) }
-    if fixed is not @max_value(usize) and b.g.opts.arch is .A64 and b.g.opts.os is .Windows { return b.word_args(vals, tys, args) }
+    if fixed is not @max_value(usize) and b.g.opts.arch is .A64 and b.g.opts.os is .Windows {
+        return b.word_args(vals, tys, args)
+    }
     to := CArgs(arch: b.g.opts.arch, os: b.g.opts.os);
-    for x in args { if x & RESULT_ARG is 0 { to.ints += 1 } }
+    for x in args {
+        if x & RESULT_ARG is 0 { to.ints += 1 }
+    }
     packed := list((usize, u64, bool));
     for k in 0..vals.len {
         to.rest = k >= fixed;
@@ -673,7 +808,9 @@ c_args :: fn(b: ^Body, vals: []const Val, tys: []const Ty, fixed: usize, args: ^
             s := b.temp_slot(tys[k]);
             b.store_at(tys[k], s, vals[k]);
             b.set_mem(.I64, area, s, at)
-        } else { b.store_at(tys[k], b.offset(area, at), vals[k]) }
+        } else {
+            b.store_at(tys[k], b.offset(area, at), vals[k])
+        }
     }
     for k in 0..words { args.push(b.get_mem(.I64, area, k * 8) | STACK_ARG) }
 }
@@ -695,12 +832,16 @@ word_args :: fn(b: ^Body, vals: []const Val, tys: []const Ty, args: ^List(u32)) 
                 if b.g.rep_of(t) is .Scalar(_) {
                     from := args.len;
                     b.push_words(t, vals[k], how, args);
-                    if is_float_mt(ws[0].mt) { args[from] = b.add(Ins(op: .FToBits, ty: ws[0].mt, a: args[from])) }
+                    if is_float_mt(ws[0].mt) {
+                        args[from] = b.add(Ins(op: .FToBits, ty: ws[0].mt, a: args[from]))
+                    }
                     continue
                 }
                 a := b.addr_of(t, vals[k]);
                 size := b.g.size_of(t);
-                for j in 0..(size + 7) / 8 { args.push(b.get_word(a, &Word(off: j * 8, mt: .I64, n: (size - j * 8).min(8)))) }
+                for j in 0..(size + 7) / 8 {
+                    args.push(b.get_word(a, &Word(off: j * 8, mt: .I64, n: (size - j * 8).min(8))))
+                }
             }
         }
     }
@@ -708,7 +849,13 @@ word_args :: fn(b: ^Body, vals: []const Val, tys: []const Ty, args: ^List(u32)) 
 
 /// The same in WebAssembly, where the variadic arguments follow each other in memory, whose
 /// address is the last argument.
-wasm_args :: fn(b: ^Body, vals: []const Val, tys: []const Ty, fixed: usize, args: ^List(u32)) needs Alloc {
+wasm_args :: fn(
+    b: ^Body,
+    vals: []const Val,
+    tys: []const Ty,
+    fixed: usize,
+    args: ^List(u32),
+) needs Alloc {
     g := b.g;
     one :: fn(k: usize) needs Alloc {
         t := tys[k];
@@ -739,7 +886,8 @@ wasm_args :: fn(b: ^Body, vals: []const Val, tys: []const Ty, fixed: usize, args
     area := b.slot_bytes(size.max(4), 16);
     for j, off in enumerate(offs.items) {
         t := tys[fixed + j];
-        if .V(x) = vals[fixed + j] and g.size_of(t) < 4 => b.set_mem(.U32, area, x, off) else b.store_at(t, area, vals[fixed + j], off)
+        if .V(x) = vals[fixed + j] and g.size_of(t) < 4 => b.set_mem(.U32, area, x, off)
+        else b.store_at(t, area, vals[fixed + j], off)
     }
     args.push(area | WORD32_ARG)
 }
@@ -747,7 +895,9 @@ wasm_args :: fn(b: ^Body, vals: []const Val, tys: []const Ty, fixed: usize, args
 /// How many integer and how many float registers `ws` takes.
 count_words :: fn(ws: []const Word) -> (usize, usize) {
     f: usize = 0;
-    for w in ws { if is_float_mt(w.mt) { f += 1 } }
+    for w in ws {
+        if is_float_mt(w.mt) { f += 1 }
+    }
     (ws.len - f, f)
 }
 
@@ -766,7 +916,9 @@ call_fn :: fn(b: ^Body, f: u32, vals: []const Val, tys: []const Ty) -> Val needs
         to.cx = b.cx;
         if p? = def.parent { to.env = b.frame_up(b.levels_to(p)) }
     }
-    r := if g.opts.safe and to.c => b.call_foreign(to, vals, tys, def.ret, b.span) else b.invoke(to, vals, tys, def.ret);
+    r :=
+        if g.opts.safe and to.c => b.call_foreign(to, vals, tys, def.ret, b.span)
+        else b.invoke(to, vals, tys, def.ret);
     if g.specs.clone_may_unwind(f, if spec_ is NONE => null else spec_) { b.check_unwind() }
     r
 }
@@ -783,7 +935,14 @@ levels_to :: fn(b: ^Body, p: u32) -> u32 {
 /// Calls the function at address `code`: with `hidden`, one that takes an environment and a
 /// context unless its address is marked as that of a plain function. (Such a function is called
 /// as C calls, but in a Safe build, as Gamma functions call each other.)
-call_ptr :: fn(b: ^Body, code, env, cx: u32, hidden: bool, vals: []const Val, tys: []const Ty, ret: Ty) -> Val needs Alloc {
+call_ptr :: fn(
+    b: ^Body,
+    code, env, cx: u32,
+    hidden: bool,
+    vals: []const Val,
+    tys: []const Ty,
+    ret: Ty,
+) -> Val needs Alloc {
     if not hidden { return b.invoke(Target(sym: NONE, ptr: code, c: true), vals, tys, ret) }
     // A value that both calls leave in the same place.
     rep := b.g.rep_of(ret);
@@ -795,7 +954,12 @@ call_ptr :: fn(b: ^Body, code, env, cx: u32, hidden: bool, vals: []const Val, ty
     if res is not NONE { b.store_at(ret, res, v) }
     b.goto(done);
     b.start(plain);
-    v2 := b.invoke(Target(sym: NONE, ptr: b.op_imm(.And, code, ~b.g.fn_mark()), c: not b.g.opts.safe), vals, tys, ret);
+    v2 := b.invoke(
+        Target(sym: NONE, ptr: b.op_imm(.And, code, ~b.g.fn_mark()), c: not b.g.opts.safe),
+        vals,
+        tys,
+        ret,
+    );
     if res is not NONE { b.store_at(ret, res, v2) }
     b.goto(done);
     b.start(done);
@@ -804,6 +968,7 @@ call_ptr :: fn(b: ^Body, code, env, cx: u32, hidden: bool, vals: []const Val, ty
 
 /// The kinds of nodes.
 NODE_LIT: i64 : 0
+
 NODE_DECL: i64 : 1
 NODE_NATIVE: i64 : 2
 
@@ -872,7 +1037,11 @@ find_node :: fn(b: ^Body, cx: u32, id: u32) -> u32 needs Alloc {
     b.end(Ins(op: .Br, a: hit, x: done, n: more));
     b.start(more);
     b.f.blocks[more].cold = true;
-    b.set_usize(v, b.call_rt("gm_find_outer", .I64, [_]u32(b.get_usize(cx, b.g.at.node_next), b.int(i64(id)))[..]));
+    b.set_usize(v, b.call_rt(
+        "gm_find_outer",
+        .I64,
+        [_]u32(b.get_usize(cx, b.g.at.node_next), b.int(i64(id)))[..],
+    ));
     b.goto(done);
     b.start(done);
     b.get_usize(v)
@@ -880,7 +1049,14 @@ find_node :: fn(b: ^Body, cx: u32, id: u32) -> u32 needs Alloc {
 
 /// Calls the function value at `c`, of type `t`: with its context, and the caller's handlers
 /// of the effects in its type.
-call_closure :: fn(b: ^Body, c: u32, t: Ty, vals: []const Val, tys: []const Ty, ret: Ty) -> Val needs sema.Load {
+call_closure :: fn(
+    b: ^Body,
+    c: u32,
+    t: Ty,
+    vals: []const Val,
+    tys: []const Ty,
+    ret: Ty,
+) -> Val needs sema.Load {
     cx := b.closure_context(c, t);
     r := b.call_ptr(b.get_usize(c), b.get_usize(c, b.g.at.word), cx, true, vals, tys, ret);
     b.check_unwind();
@@ -944,7 +1120,11 @@ add_fn :: fn(g: ^Gen, f: ^const Fn) needs Alloc {
 /// Translates function `f`, specialized for the handler `spec_` (`NONE`: none).
 lower_fn :: fn(g: ^Gen, f, spec_: u32) -> Unsup!() needs sema.Load {
     def := g.prog.func(f);
-    e := def.body or return !unsupported(def.span, str.format("the function `{}`, which has no body", def.name));
+    e := def.body
+        or return !unsupported(def.span, str.format(
+            "the function `{}`, which has no body",
+            def.name,
+        ));
     b := new_body(g, g.clone_sym(f, spec_));
     b.fid = f;
     b.def = def;
@@ -975,7 +1155,10 @@ lower_fn :: fn(g: ^Gen, f, spec_: u32) -> Unsup!() needs sema.Load {
     cost := g.prog.s.frame_cost(def.locals, def.body);
     if cost > sema.MAX_FRAME {
         // A frame that no stack can hold: every call overflows it.
-        b.do_rt("gm_frame_overflow", [_]u32(b.sym_addr(g.m.text(def.name)), b.int(cost.to(i64)))[..]);
+        b.do_rt(
+            "gm_frame_overflow",
+            [_]u32(b.sym_addr(g.m.text(def.name)), b.int(cost.to(i64)))[..],
+        );
         b.end(Ins(op: .Unreachable));
         g.add_fn(&b.f);
         return
@@ -1005,7 +1188,11 @@ lower_fn :: fn(g: ^Gen, f, spec_: u32) -> Unsup!() needs sema.Load {
     }
     for k, p in enumerate(def.params) {
         t := def.locals[p].ty;
-        if .At(a) = got[k] and g.passing(t) is .Address and fr.locals[p] is NO_OFF and (not g.opts.safe or b.nodes[p] is .None) {
+        if .At(a) = got[k]
+            and g.passing(t) is .Address
+            and fr.locals[p] is NO_OFF
+            and (not g.opts.safe or b.nodes[p] is .None)
+        {
             // Nothing writes a large parameter: it is read where the caller has it.
             b.locals[p] = .At(a);
             continue
@@ -1034,7 +1221,10 @@ set_up :: fn(b: ^Body, lf: ^const lir.Func) needs sema.Load {
             if fr.nodes[l] is not NO_OFF { b.nodes[l] = .Frame(fr.nodes[l]) }
         } else if l < objs.len and objs[l] {
             size := b.g.size_of(lf.locals[l].ty);
-            b.locals[l] = .Slot(b.f.new_slot(size.max(1), lir.object_align(8, size, b.g.align_of(lf.locals[l].ty))));
+            b.locals[l] = .Slot(b.f.new_slot(
+                size.max(1),
+                lir.object_align(8, size, b.g.align_of(lf.locals[l].ty)),
+            ));
             b.nodes[l] = .Slot(b.f.new_slot(NODE_CAP_SIZE, 8))
         } else {
             b.locals[l] = b.new_home(lf.locals[l].ty)
@@ -1081,7 +1271,11 @@ function_body :: fn(b: ^Body, lf: ^const lir.Func) needs sema.Load {
         b.leave();
         ws := b.g.passing(b.def?.ret);
         if .Words(w) = ws {
-            b.end(b.ret_ins(w, fn(k: usize) -> u32 needs Alloc => if is_float_mt(w[k].mt) => b.add(Ins(op: .Fconst, ty: w[k].mt)) else b.int(0)))
+            b.end(b.ret_ins(
+                w,
+                fn(k: usize) -> u32 needs Alloc =>
+                    if is_float_mt(w[k].mt) => b.add(Ins(op: .Fconst, ty: w[k].mt)) else b.int(0),
+            ))
         } else {
             b.end(Ins(op: .Ret, ty: .None))
         }
@@ -1150,11 +1344,15 @@ ret_ins :: fn(b: ^Body, w: []const Word, f: fn(k: usize) -> u32 needs Alloc) -> 
 // ---------------------------------------------------------------------------------
 
 /// The field of the exit in progress at offset `at`.
-unw :: fn(b: ^Body, mt: Mt, at: u64) -> u32 needs Alloc => b.add(Ins(op: .TlsLoad, ty: mt, x: b.g.m.extern("gm_unw", true), imm: at.to(i64)))
+unw :: fn(b: ^Body, mt: Mt, at: u64) -> u32 needs Alloc =>
+    b.add(Ins(op: .TlsLoad, ty: mt, x: b.g.m.extern("gm_unw", true), imm: at.to(i64)))
 
-set_unw :: fn(b: ^Body, mt: Mt, at: u64, v: u32) needs Alloc { _ = b.add(Ins(op: .TlsStore, ty: mt, x: b.g.m.extern("gm_unw", true), imm: at.to(i64), c: v)) }
+set_unw :: fn(b: ^Body, mt: Mt, at: u64, v: u32) needs Alloc {
+    _ = b.add(Ins(op: .TlsStore, ty: mt, x: b.g.m.extern("gm_unw", true), imm: at.to(i64), c: v))
+}
 
-new_scope :: fn(kind: ScopeKind, inst: ?usize = null) -> Scope needs Alloc => Scope(kind: kind, defers: list(Defer), rungs: list(u32), inst: inst)
+new_scope :: fn(kind: ScopeKind, inst: ?usize = null) -> Scope needs Alloc =>
+    Scope(kind: kind, defers: list(Defer), rungs: list(u32), inst: inst)
 
 /// The block of the ladder for the current place.
 ladder :: fn(b: ^Body) -> u32 needs Alloc {
@@ -1257,7 +1455,8 @@ defer_body :: fn(b: ^Body, d: Defer, unwinding: bool) needs sema.Load {
     if unwinding { b.copy_mem(b.unw_addr(), saved, b.g.at.unw_size) }
 }
 
-unw_addr :: fn(b: ^Body) -> u32 needs Alloc => b.add(Ins(op: .TlsAddr, x: b.g.m.extern("gm_unw", true)))
+unw_addr :: fn(b: ^Body) -> u32 needs Alloc =>
+    b.add(Ins(op: .TlsAddr, x: b.g.m.extern("gm_unw", true)))
 
 /// Gives the labels in `xs`, which is translated again, new blocks.
 relabel :: fn(b: ^Body, xs: []const lir.Inst) needs Alloc {
@@ -1296,7 +1495,9 @@ end_defers :: fn(b: ^Body) needs sema.Load {
 
 /// Whether a `return` runs no deferred statement.
 no_defers :: fn(b: ^const Body) -> bool {
-    for s in b.scopes { if s.kind is .Block and s.defers.len > 0 { return false } }
+    for s in b.scopes {
+        if s.kind is .Block and s.defers.len > 0 { return false }
+    }
     true
 }
 
@@ -1304,7 +1505,9 @@ no_defers :: fn(b: ^const Body) -> bool {
 /// if no deferred statement is on the way, else by the ladder. `is_err` (a value, or `NONE`) is
 /// set for a `return` of an error.
 exit_here :: fn(b: ^Body, kind: i64, label: u32, is_err: u32) needs Alloc {
-    if b.outline > 0 or not b.jump_there(kind, label, is_err is not NONE) { b.exit_to(kind, b.frame_addr, b.int(i64(label)), is_err) }
+    if b.outline > 0 or not b.jump_there(kind, label, is_err is not NONE) {
+        b.exit_to(kind, b.frame_addr, b.int(i64(label)), is_err)
+    }
 }
 
 /// Goes to the target of an exit in this function if it crosses nothing.
@@ -1316,7 +1519,9 @@ jump_there :: fn(b: ^Body, kind: i64, label: u32, may_err: bool) -> bool needs A
         while i > 0 and to is NONE {
             i -= 1;
             match b.scopes[i].kind {
-                .Loop(l, brk, again) => if l is label { to = if kind is EXIT_BREAK => brk else again }
+                .Loop(l, brk, again) => if l is label {
+                    to = if kind is EXIT_BREAK => brk else again
+                }
                 .With(l, end_) => if l is label and kind is EXIT_BREAK { to = end_ }
                 _ => {}
             }
@@ -1326,7 +1531,11 @@ jump_there :: fn(b: ^Body, kind: i64, label: u32, may_err: bool) -> bool needs A
     }
     for k in from..b.scopes.len {
         s := &b.scopes[k];
-        if s.kind is .Block { for d in s.defers { if not d.is_err or may_err { return false } } }
+        if s.kind is .Block {
+            for d in s.defers {
+                if not d.is_err or may_err { return false }
+            }
+        }
     }
     if to is NONE => b.finish() else b.goto(to);
     true
@@ -1350,7 +1559,9 @@ break_to :: fn(b: ^Body, l: u32) needs Alloc {
         if o.label is not l { continue }
         crossing := o.outline < b.outline;
         if not crossing {
-            for k in o.depth..b.scopes.len { if b.scopes[k].kind is .Block and b.scopes[k].defers.len > 0 { crossing = true } }
+            for k in o.depth..b.scopes.len {
+                if b.scopes[k].kind is .Block and b.scopes[k].defers.len > 0 { crossing = true }
+            }
         }
         if crossing {
             b.exit_to(EXIT_BREAK, b.frame_addr, b.int(i64(lir.exit_label(l))), NONE);
@@ -1377,7 +1588,11 @@ link_bt :: fn(b: ^Body, f: u32, prev: u32) needs Alloc {
     b.bt_slot = b.f.new_slot(b.g.at.bt_size, 8);
     r := b.slot_addr(b.bt_slot);
     b.set_usize(r, prev, b.g.at.bt_prev);
-    b.set_usize(r, if n? = b.g.prog.backtrace_name(f) => b.sym_addr(b.g.m.text(n)) else b.int(0), b.g.at.bt_fn);
+    b.set_usize(
+        r,
+        if n? = b.g.prog.backtrace_name(f) => b.sym_addr(b.g.m.text(n)) else b.int(0),
+        b.g.at.bt_fn,
+    );
     b.set_const(b.g.ptr_mt(), r, 0, b.g.at.bt_file);
     b.set_const(b.g.ptr_mt(), r, 0, b.g.at.bt_line);
     _ = b.add(Ins(op: .TlsStore, ty: b.g.ptr_mt(), x: b.g.m.extern("gm_bt_top", true), c: r))
@@ -1403,7 +1618,9 @@ leave :: fn(b: ^Body) needs Alloc {
     for h in b.locals {
         if .Slot(s) = h { b.fill(b.slot_addr(s), 0xDD, b.f.slots[s].size) }
     }
-    if fr? = b.frame { if fr.size > b.g.at.frame_size { b.fill(b.frame_addr, 0xDD, fr.size) } }
+    if fr? = b.frame {
+        if fr.size > b.g.at.frame_size { b.fill(b.frame_addr, 0xDD, fr.size) }
+    }
 }
 
 /// Sets `n` bytes at `a` to `v`.

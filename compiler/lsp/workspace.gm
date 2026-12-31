@@ -89,7 +89,12 @@ facts_of :: fn(a: ^Analysis, dir: string) -> ^ModuleFacts needs Alloc + Fs {
         for s in a.index.scopes {
             def := loc_of(a, s.def) or continue;
             if dir_of(def.path) is dir {
-                facts.locals.push(LocalName(label: dupe(s.item.label), def: def, from: s.from, to: s.to))
+                facts.locals.push(LocalName(
+                    label: dupe(s.item.label),
+                    def: def,
+                    from: s.from,
+                    to: s.to,
+                ))
             }
         }
         top := list(string);
@@ -105,7 +110,12 @@ facts_of :: fn(a: ^Analysis, dir: string) -> ^ModuleFacts needs Alloc + Fs {
     }
 }
 
-add_siblings :: fn(f: ^ModuleFacts, path: string, syms: []const ide.DocSymbol, group: []string) needs Alloc {
+add_siblings :: fn(
+    f: ^ModuleFacts,
+    path: string,
+    syms: []const ide.DocSymbol,
+    group: []string,
+) needs Alloc {
     for i in 0..syms.len {
         s := &syms[i];
         loc := Loc(path: path, lo: s.name_span.lo, hi: s.name_span.hi);
@@ -166,16 +176,16 @@ Entry :: struct {
     stamp: u64,
 }
 
-pub Workspace :: struct {
-    cache: hash_map.HashMap(string, Entry),
-}
+pub Workspace :: struct { cache: hash_map.HashMap(string, Entry) }
 
 workspace :: fn() -> Workspace needs Alloc => Workspace(cache: hash_map.hash_map(string, Entry))
 
 /// The `.gm` files of module directory `dir`, counting the open buffers (`overlays`) that
 /// stand in a file of that directory.
-module_files_in :: fn(dir: string, overlays: []const load.Overlay) -> List(string) needs Alloc + Fs =>
-    load.module_files_with(dir, overlays) or list(string)
+module_files_in :: fn(
+    dir: string,
+    overlays: []const load.Overlay,
+) -> List(string) needs Alloc + Fs => load.module_files_with(dir, overlays) or list(string)
 
 /// The most module directories looked at; larger trees are not searched further.
 MAX_DIRS :: 4000
@@ -233,7 +243,10 @@ package_roots :: fn(dir: string) -> List(string) needs Alloc + Fs {
 
 /// The module directories of the packages rooted at `roots`, including directories that
 /// so far exist only as unsaved buffers.
-module_dirs :: fn(roots: []const string, overlays: []const load.Overlay) -> List(string) needs Alloc + Fs {
+module_dirs :: fn(
+    roots: []const string,
+    overlays: []const load.Overlay,
+) -> List(string) needs Alloc + Fs {
     dirs := list(string);
     for r in roots { find_module_dirs(r, &dirs) }
     for o in overlays {
@@ -268,7 +281,11 @@ mentions :: fn(dir: string, name: string, overlays: []const load.Overlay) -> boo
 }
 
 /// The facts of the module in `dir`, analyzed now unless the cached ones are still valid.
-facts :: fn(ws: ^Workspace, dir: string, overlays: []const load.Overlay) -> ^ModuleFacts needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+facts :: fn(
+    ws: ^Workspace,
+    dir: string,
+    overlays: []const load.Overlay,
+) -> ^ModuleFacts needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     if e? = ws.cache.get(dir) {
         if stamp(e.dirs, overlays) is e.stamp { return e.facts }
     }
@@ -288,7 +305,12 @@ facts :: fn(ws: ^Workspace, dir: string, overlays: []const load.Overlay) -> ^Mod
 }
 
 /// Keeps the facts of an analysis of the module in `dir` that is current.
-store :: fn(ws: ^Workspace, dir: string, a: ^Analysis, overlays: []const load.Overlay) -> ^ModuleFacts needs Alloc + Env + Fs {
+store :: fn(
+    ws: ^Workspace,
+    dir: string,
+    a: ^Analysis,
+    overlays: []const load.Overlay,
+) -> ^ModuleFacts needs Alloc + Env + Fs {
     f := facts_of(a, dir);
     // The standard library is taken to stay as it is.
     std := load.canonical_path(load.std_root());

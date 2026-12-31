@@ -12,6 +12,7 @@ STEP: f64 : 0.36
 
 // Creature states.
 IDLE: u8 : 0
+
 CHASE: u8 : 1
 WINDUP: u8 : 2
 PAIN: u8 : 3
@@ -38,14 +39,62 @@ Breed :: struct {
 }
 
 breed :: fn(kind: u8) -> Breed => match kind {
-    0 => Breed(hp: 30, speed: 1.7, radius: 0.3, height: 0.8, melee: 10, reach: 0.95, bolt: 0, bolts: 0,
-        windup: 0.35, cooldown: 0.9, flinch: 0.7, sprite: SPR_HUSK),
-    1 => Breed(hp: 25, speed: 1.3, radius: 0.3, height: 0.8, melee: 0, reach: 0.0, bolt: 10, bolts: 1,
-        windup: 0.45, cooldown: 1.6, flinch: 0.6, sprite: SPR_GUNNER),
-    2 => Breed(hp: 140, speed: 1.1, radius: 0.4, height: 1.0, melee: 25, reach: 1.1, bolt: 16, bolts: 2,
-        windup: 0.6, cooldown: 2.2, flinch: 0.2, sprite: SPR_BRUTE),
-    _ => Breed(hp: 15, speed: 0.0, radius: 0.3, height: 0.6, melee: 0, reach: 0.0, bolt: 0, bolts: 0,
-        windup: 0.0, cooldown: 0.0, flinch: 0.0, sprite: SPR_BARREL),
+    0 => Breed(
+        hp: 30,
+        speed: 1.7,
+        radius: 0.3,
+        height: 0.8,
+        melee: 10,
+        reach: 0.95,
+        bolt: 0,
+        bolts: 0,
+        windup: 0.35,
+        cooldown: 0.9,
+        flinch: 0.7,
+        sprite: SPR_HUSK,
+    ),
+    1 => Breed(
+        hp: 25,
+        speed: 1.3,
+        radius: 0.3,
+        height: 0.8,
+        melee: 0,
+        reach: 0.0,
+        bolt: 10,
+        bolts: 1,
+        windup: 0.45,
+        cooldown: 1.6,
+        flinch: 0.6,
+        sprite: SPR_GUNNER,
+    ),
+    2 => Breed(
+        hp: 140,
+        speed: 1.1,
+        radius: 0.4,
+        height: 1.0,
+        melee: 25,
+        reach: 1.1,
+        bolt: 16,
+        bolts: 2,
+        windup: 0.6,
+        cooldown: 2.2,
+        flinch: 0.2,
+        sprite: SPR_BRUTE,
+    ),
+    _ => Breed(
+        hp: 15,
+        speed: 0.0,
+        radius: 0.3,
+        height: 0.6,
+        melee: 0,
+        reach: 0.0,
+        bolt: 0,
+        bolts: 0,
+        windup: 0.0,
+        cooldown: 0.0,
+        flinch: 0.0,
+        sprite: SPR_BARREL,
+    ),
 }
 
 Mob :: struct {
@@ -96,6 +145,7 @@ Puff :: struct {
 
 // Sounds the game asks for; the program plays them.
 SND_PISTOL: u8 : 0
+
 SND_SCATTER: u8 : 1
 SND_CLICK: u8 : 2
 SND_OUCH: u8 : 3
@@ -155,6 +205,7 @@ Player :: struct {
 
 // The state of play.
 PLAYING: u8 : 0
+
 DIED: u8 : 1
 CLEARED: u8 : 2
 
@@ -179,12 +230,43 @@ Game :: struct {
 }
 
 new_game :: fn(lv: Level, carry: ?Player) -> Game needs Alloc {
-    g := Game(level: lv, player: Player(x: lv.start_x, y: lv.start_y, angle: lv.start_angle, z: 0.0, view_z: EYE,
-        health: 100, armor: 0, cells: 50, shells: 0, has_scatter: false, weapon: 1, cooldown: 0.0, flash: 0.0,
-        hurt: 0.0, glow: 0.0, bob: 0.0, acid_timer: 0.0),
-        mobs: list(Mob), items: list(Item), shots: list(Shot), puffs: list(Puff), sounds: list(Sound),
-        rng: Rng(s: 0x5eed1234abcd), state: PLAYING, time: 0.0, kills: 0, total_kills: 0, found: 0,
-        total_items: 0, message: [48]u8(..0), message_len: 0, message_time: 0.0);
+    g := Game(
+        level: lv,
+        player: Player(
+            x: lv.start_x,
+            y: lv.start_y,
+            angle: lv.start_angle,
+            z: 0.0,
+            view_z: EYE,
+            health: 100,
+            armor: 0,
+            cells: 50,
+            shells: 0,
+            has_scatter: false,
+            weapon: 1,
+            cooldown: 0.0,
+            flash: 0.0,
+            hurt: 0.0,
+            glow: 0.0,
+            bob: 0.0,
+            acid_timer: 0.0,
+        ),
+        mobs: list(Mob),
+        items: list(Item),
+        shots: list(Shot),
+        puffs: list(Puff),
+        sounds: list(Sound),
+        rng: Rng(s: 0x5eed1234abcd),
+        state: PLAYING,
+        time: 0.0,
+        kills: 0,
+        total_kills: 0,
+        found: 0,
+        total_items: 0,
+        message: [48]u8(..0),
+        message_len: 0,
+        message_time: 0.0,
+    );
     if p? = carry {
         // Keep what the player carried out of the last level.
         g.player.health = p.health;
@@ -199,8 +281,20 @@ new_game :: fn(lv: Level, carry: ?Player) -> Game needs Alloc {
         z := g.level.cell_at(t.x, t.y).floor;
         if t.kind < T_MEDKIT {
             b := breed(t.kind);
-            g.mobs.push(Mob(kind: t.kind, x: t.x, y: t.y, z: z, hp: b.hp, state: IDLE, timer: g.rng.unit() * 0.25,
-                cooldown: 1.0, stride: 0.0, detour: 0.0, detour_time: 0.0, hurt: 0.0));
+            g.mobs.push(Mob(
+                kind: t.kind,
+                x: t.x,
+                y: t.y,
+                z: z,
+                hp: b.hp,
+                state: IDLE,
+                timer: g.rng.unit() * 0.25,
+                cooldown: 1.0,
+                stride: 0.0,
+                detour: 0.0,
+                detour_time: 0.0,
+                hurt: 0.0,
+            ));
             if t.kind is not T_BARREL { g.total_kills += 1 }
         } else {
             g.items.push(Item(kind: t.kind, x: t.x, y: t.y, z: z, taken: false));
@@ -251,7 +345,9 @@ update :: fn(g: ^Game, input: Input, dt: f64) needs Alloc {
         inside :: fn(x: f64, y: f64, r: f64) -> bool {
             for cy in (y - r).floor(i64)..=(y + r).floor(i64) {
                 for cx in (x - r).floor(i64)..=(x + r).floor(i64) {
-                    if cx >= 0 and cy >= 0 and cx.to(u64) + cy.to(u64) * u64(w) is u64(cell) { return true }
+                    if cx >= 0 and cy >= 0 and cx.to(u64) + cy.to(u64) * u64(w) is u64(cell) {
+                        return true
+                    }
                 }
             }
             false
@@ -309,7 +405,11 @@ move_player :: fn(g: ^Game, input: Input, dt: f64) needs Alloc {
     // Pick up what lies here.
     for i in 0..g.items.len {
         it := &g.items[i];
-        if not it.taken and it.kind < T_LAMP and (it.x - p.x).abs() < 0.5 and (it.y - p.y).abs() < 0.5 {
+        if not it.taken
+            and it.kind < T_LAMP
+            and (it.x - p.x).abs() < 0.5
+            and (it.y - p.y).abs() < 0.5
+        {
             if g.take(it.kind) {
                 it.taken = true;
                 g.found += 1;
@@ -327,28 +427,28 @@ take :: fn(g: ^Game, kind: u8) -> bool {
             if p.health >= 100 { return false }
             p.health = (p.health + 25).min(100);
             g.say("Picked up a medkit.")
-        },
+        }
         11 => {
             if p.cells >= 200 { return false }
             p.cells = (p.cells + 20).min(200);
             g.say("Picked up energy cells.")
-        },
+        }
         12 => {
             if p.shells >= 50 { return false }
             p.shells = (p.shells + 8).min(50);
             g.say("Picked up shells.")
-        },
+        }
         13 => {
             if p.armor >= 150 { return false }
             p.armor = (p.armor + 50).min(150);
             g.say("Picked up armor.")
-        },
+        }
         14 => {
             p.has_scatter = true;
             p.shells = (p.shells + 8).min(50);
             p.weapon = 2;
             g.say("You got the scattergun!")
-        },
+        }
         _ => return false,
     }
     true
@@ -386,7 +486,9 @@ use :: fn(g: ^Game) needs Alloc {
         cy := (p.y + dy * t).floor(i64);
         c := g.level.cell(cx, cy);
         if c.door is not 0 {
-            if g.level.toggle_door(usize(c.door - 1)) { g.play(SND_DOOR, cx.to(f64) + 0.5, cy.to(f64) + 0.5) }
+            if g.level.toggle_door(usize(c.door - 1)) {
+                g.play(SND_DOOR, cx.to(f64) + 0.5, cy.to(f64) + 0.5)
+            }
             return
         }
         if c.exit is not 0 {
@@ -461,10 +563,22 @@ hitscan :: fn(g: ^Game, angle: f64, damage: i32) needs Alloc {
     hz := p.z + p.view_z - 0.1;
     if i? = best {
         m := g.mobs[i];
-        g.puffs.push(Puff(x: p.x + dx * (best_t - 0.2), y: p.y + dy * (best_t - 0.2), z: m.z + 0.45, age: 0.0, size: 0.25));
+        g.puffs.push(Puff(
+            x: p.x + dx * (best_t - 0.2),
+            y: p.y + dy * (best_t - 0.2),
+            z: m.z + 0.45,
+            age: 0.0,
+            size: 0.25,
+        ));
         g.damage_mob(i, damage)
     } else {
-        g.puffs.push(Puff(x: p.x + dx * (wall - 0.05), y: p.y + dy * (wall - 0.05), z: hz - 0.1, age: 0.0, size: 0.2))
+        g.puffs.push(Puff(
+            x: p.x + dx * (wall - 0.05),
+            y: p.y + dy * (wall - 0.05),
+            z: hz - 0.1,
+            age: 0.0,
+            size: 0.2,
+        ))
     }
 }
 
@@ -510,7 +624,9 @@ explode :: fn(g: ^Game, x: f64, y: f64, z: f64) needs Alloc {
         dx := m.x - x;
         dy := m.y - y;
         d := (dx * dx + dy * dy).sqrt();
-        if d < radius and g.level.sight(x, y, m.x, m.y) { g.damage_mob(i, (80.0 * (1.0 - d / radius)).round(i32)) }
+        if d < radius and g.level.sight(x, y, m.x, m.y) {
+            g.damage_mob(i, (80.0 * (1.0 - d / radius)).round(i32))
+        }
     }
 }
 
@@ -536,9 +652,11 @@ update_mobs :: fn(g: ^Game, dt: f64) needs Alloc {
                 g.mobs[i].timer -= dt;
                 if g.mobs[i].timer <= 0.0 {
                     g.mobs[i].timer = 0.25;
-                    if dist < 18.0 and g.state is PLAYING and g.level.sight(m.x, m.y, p.x, p.y) { g.wake(i) }
+                    if dist < 18.0 and g.state is PLAYING and g.level.sight(m.x, m.y, p.x, p.y) {
+                        g.wake(i)
+                    }
                 }
-            },
+            }
             1 => g.chase(i, b, dx, dy, dist, dt),
             2 => {
                 g.mobs[i].timer -= dt;
@@ -547,12 +665,12 @@ update_mobs :: fn(g: ^Game, dt: f64) needs Alloc {
                     g.mobs[i].state = CHASE;
                     g.mobs[i].cooldown = b.cooldown * (0.7 + 0.6 * g.rng.unit())
                 }
-            },
+            }
             3 => {
                 g.mobs[i].timer -= dt;
                 if g.mobs[i].timer <= 0.0 { g.mobs[i].state = CHASE }
-            },
-            _ => {},
+            }
+            _ => {}
         }
     }
 }
@@ -561,9 +679,7 @@ chase :: fn(g: ^Game, i: usize, b: Breed, dx: f64, dy: f64, dist: f64, dt: f64) 
     m := &g.mobs[i];
     m.cooldown -= dt;
     p := g.player;
-    if g.state is not PLAYING {
-        return
-    }
+    if g.state is not PLAYING { return }
     seen := g.level.sight(m.x, m.y, p.x, p.y);
     if m.cooldown <= 0.0 and seen {
         close := b.melee > 0 and dist < b.reach + PLAYER_RADIUS;
@@ -605,7 +721,10 @@ chase :: fn(g: ^Game, i: usize, b: Breed, dx: f64, dy: f64, dist: f64, dt: f64) 
         m.detour_time = 0.4 + g.rng.unit() * 0.6
     }
     // Opening a door in the way.
-    c := g.level.cell_at(m.x + math.cos(heading) * (b.radius + 0.3), m.y + math.sin(heading) * (b.radius + 0.3));
+    c := g.level.cell_at(
+        m.x + math.cos(heading) * (b.radius + 0.3),
+        m.y + math.sin(heading) * (b.radius + 0.3),
+    );
     if c.door is not 0 and g.level.doors[c.door - 1].open < 0.5 {
         _ = g.level.toggle_door(usize(c.door - 1))
     }
@@ -622,7 +741,9 @@ crowded :: fn(g: ^const Game, i: usize, x: f64, y: f64) -> bool {
         now_dx := o.x - g.mobs[i].x;
         now_dy := o.y - g.mobs[i].y;
         // Already overlapping creatures may move apart.
-        if dx * dx + dy * dy < gap * gap and dx * dx + dy * dy < now_dx * now_dx + now_dy * now_dy { return true }
+        if dx * dx + dy * dy < gap * gap and dx * dx + dy * dy < now_dx * now_dx + now_dy * now_dy {
+            return true
+        }
     }
     false
 }
@@ -639,8 +760,15 @@ strike :: fn(g: ^Game, i: usize, b: Breed, dx: f64, dy: f64, dist: f64) needs Al
     base := math.atan2(dy, dx);
     for k in 0..b.bolts {
         a := base + (f64(k) - f64(b.bolts - 1) * 0.5) * 0.12 + (g.rng.unit() - 0.5) * 0.06;
-        g.shots.push(Shot(x: m.x + math.cos(a) * 0.4, y: m.y + math.sin(a) * 0.4, z: m.z + b.height * 0.6,
-            dx: math.cos(a) * 7.0, dy: math.sin(a) * 7.0, damage: b.bolt, alive: true))
+        g.shots.push(Shot(
+            x: m.x + math.cos(a) * 0.4,
+            y: m.y + math.sin(a) * 0.4,
+            z: m.z + b.height * 0.6,
+            dx: math.cos(a) * 7.0,
+            dy: math.sin(a) * 7.0,
+            damage: b.bolt,
+            alive: true,
+        ))
     }
 }
 
@@ -653,11 +781,20 @@ update_shots :: fn(g: ^Game, dt: f64) needs Alloc {
         c := g.level.cell_at(s.x, s.y);
         if c.closed() or s.z < c.floor or s.z > c.ceil {
             s.alive = false;
-            g.puffs.push(Puff(x: s.x - s.dx * dt, y: s.y - s.dy * dt, z: s.z - 0.15, age: 0.0, size: 0.35));
+            g.puffs.push(Puff(
+                x: s.x - s.dx * dt,
+                y: s.y - s.dy * dt,
+                z: s.z - 0.15,
+                age: 0.0,
+                size: 0.35,
+            ));
             continue
         }
         p := g.player;
-        if (s.x - p.x).abs() < PLAYER_RADIUS + 0.1 and (s.y - p.y).abs() < PLAYER_RADIUS + 0.1 and g.state is PLAYING {
+        if (s.x - p.x).abs() < PLAYER_RADIUS + 0.1
+            and (s.y - p.y).abs() < PLAYER_RADIUS + 0.1
+            and g.state is PLAYING
+        {
             s.alive = false;
             dmg := s.damage;
             g.puffs.push(Puff(x: s.x, y: s.y, z: s.z - 0.15, age: 0.0, size: 0.35));

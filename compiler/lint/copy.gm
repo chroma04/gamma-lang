@@ -68,7 +68,9 @@ copy_block :: fn(sc: ^CopyScan, b: ^const tir.Block) needs Alloc {
         match st {
             .Let(local, init) => if x? = init {
                 seen := list(types.Ty);
-                if is_place(x) and holds_buffer(sc.s, sc.allocator, x.ty, &seen) { sc.candidates.put(local, x.span) }
+                if is_place(x) and holds_buffer(sc.s, sc.allocator, x.ty, &seen) {
+                    sc.candidates.put(local, x.span)
+                }
                 sc.copy_expr(x)
             }
             .Assign(place, value) => {
@@ -93,11 +95,7 @@ copy_block :: fn(sc: ^CopyScan, b: ^const tir.Block) needs Alloc {
 /// An assigned place: the whole local is replaced, a part of it changed.
 assign_target :: fn(sc: ^CopyScan, place: ^Expr) needs Alloc {
     if r? = rooted_local(sc.s, place) {
-        if r.whole {
-            sc.whole.put(r.local, true)
-        } else {
-            sc.change(r.local, place.span)
-        }
+        if r.whole { sc.whole.put(r.local, true) } else { sc.change(r.local, place.span) }
     } else {
         sc.copy_expr(place)
     }
@@ -210,7 +208,12 @@ rooted_local :: fn(s: ^const sema.Sema, p: ^Expr) -> ?Rooted => match p.kind {
 /// Whether a value of type `t` holds, by value, a struct with a mutable slice and the
 /// `Allocator` that resizes it: the elements of a buffer whose length and capacity live in
 /// the value itself.
-holds_buffer :: fn(s: ^sema.Sema, allocator: types.Ty, t: types.Ty, seen: ^List(types.Ty)) -> bool needs Alloc {
+holds_buffer :: fn(
+    s: ^sema.Sema,
+    allocator: types.Ty,
+    t: types.Ty,
+    seen: ^List(types.Ty),
+) -> bool needs Alloc {
     for x in seen {
         if x is t { return false }
     }

@@ -275,8 +275,11 @@ pub Filter :: struct {
 }
 
 /// A filter hiding output up to `marker` on both streams if `hide`.
-pub filter :: fn(marker: string, hide: bool) -> Filter needs Alloc =>
-    Filter(marker: marker, hiding: [HostStream]bool(..hide), pending: [HostStream]List(u8)(Out: list(u8), Err: list(u8)))
+pub filter :: fn(marker: string, hide: bool) -> Filter needs Alloc => Filter(
+    marker: marker,
+    hiding: [HostStream]bool(..hide),
+    pending: [HostStream]List(u8)(Out: list(u8), Err: list(u8)),
+)
 
 /// Writes `data` to the host's standard output or error, through the filter.
 host_write :: fn(m: ^Machine, to: HostStream, data: []const u8) needs Alloc + Err + Out {
@@ -360,7 +363,14 @@ machine :: fn(p: ^Prog, mode: Mode, args: []const string) -> Machine needs Alloc
     );
     m.scratch.chunks.push(make_fill(CHUNK, u8(0)));
     // Handle 0 is the empty context.
-    m.ctxs.push(CtxNode(parent: 0, effect_: types.EffectRef(eff: 0, args: empty_slice(types.GenericArg)), installed: .Native(.Out), with_frame: 0, with_label: 0, with_fr: null));
+    m.ctxs.push(CtxNode(
+        parent: 0,
+        effect_: types.EffectRef(eff: 0, args: empty_slice(types.GenericArg)),
+        installed: .Native(.Out),
+        with_frame: 0,
+        with_label: 0,
+        with_fr: null,
+    ));
     for _ in s.globals { m.globals.push(0) }
     m
 }
@@ -439,12 +449,15 @@ tmp_next :: fn(m: ^Machine, n: u64) -> []u8 needs Alloc {
 // Traps
 // ---------------------------------------------------------------------------------
 
-trap :: fn(m: ^const Machine, span: source.Span, message: string) -> Flow needs Alloc => .Trap(new(Trap(message: message, span: span, trace: list(TraceCall))))
+trap :: fn(m: ^const Machine, span: source.Span, message: string) -> Flow needs Alloc =>
+    .Trap(new(Trap(message: message, span: span, trace: list(TraceCall))))
 
 /// A construct the interpreter cannot run yet.
-unsupported :: fn(m: ^const Machine, span: source.Span, what: string) -> Flow needs Alloc => m.trap(span, str.format("internal error: not supported by the interpreter yet: {}", what))
+unsupported :: fn(m: ^const Machine, span: source.Span, what: string) -> Flow needs Alloc =>
+    m.trap(span, str.format("internal error: not supported by the interpreter yet: {}", what))
 
-mem_trap :: fn(m: ^const Machine, span: source.Span, e: MemError) -> Flow needs Alloc => m.trap(span, mem_message(e))
+mem_trap :: fn(m: ^const Machine, span: source.Span, e: MemError) -> Flow needs Alloc =>
+    m.trap(span, mem_message(e))
 
 // ---------------------------------------------------------------------------------
 // Running a program
@@ -463,7 +476,14 @@ pub Outcome :: enum {
 /// if it returns an error, which is first written to standard error as `error: …`). With
 /// `seed`, the seed decides the choices the run would otherwise make the same way every time
 /// (`threads.gm`, `sys.gm`).
-pub run_entry :: fn(p: ^Prog, entry: u32, mode: Mode, args: []const string, filter: ?^Filter, seed: ?u64) -> Outcome needs Host {
+pub run_entry :: fn(
+    p: ^Prog,
+    entry: u32,
+    mode: Mode,
+    args: []const string,
+    filter: ?^Filter,
+    seed: ?u64,
+) -> Outcome needs Host {
     with heap_allocator() {
         m := machine(p, mode, args);
         if sd? = seed {
@@ -475,15 +495,55 @@ pub run_entry :: fn(p: ^Prog, entry: u32, mode: Mode, args: []const string, filt
         run :: fn() -> Outcome needs Run {
             cx: u32 = 0;
             a := p.ambient;
-            if e? = a.out { cx = mp.push_ctx(cx, types.EffectRef(eff: e, args: empty_slice(types.GenericArg)), .Native(.Out), 0, 0, null) }
-            if e? = a.err { cx = mp.push_ctx(cx, types.EffectRef(eff: e, args: empty_slice(types.GenericArg)), .Native(.Err), 0, 0, null) }
-            if e? = a.env { cx = mp.push_ctx(cx, types.EffectRef(eff: e, args: empty_slice(types.GenericArg)), .Native(.Env), 0, 0, null) }
+            if e? = a.out {
+                cx = mp.push_ctx(
+                    cx,
+                    types.EffectRef(eff: e, args: empty_slice(types.GenericArg)),
+                    .Native(.Out),
+                    0,
+                    0,
+                    null,
+                )
+            }
+            if e? = a.err {
+                cx = mp.push_ctx(
+                    cx,
+                    types.EffectRef(eff: e, args: empty_slice(types.GenericArg)),
+                    .Native(.Err),
+                    0,
+                    0,
+                    null,
+                )
+            }
+            if e? = a.env {
+                cx = mp.push_ctx(
+                    cx,
+                    types.EffectRef(eff: e, args: empty_slice(types.GenericArg)),
+                    .Native(.Env),
+                    0,
+                    0,
+                    null,
+                )
+            }
             ret_ty := mp.func(entry).ret;
             ret := mp.tmp(mp.size(ret_ty));
-            match mp.call_function(source.DUMMY, entry, empty_slice([]u8), null, cx, null, false, ret) {
+            match mp.call_function(
+                source.DUMMY,
+                entry,
+                empty_slice([]u8),
+                null,
+                cx,
+                null,
+                false,
+                ret,
+            ) {
                 !.Exit(code) => .Exit(code),
                 !.Trap(t) => .Trap(t),
-                !_ => .Trap(new(Trap(message: "internal error: control flow escaped `main`", span: source.DUMMY, trace: list(TraceCall)))),
+                !_ => .Trap(new(Trap(
+                    message: "internal error: control flow escaped `main`",
+                    span: source.DUMMY,
+                    trace: list(TraceCall),
+                ))),
                 _ => .Exit(mp.exit_status(ret_ty, ret)),
             }
         };

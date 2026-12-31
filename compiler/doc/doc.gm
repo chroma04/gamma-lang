@@ -48,13 +48,21 @@ extension :: fn(f: Format) -> string => match f {
 }
 
 /// Renders one module. `index` is the relative link to the index page, if there is one.
-render_module :: fn(m: ^const Module, format: Format, index: ?string) -> string needs Alloc => match format {
+render_module :: fn(
+    m: ^const Module,
+    format: Format,
+    index: ?string,
+) -> string needs Alloc => match format {
     .Markdown => markdown_module(m, index),
     .Html => html_module(m, index),
 }
 
 /// Renders the index page of `modules`.
-render_index :: fn(title: string, modules: []const Module, format: Format) -> string needs Alloc => match format {
+render_index :: fn(
+    title: string,
+    modules: []const Module,
+    format: Format,
+) -> string needs Alloc => match format {
     .Markdown => markdown_index(title, modules),
     .Html => html_index(title, modules),
 }
@@ -109,7 +117,9 @@ parse_args :: fn(args: []const string) -> Failure!Args needs Alloc {
         }
     }
     opts.path = path or return !fail("no module given");
-    if opts.brief and opts.format is .Html { return !fail("`--brief` is plain text; it takes no `--format=html`") }
+    if opts.brief and opts.format is .Html {
+        return !fail("`--brief` is plain text; it takes no `--format=html`")
+    }
     opts
 }
 
@@ -147,7 +157,12 @@ run_with :: fn(args: ^const Args) -> Failure!() needs Alloc + Err + Fs + Out {
     if args.brief {
         text := brief_modules(modules);
         if out? = args.out {
-            if load.is_dir(out) { return !fail(str.format("gamma: `--brief` writes one file, and {} is a directory", out)) }
+            if load.is_dir(out) {
+                return !fail(str.format(
+                    "gamma: `--brief` writes one file, and {} is a directory",
+                    out,
+                ))
+            }
             return write_file(out, text)
         }
         Out.write(text);
@@ -175,7 +190,11 @@ OutFile :: struct {
 }
 
 /// The files of a documentation tree: one page per module and the index.
-output_files :: fn(title: string, modules: []const Module, format: Format) -> []OutFile needs Alloc {
+output_files :: fn(
+    title: string,
+    modules: []const Module,
+    format: Format,
+) -> []OutFile needs Alloc {
     ext := extension(format);
     files := list(OutFile);
     for m in modules {
@@ -184,9 +203,15 @@ output_files :: fn(title: string, modules: []const Module, format: Format) -> []
             if c is '/' { index.extend("../") }
         }
         index.write("index.{}", ext);
-        files.push(OutFile(path: str.format("{}.{}", m.path, ext), text: render_module(&m, format, index.items)))
+        files.push(OutFile(
+            path: str.format("{}.{}", m.path, ext),
+            text: render_module(&m, format, index.items),
+        ))
     }
-    files.push(OutFile(path: str.format("index.{}", ext), text: render_index(title, modules, format)));
+    files.push(OutFile(
+        path: str.format("index.{}", ext),
+        text: render_index(title, modules, format),
+    ));
     files.items
 }
 
@@ -229,9 +254,7 @@ library_path :: fn(path: string) -> string needs Alloc + Env + Fs {
 }
 
 root_name :: fn(path: string) -> Failure!string needs Alloc + Fs {
-    _ = Fs.stat(path) or e => {
-        return !fail(str.format("gamma: {}: {}", path, io.describe(e)))
-    };
+    _ = Fs.stat(path) or e => { return !fail(str.format("gamma: {}: {}", path, io.describe(e))) };
     canon := load.normalize(load.join(load.working_dir(), path));
     dir: ?string = if load.is_dir(canon) => canon else load.parent(canon);
     parts := list(string);
@@ -297,7 +320,8 @@ load_modules :: fn(path: string, all: bool) -> Failure![]Module needs Alloc + Fs
 
 /// The `.gm` files directly in `dir`, in name order.
 gm_files :: fn(dir: string) -> Failure![]string needs Alloc + Fs {
-    files := load.dir_gm_files(dir) or err => return !fail(str.format("gamma: {}: {}", dir, io.describe(err)));
+    files := load.dir_gm_files(dir)
+        or err => return !fail(str.format("gamma: {}: {}", dir, io.describe(err)));
     files.items.sort();
     files.items
 }

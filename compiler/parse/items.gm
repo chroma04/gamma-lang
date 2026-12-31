@@ -14,7 +14,8 @@ parse_item :: fn(p: ^Parser) -> Abort!ast.Item needs Alloc {
             p.deny_pub(is_pub, pub_span, "a `when` block");
             ast.ItemKind.When(try p.parse_when_items())
         }
-        .Ident("handler") where p.nth(1) is .Ident(_) or p.nth_is(1, .LParen) => .Handler(new(try p.parse_handler_decl())),
+        .Ident("handler") where p.nth(1) is .Ident(_) or p.nth_is(1, .LParen) =>
+            .Handler(new(try p.parse_handler_decl())),
         .Ident(name) where name in ("test", "bench") and p.nth(1) is .Str(_) => {
             bench := name is "bench";
             p.deny_pub(is_pub, pub_span, if bench => "a benchmark" else "a test");
@@ -24,8 +25,11 @@ parse_item :: fn(p: ^Parser) -> Abort!ast.Item needs Alloc {
             p.deny_pub(is_pub, pub_span, "an intrinsic call");
             ast.ItemKind.Intrinsic(box(try p.parse_expr()))
         }
-        .Ident(_) => .Underscore => .Keyword(_) where p.binding_ahead() => .Binding(try p.parse_binding()),
-        .Ident(_) where p.nth_is(1, .Dot) and p.nth_is_name(2) and p.nth(3) is .Punct(.ColonColon) => .Binding(try p.parse_type_member()),
+        .Ident(_) => .Underscore => .Keyword(_) where p.binding_ahead() =>
+            .Binding(try p.parse_binding()),
+        .Ident(_) where p.nth_is(1, .Dot)
+                and p.nth_is_name(2)
+                and p.nth(3) is .Punct(.ColonColon) => .Binding(try p.parse_type_member()),
         // `(a, b) :: e`, which the loader reports: destructuring is not allowed at top level.
         .Punct(.LParen) where p.pattern_binds_ahead() => .Binding(try p.parse_top_destructuring()),
         _ => return !p.expected("a declaration"),
@@ -34,7 +38,10 @@ parse_item :: fn(p: ^Parser) -> Abort!ast.Item needs Alloc {
         .Binding(_) => {}
         _ => for a in attrs {
             if a.name.name is not "allow" or k is .When(_) or k is .Intrinsic(_) {
-                p.report(a.span, str.format("`#{}` cannot be applied to this declaration (§20.2)", a.name.name))
+                p.report(a.span, str.format(
+                    "`#{}` cannot be applied to this declaration (§20.2)",
+                    a.name.name,
+                ))
             }
         }
     }
@@ -48,13 +55,28 @@ parse_type_member :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
     owner := try p.parse_name("a type name");
     _ = p.eat(.Dot);
     member := try p.parse_name("a name");
-    name := ast.Ident(name: str.format("{}.{}", owner.name, member.name), span: owner.span.to(member.span));
+    name := ast.Ident(
+        name: str.format("{}.{}", owner.name, member.name),
+        span: owner.span.to(member.span),
+    );
     if not p.eat(.ColonColon) { return !p.expected("`::`") }
     init := box(try p.parse_expr());
-    if init.kind is not .Fn(_) { p.report(init.span, str.format("a declaration in the namespace of a type is a function: `{} :: fn(…)` (§7.10)", name.name)) }
+    if init.kind is not .Fn(_) {
+        p.report(init.span, str.format(
+            "a declaration in the namespace of a type is a function: `{} :: fn(…)` (§7.10)",
+            name.name,
+        ))
+    }
     names := list(ast.Ident);
     names.push(name);
-    ast.Binding(id: p.next_id(), names: names.items, ty: null, kind: .Const, init: init, span: p.span_from(start))
+    ast.Binding(
+        id: p.next_id(),
+        names: names.items,
+        ty: null,
+        kind: .Const,
+        init: init,
+        span: p.span_from(start),
+    )
 }
 
 /// `pub`, `pub(package)` or nothing (§3.3).
@@ -144,9 +166,7 @@ parse_top_block :: fn(p: ^Parser) -> Abort![]ast.Item needs Alloc {
     try p.enter();
     defer p.leave();
     items := list(ast.Item);
-    p.members("block", fn() -> Abort!() needs Alloc {
-        items.push(try p.parse_item())
-    });
+    p.members("block", fn() -> Abort!() needs Alloc { items.push(try p.parse_item()) });
     items.items
 }
 
@@ -186,11 +206,7 @@ starts_line :: fn(p: ^const Parser, d: ^const syntax.DocComment) -> bool {
     hi := p.toks.len;
     while lo < hi {
         mid := lo + (hi - lo) / 2;
-        if p.toks[mid].span.lo < d.span.lo {
-            lo = mid + 1
-        } else {
-            hi = mid
-        }
+        if p.toks[mid].span.lo < d.span.lo { lo = mid + 1 } else { hi = mid }
     }
     if lo is 0 { return true }
     p.toks[lo - 1].kind is .Punct(.LBrace) or p.line_break_in(p.toks[lo - 1].span.hi - 1, d.span.lo)

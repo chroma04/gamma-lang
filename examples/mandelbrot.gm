@@ -80,8 +80,8 @@ main :: fn() -> u8 needs Out + Err + Alloc + Env {
 }
 
 test "points inside and outside the set" {
-    expect_eq(escape_time(0.0, 0.0), MAX_ITER);       // the origin never escapes
-    expect_eq(escape_time(-1.0, 0.0), MAX_ITER);      // neither does the period-2 bulb
+    expect_eq(escape_time(0.0, 0.0), MAX_ITER);  // the origin never escapes
+    expect_eq(escape_time(-1.0, 0.0), MAX_ITER); // neither does the period-2 bulb
     expect_eq(escape_time(2.0, 2.0), 1);
     expect(escape_time(0.3, 0.6) < MAX_ITER)
 }

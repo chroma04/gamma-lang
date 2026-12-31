@@ -53,17 +53,17 @@ The language gives you safe alternatives for nearly every checked operation, so 
 
 ```gamma
 at :: fn(xs: []const i32, i: usize) -> i32 {
-    xs[i]                            // traps if i >= xs.len (UB in Fast)
+    xs[i] // traps if i >= xs.len (UB in Fast)
 }
 
 at_or_zero :: fn(xs: []const i32, i: usize) -> i32 => xs.get(i) or 0
 
-add_checked :: fn(a, b: u8) -> u8 => a + b       // traps on overflow
-add_wrap    :: fn(a, b: u8) -> u8 => a +% b      // wraps: 250 + 10 is 4
-add_sat     :: fn(a, b: u8) -> u8 => a +| b      // saturates: 250 + 10 is 255
-add_opt     :: fn(a, b: u8) -> ?u8 => a +? b     // null on overflow
+add_checked :: fn(a, b: u8) -> u8 => a + b // traps on overflow
+add_wrap :: fn(a, b: u8) -> u8 => a +% b   // wraps: 250 + 10 is 4
+add_sat :: fn(a, b: u8) -> u8 => a +| b    // saturates: 250 + 10 is 255
+add_opt :: fn(a, b: u8) -> ?u8 => a +? b   // null on overflow
 
-small :: fn(big: u32) -> ?u8 => big.checked(u8)  // null if it does not fit
+small :: fn(big: u32) -> ?u8 => big.checked(u8) // null if it does not fit
 ```
 
 Use the plain flavor when overflow would be a bug in your program: the trap tells you at the source location. Use `+%` for hashes and ring counters, `+|` for clamping quantities, and `+?` when you want to react to overflow.
@@ -73,7 +73,7 @@ Division by zero is not recoverable at the operator, so check first or use a fun
 ```gamma
 divide :: fn(a, b: i32) -> ?i32 {
     if b is 0 { return null }
-    if a is -2147483648 and b is -1 { return null }      // MIN / -1 overflows
+    if a is -2147483648 and b is -1 { return null } // MIN / -1 overflows
     a / b
 }
 ```
@@ -126,9 +126,7 @@ Failing a test is itself an effect. A test body may perform `Test`, whose `fail`
 str :: import "std/str"
 
 check_sorted :: fn(xs: []const i32) needs Test {
-    for i in 1..xs.len {
-        expect(xs[i - 1] <= xs[i], "not sorted")
-    }
+    for i in 1..xs.len { expect(xs[i - 1] <= xs[i], "not sorted") }
 }
 
 test "sort" {
@@ -170,7 +168,7 @@ test "the average agrees with wider arithmetic" {
     testing.property(200, fn() => {
         a := random.below(u8(255));
         b := random.below(u8(255));
-        print("a = {}, b = {}\n", a, b);         // shown for the smallest pair that fails
+        print("a = {}, b = {}\n", a, b); // shown for the smallest pair that fails
         expect_eq(u16(average(a, b)), (u16(a) + u16(b)) / 2)
     })
 }
@@ -277,8 +275,8 @@ This pool of 64-byte slots keeps the free ones in a list:
 ```gamma test
 Pool :: struct {
     block: [^]u8,
-    used: usize = 0,                // slots handed out at least once
-    free: List(usize),              // slots given back
+    used: usize = 0,   // slots handed out at least once
+    free: List(usize), // slots given back
 }
 
 SLOT :: 64
@@ -303,8 +301,8 @@ test "slots are reused" {
     p := Pool(block: block.ptr, free: list(usize));
     defer p.free.deinit();
     a := take(&p)?;
-    a[0] = 1;                       // a[64] traps in a Safe build,
-    give(&p, a);                    // and so does a[0] from here on
+    a[0] = 1;    // a[64] traps in a Safe build,
+    give(&p, a); // and so does a[0] from here on
     b := take(&p)?;
     b[SLOT - 1] = 2;
     expect_eq(p.used, 1);

@@ -8,10 +8,12 @@
 //! test "match names and find files" {
 //!     expect(glob.matches("*.gm", "main.gm"));
 //!     expect(glob.matches("src/**/*.{gm,md}", "src/a/b/notes.md"));
-//!     expect(not glob.matches("*.gm", ".hidden.gm"));          // as in shells
+//!     expect(not glob.matches("*.gm", ".hidden.gm")); // as in shells
 //!
-//!     ok(fs.make_dir_all("src/util"));                        // tests use a memory file system
-//!     for name in [_]string("src/main.gm", "src/util/str.gm", "src/util/str.md") { ok(fs.write_all(name, "x")) }
+//!     ok(fs.make_dir_all("src/util")); // tests use a memory file system
+//!     for name in [_]string("src/main.gm", "src/util/str.gm", "src/util/str.md") {
+//!         ok(fs.write_all(name, "x"))
+//!     }
 //!     found := list(string);
 //!     defer {
 //!         for p in found { free(p) }
@@ -19,7 +21,7 @@
 //!     }
 //!     for r in glob.glob("src/**/*.gm") { found.push(dupe(ok(r).path)) }
 //!     expect_eq(found.len, 2);
-//!     expect_eq(found[0], "src/main.gm");               // in sorted order
+//!     expect_eq(found[0], "src/main.gm"); // in sorted order
 //!     expect_eq(found[1], "src/util/str.gm")
 //! }
 //! ```
@@ -200,7 +202,10 @@ match_simple :: fn(p: string, s: string) -> bool {
                 lit := pi;
                 if c is '\\' and pi + 1 < p.len { lit = pi + 1 }
                 l := char_at(p, lit);
-                if l.rune is ch.rune and l.len is ch.len and p[lit..lit + l.len] is s[si..si + ch.len] {
+                if l.rune is ch.rune
+                    and l.len is ch.len
+                    and p[lit..lit + l.len] is s[si..si + ch.len]
+                {
                     pi = lit + l.len;
                     si += ch.len;
                     continue
@@ -371,9 +376,7 @@ pub glob :: fn(pattern: string, hidden: bool = false) needs Yield(IoError!Entry)
 
 // Appends `/name` (or `name` at the start of a relative path) to the path.
 push_name :: fn(w: ^Walker, name: string) -> bool needs Alloc {
-    if w.path.len > 0 and w.path[w.path.len - 1] is not '/' {
-        w.path.push('/')
-    }
+    if w.path.len > 0 and w.path[w.path.len - 1] is not '/' { w.path.push('/') }
     w.path.extend(name);
     true
 }
@@ -458,7 +461,10 @@ each_below :: fn(w: ^Walker) needs Yield(IoError!Entry) + Fs + Alloc {
 
 // Calls `body` for each entry of the directory in the path, in sorted order, with the
 // path restored to the directory before each call.
-for_each :: fn(w: ^Walker, body: fn(name: string, kind: fs.FileKind) needs Yield(IoError!Entry) + Fs + Alloc) needs Yield(IoError!Entry) + Fs + Alloc {
+for_each :: fn(
+    w: ^Walker,
+    body: fn(name: string, kind: fs.FileKind) needs Yield(IoError!Entry) + Fs + Alloc,
+) needs Yield(IoError!Entry) + Fs + Alloc {
     if w.stopped { return }
     dir_len := w.path.len;
     names := list(u8);
@@ -476,7 +482,10 @@ for_each :: fn(w: ^Walker, body: fn(name: string, kind: fs.FileKind) needs Yield
         found.push(Name(start: start, len: e.name.len, kind: e.kind))
     }
     all := names.items;
-    found.items.sort_by(fn(a, b: ^const Name) -> bool => all[a.start..a.start + a.len] < all[b.start..b.start + b.len]);
+    found.items.sort_by(
+        fn(a, b: ^const Name) -> bool =>
+            all[a.start..a.start + a.len] < all[b.start..b.start + b.len],
+    );
     for n in found {
         if w.stopped { return }
         w.path.truncate(dir_len);

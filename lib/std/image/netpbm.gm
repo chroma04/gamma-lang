@@ -50,7 +50,9 @@ pub read_netpbm :: fn(data: []const u8) -> Error!Image needs Alloc {
     channels: usize = if kind is 3 or kind is 6 => 3 else 1;
     // Raw formats: exactly one whitespace byte before the samples.
     if kind >= 4 {
-        if p.pos >= data.len or data[p.pos] not in [_]u8(' ', '\t', '\n', '\r', 0x0b, 0x0c)[..] { return !.Malformed(p.pos) }
+        if p.pos >= data.len or data[p.pos] not in [_]u8(' ', '\t', '\n', '\r', 0x0b, 0x0c)[..] {
+            return !.Malformed(p.pos)
+        }
         p.pos += 1
     }
     // Every sample takes at least a byte (a bit in raw PBM): checked before the pixels
@@ -61,7 +63,9 @@ pub read_netpbm :: fn(data: []const u8) -> Error!Image needs Alloc {
     wide := maxval > 255;
     sample_bytes: usize = if wide => 2 else 1;
     stride := (width + 7) / 8;
-    need := (if kind is 4 => stride *? height else pixels *? channels *? (if kind >= 5 => sample_bytes else 1)) or return !.Malformed(data.len);
+    need := (if kind is 4 => stride *? height
+        else pixels *? channels *? (if kind >= 5 => sample_bytes else 1))
+        or return !.Malformed(data.len);
     if data.len - p.pos < need { return !.Malformed(data.len) }
     img := try new(width, height);
     errdefer img.deinit();
@@ -89,7 +93,9 @@ pub read_netpbm :: fn(data: []const u8) -> Error!Image needs Alloc {
                 v = try number(&p);
                 if v > maxval { return !.Malformed(at) }
             } else {
-                v = if wide => (usize(data[p.pos]) << 8) | usize(data[p.pos + 1]) else usize(data[p.pos]);
+                v =
+                    if wide => (usize(data[p.pos]) << 8) | usize(data[p.pos + 1])
+                    else usize(data[p.pos]);
                 if v > maxval { return !.Malformed(p.pos) }
                 p.pos += sample_bytes
             }
@@ -129,11 +135,7 @@ pub write_pgm :: fn(img: ^const Image, out: ^List(u8), plain: bool = false) need
     for y in 0..img.height {
         for x in 0..img.width {
             v := luma(img.pixels[y * img.width + x]);
-            if plain {
-                out.write("{}{}", if x > 0 => " " else "", v)
-            } else {
-                out.push(v)
-            }
+            if plain { out.write("{}{}", if x > 0 => " " else "", v) } else { out.push(v) }
         }
         if plain { out.push('\n') }
     }

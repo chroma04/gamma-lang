@@ -44,7 +44,7 @@ libc :: foreign "c" {
 }
 
 div_demo :: fn() -> c.c_int {
-    d := libc.div(17, 5);     // d.quot is 3, d.rem is 2
+    d := libc.div(17, 5); // d.quot is 3, d.rem is 2
     d.quot + d.rem
 }
 ```
@@ -57,10 +57,10 @@ A `foreign` block declares functions provided by a library. The block is bound t
 c :: import "std/c"
 
 libc :: foreign "c" {
-    puts   :: fn(s: cstring) -> c.c_int
+    puts :: fn(s: cstring) -> c.c_int
     printf :: fn(fmt: cstring, ...) -> c.c_int
-    strlen :: fn(s: cstring) -> usize needs not     // trusted: performs no effects
-    qsort  :: fn(base: rawptr, n, size: usize, cmp: ^fn(a, b: rawptr) -> c.c_int)
+    strlen :: fn(s: cstring) -> usize needs not // trusted: performs no effects
+    qsort :: fn(base: rawptr, n, size: usize, cmp: ^fn(a, b: rawptr) -> c.c_int)
 }
 ```
 
@@ -131,7 +131,7 @@ The result shares memory with the C string; nothing is copied. `print` shows a `
 checksum :: fn(data: [^]const u8, len: usize) -> u32 {
     sum: u32 = 0;
     for i in 0..len {
-        sum = sum +% u32(data[i])       // unchecked many-pointer indexing: C vouches for len
+        sum = sum +% u32(data[i]) // unchecked many-pointer indexing: C vouches for len
     }
     sum
 }
@@ -175,12 +175,12 @@ A function with another convention must be an ordinary C-style function: top-lev
 Attributes adjust struct layout. They are written directly before the `struct` keyword:
 
 ```gamma
-WireHeader :: #packed struct {          // no padding, alignment 1
+WireHeader :: #packed struct { // no padding, alignment 1
     tag: u8,
     length: u32,
 }
 
-Page :: #align(4096) struct {           // raise the alignment
+Page :: #align(4096) struct { // raise the alignment
     bytes: [4096]u8,
 }
 
@@ -198,14 +198,14 @@ C bit-fields have implementation-defined layout. Gamma's `#bits(U)` struct packs
 
 ```gamma
 Mode :: #bits(u16) struct {
-    read, write, exec: bool,             // 1 bit each
+    read, write, exec: bool, // 1 bit each
     kind: u4,
-    _: u9,                               // explicit padding (zero when constructed)
+    _: u9, // explicit padding (zero when constructed)
 }
 
 mode_demo :: fn() -> u16 {
     m := Mode(read: true, write: true, exec: false, kind: 3);
-    u16(m)                              // 27: bits 0 and 1, and 3 in bits 3 to 6
+    u16(m) // 27: bits 0 and 1, and 3 in bits 3 to 6
 }
 ```
 
@@ -263,7 +263,7 @@ Atomics do not require `Sys`; they are memory operations on memory the function 
 
 ```gamma
 increment :: fn(counter: ^u32) -> u32 {
-    @atomic_add(counter, 1, .SeqCst)                // returns the previous value
+    @atomic_add(counter, 1, .SeqCst) // returns the previous value
 }
 
 lock :: fn(flag: ^u32) {
@@ -302,7 +302,7 @@ uart_write :: fn(byte: u8) needs Sys {
 ```gamma
 add :: fn(a, b: u32) -> u32 needs Sys {
     r := a;
-    @asm("addl %1, %0", ("+r", &r), ("r", b), "cc");  // x86-64
+    @asm("addl %1, %0", ("+r", &r), ("r", b), "cc"); // x86-64
     r
 }
 

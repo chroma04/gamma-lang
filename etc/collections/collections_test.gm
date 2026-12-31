@@ -9,7 +9,7 @@ test "lru keeps the most recent" {
     }
     expect_eq(c.len(), 3);
     expect_eq(c.peek(7), 70);
-    expect_eq(c.get(7), 70);                              // 7 becomes the most recent
+    expect_eq(c.get(7), 70); // 7 becomes the most recent
     ev := c.put(10, 100);
     expect_eq(ev?.key, 8);
     replaced := c.put(7, 71);
@@ -42,7 +42,7 @@ test "slot map" {
     expect_eq(m.get(hs[0]), 100);
     expect(m.set(hs[4], -4));
     n := m.insert(9);
-    expect_eq(n.index, 3);                                // the last slot freed
+    expect_eq(n.index, 3); // the last slot freed
     expect_eq(n.generation, 1);
     total: i32 = 0;
     for it in m.items() { total += it.value }
@@ -68,7 +68,7 @@ test "trie" {
     expect_eq(t.len(), 5);
     _ = t.remove("abc");
     _ = t.remove("abd");
-    expect(not t.has_prefix("ab"));                     // its nodes are still there
+    expect(not t.has_prefix("ab")); // its nodes are still there
     expect(t.has_prefix("a"))
 }
 
@@ -95,7 +95,7 @@ test "union find" {
     for i in 0..9 {
         if i % 3 is not 2 { _ = s.join(i, i + 1) }
     }
-    expect_eq(s.count(), 4);                              // {0,1,2} {3,4,5} {6,7,8} {9}
+    expect_eq(s.count(), 4); // {0,1,2} {3,4,5} {6,7,8} {9}
     expect(s.same(3, 5));
     expect(not s.same(2, 3));
     expect_eq(s.size_of(7), 3);
@@ -111,7 +111,7 @@ test "bloom filter rate" {
     for i in 1000..11000u64 {
         if f.may_contain(i) { false_pos += 1 }
     }
-    expect(false_pos < 300);                              // about 100 expected
+    expect(false_pos < 300); // about 100 expected
     f.clear();
     expect(not f.may_contain(5))
 }

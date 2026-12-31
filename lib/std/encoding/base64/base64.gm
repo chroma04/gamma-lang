@@ -19,10 +19,7 @@
 
 /// Which 64 characters stand for the values: the standard alphabet uses `+` and `/` for
 /// 62 and 63, the URL alphabet uses `-` and `_`.
-pub Alphabet :: enum {
-    Standard,
-    Url,
-}
+pub Alphabet :: enum { Standard, Url }
 
 /// How to encode and decode. By default: the standard alphabet, with padding.
 pub Options :: struct {
@@ -47,15 +44,14 @@ pub DecodeError :: enum {
 
 /// The error of the `_append` functions: the input was invalid, or the list could not
 /// grow.
-pub AppendError :: enum {
-    Decode(DecodeError),
-}
+pub AppendError :: enum { Decode(DecodeError) }
 
 // ---------------------------------------------------------------------------------
 // Encoding
 // ---------------------------------------------------------------------------------
 
 STANDARD :: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
 URL :: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 
 table :: fn(a: Alphabet) -> string => if a is .Url => URL else STANDARD
@@ -161,8 +157,12 @@ check :: fn(src: string, o: Options) -> DecodeError!usize {
     needed: usize = if r is 0 => 0 else 4 - r;
     if pads > needed { return !.InvalidPadding(data + needed) }
     if pads < needed and (o.pad or pads > 0) { return !.InvalidLength }
-    if r is 2 and (value(src[data - 1], o.alphabet) & 15) is not 0 { return !.InvalidPadding(data - 1) }
-    if r is 3 and (value(src[data - 1], o.alphabet) & 3) is not 0 { return !.InvalidPadding(data - 1) }
+    if r is 2 and (value(src[data - 1], o.alphabet) & 15) is not 0 {
+        return !.InvalidPadding(data - 1)
+    }
+    if r is 3 and (value(src[data - 1], o.alphabet) & 3) is not 0 {
+        return !.InvalidPadding(data - 1)
+    }
     data
 }
 

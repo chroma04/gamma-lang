@@ -9,10 +9,10 @@
 //! log :: import "std/log"
 //!
 //! main :: fn() needs Err {
-//!     sink := log.ErrLog(min: .Warn);             // records of level Warn and up
-//!     with &sink {                                // installed by address, since it has state
-//!         log.info("starting");                   // dropped: below the minimum
-//!         log.warn("slow request: {} ms", 250)    // WARN slow request: 250 ms
+//!     sink := log.ErrLog(min: .Warn); // records of level Warn and up
+//!     with &sink {                             // installed by address, since it has state
+//!         log.info("starting");                // dropped: below the minimum
+//!         log.warn("slow request: {} ms", 250) // WARN slow request: 250 ms
 //!     }
 //! }
 //! ```
@@ -42,7 +42,8 @@ pub log :: fn(A: type, level: Level, const template: string, args: ..A) needs Lo
 }
 
 /// Writes a `Debug` record.
-pub debug :: fn(A: type, const template: string, args: ..A) needs Log => log(.Debug, template, ..args)
+pub debug :: fn(A: type, const template: string, args: ..A) needs Log =>
+    log(.Debug, template, ..args)
 
 /// Writes an `Info` record.
 pub info :: fn(A: type, const template: string, args: ..A) needs Log => log(.Info, template, ..args)
@@ -51,7 +52,8 @@ pub info :: fn(A: type, const template: string, args: ..A) needs Log => log(.Inf
 pub warn :: fn(A: type, const template: string, args: ..A) needs Log => log(.Warn, template, ..args)
 
 /// Writes an `Error` record.
-pub error :: fn(A: type, const template: string, args: ..A) needs Log => log(.Error, template, ..args)
+pub error :: fn(A: type, const template: string, args: ..A) needs Log =>
+    log(.Error, template, ..args)
 
 // The upper-case name of a level, as written in a line.
 name :: fn(level: Level) -> string => match level {
@@ -63,9 +65,7 @@ name :: fn(level: Level) -> string => match level {
 
 /// A handler that prints records of level `min` and above to standard error, one per line:
 /// `INFO message`. It needs only the `Err` effect; use `StampedLog` to add the time.
-pub ErrLog :: struct {
-    pub min: Level = .Info,
-}
+pub ErrLog :: struct { pub min: Level = .Info }
 
 handler Log for ^ErrLog needs Err {
     begin(self, level) => {
@@ -80,9 +80,7 @@ handler Log for ^ErrLog needs Err {
 
 /// Like `ErrLog`, but every line starts with the current UTC time from the `Clock` effect,
 /// to the second: `2026-10-12T04:38:42Z INFO message`.
-pub StampedLog :: struct {
-    pub min: Level = .Info,
-}
+pub StampedLog :: struct { pub min: Level = .Info }
 
 handler Log for ^StampedLog needs Err + Clock {
     begin(self, level) => {

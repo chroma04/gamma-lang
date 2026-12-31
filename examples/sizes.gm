@@ -33,7 +33,11 @@ Found :: struct {
 
 /// The files that match `patterns`, each once, in the order the patterns find them.
 /// The paths are allocated; `release` frees them.
-collect :: fn(patterns: []const string, hidden: bool, out: ^List(Found)) -> IoError!() needs Fs + Alloc {
+collect :: fn(
+    patterns: []const string,
+    hidden: bool,
+    out: ^List(Found),
+) -> IoError!() needs Fs + Alloc {
     seen := hm.hash_map(string, bool);
     defer seen.deinit();
     for pattern in patterns {

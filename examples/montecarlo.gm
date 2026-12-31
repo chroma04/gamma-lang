@@ -42,7 +42,15 @@ report :: fn(s: stats.Summary, level: f64) needs Out {
     mean := s.mean() or return;
     ci := s.confidence_interval(level) or return;
     inside := if ci.lo <= math.pi and math.pi <= ci.hi => "yes" else "no";
-    print("{:>9}  {:.5}  [{:.5}, {:.5}]  ±{:.5}  {}\n", s.count, mean, ci.lo, ci.hi, (ci.hi - ci.lo) / 2.0, inside)
+    print(
+        "{:>9}  {:.5}  [{:.5}, {:.5}]  ±{:.5}  {}\n",
+        s.count,
+        mean,
+        ci.lo,
+        ci.hi,
+        (ci.hi - ci.lo) / 2.0,
+        inside,
+    )
 }
 
 /// The estimates at 1000 points and each tenfold more, up to `points`.

@@ -57,7 +57,10 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
                 args.push(g.expr(ty, d));
                 fmts.push("{}")
             }
-            out.write("{}print(\"{}\\n\", {});\n", ind, join(fmts.items, " "), join(args.items, ", "))
+            out.write(
+                "{}print(\"{}\\n\", {});\n",
+                ind, join(fmts.items, " "), join(args.items, ", "),
+            )
         }
         62..=70 where nested_ok => {
             c := g.bool_expr(3);
@@ -86,7 +89,9 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             k := 1 + g.rng.below(6);
             t := g.pick_loop_int();
             i := g.fresh("it");
-            range := if g.rng.chance(50) => format("0..{}{}", k, t.it_name()) else format("1..={}{}", k, t.it_name());
+            range :=
+                if g.rng.chance(50) => format("0..{}{}", k, t.it_name())
+                else format("1..={}{}", k, t.it_name());
             out.write("{}for {} in {} {{\n", ind, i, range);
             g.push_var(i, .Int(t), false);
             g.loop_body(out, level + 1, u64(k));
@@ -217,7 +222,9 @@ assign_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
         .Int(t) => {
             e := g.int_expr(t, d);
             if g.rng.chance(50) {
-                op := if g.rng.chance(g.trap_bias) => g.rng.pick(TRAP_OPS) else g.rng.pick(ASSIGN_OPS);
+                op :=
+                    if g.rng.chance(g.trap_bias) => g.rng.pick(TRAP_OPS)
+                    else g.rng.pick(ASSIGN_OPS);
                 out.write("{}{} {} {};\n", ind, name, op, e)
             } else {
                 out.write("{}{} = {};\n", ind, name, e)
@@ -402,10 +409,27 @@ function :: fn(g: ^Gen, index: usize) -> string needs Alloc {
     finish_function(g, &text, name, params, ret, recursive, ev, co)
 }
 
-finish_function :: fn(g: ^Gen, text: ^List(u8), name: string, params: List(Ty), ret: Ty, recursive: bool, ev: bool, co: bool) -> string needs Alloc {
+finish_function :: fn(
+    g: ^Gen,
+    text: ^List(u8),
+    name: string,
+    params: List(Ty),
+    ret: Ty,
+    recursive: bool,
+    ev: bool,
+    co: bool,
+) -> string needs Alloc {
     text.extend("}\n");
     cost := if recursive => g.cost *| 32 else g.cost;
-    g.funcs.push(Func(name: name, params: params.items, ret: ret, cost: cost, recursive: recursive, ev: ev, co: co));
+    g.funcs.push(Func(
+        name: name,
+        params: params.items,
+        ret: ret,
+        cost: cost,
+        recursive: recursive,
+        ev: ev,
+        co: co,
+    ));
     text.items
 }
 

@@ -145,7 +145,9 @@ skip_comment :: fn(p: ^Parser) -> Error!() {
         c := t[i];
         if c is '\n' { break }
         if c is '\r' and i + 1 < t.len and t[i + 1] is '\n' { break }
-        if (c < 0x20 and c is not '\t') or c is 0x7f { return !fail(i, "control character in a comment") }
+        if (c < 0x20 and c is not '\t') or c is 0x7f {
+            return !fail(i, "control character in a comment")
+        }
         if c >= 0x80 {
             d := unicode.decode_rune(t[i..]) or return !fail(i, "invalid UTF-8");
             i += d.len
@@ -187,7 +189,12 @@ end_of_line :: fn(p: ^Parser) -> Error!() {
     !fail(p.pos, "expected the end of the line")
 }
 
-is_bare :: fn(c: u8) -> bool => (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c is '_' or c is '-'
+is_bare :: fn(c: u8) -> bool =>
+    (c >= 'a' and c <= 'z')
+        or (c >= 'A' and c <= 'Z')
+        or (c >= '0' and c <= '9')
+        or c is '_'
+        or c is '-'
 
 // A dotted key, as parts.
 key_path :: fn(p: ^Parser) -> Error!List(Key) needs Alloc {
@@ -197,10 +204,14 @@ key_path :: fn(p: ^Parser) -> Error!List(Key) needs Alloc {
         at := p.pos;
         c := peek(p);
         name := if c is '"' {
-            if p.text[p.pos..].starts_with("\"\"\"") { return !fail(at, "a key cannot be a multi-line string") }
+            if p.text[p.pos..].starts_with("\"\"\"") {
+                return !fail(at, "a key cannot be a multi-line string")
+            }
             try basic_string(p)
         } else if c is '\'' {
-            if p.text[p.pos..].starts_with("'''") { return !fail(at, "a key cannot be a multi-line string") }
+            if p.text[p.pos..].starts_with("'''") {
+                return !fail(at, "a key cannot be a multi-line string")
+            }
             try literal_string(p)
         } else {
             while p.pos < p.text.len and is_bare(p.text[p.pos]) { p.pos += 1 }
@@ -230,7 +241,9 @@ key_value :: fn(p: ^Parser, t: ^Table, depth: usize) -> Error!() needs Alloc {
             match s.node {
                 .Table(sub) => {
                     if sub.kind is .Implicit { sub.kind = .Dotted }
-                    if sub.kind is not .Dotted { return !fail(k.at, "a dotted key cannot extend a table defined elsewhere") }
+                    if sub.kind is not .Dotted {
+                        return !fail(k.at, "a dotted key cannot extend a table defined elsewhere")
+                    }
                     target = sub
                 }
                 _ => return !fail(k.at, "the key is already defined as a value"),
@@ -255,7 +268,9 @@ header :: fn(p: ^Parser, root: ^Table) -> Error!^Table needs Alloc {
     if peek(p) is not ']' { return !fail(p.pos, "expected `]` after a table name") }
     p.pos += 1;
     if many {
-        if peek(p) is not ']' { return !fail(p.pos, "expected `]]` after the name of an array of tables") }
+        if peek(p) is not ']' {
+            return !fail(p.pos, "expected `]]` after the name of an array of tables")
+        }
         p.pos += 1
     }
     keys := path.items;
@@ -264,7 +279,9 @@ header :: fn(p: ^Parser, root: ^Table) -> Error!^Table needs Alloc {
         if s? = find(p, t, k.name) {
             match s.node {
                 .Table(sub) => {
-                    if sub.kind is .Inline { return !fail(k.at, "an inline table cannot be extended") }
+                    if sub.kind is .Inline {
+                        return !fail(k.at, "an inline table cannot be extended")
+                    }
                     t = sub
                 }
                 .Array(a) => {
@@ -288,7 +305,9 @@ header :: fn(p: ^Parser, root: ^Table) -> Error!^Table needs Alloc {
         a := if s? = existing {
             match s.node {
                 .Array(a) => {
-                    if not a.of_tables { return !fail(last.at, "an array value cannot be extended") }
+                    if not a.of_tables {
+                        return !fail(last.at, "an array value cannot be extended")
+                    }
                     a
                 }
                 _ => return !fail(last.at, "the key is already defined"),
@@ -338,11 +357,18 @@ value :: fn(p: ^Parser, depth: usize) -> Error!Node needs Alloc {
         p.pos += 5;
         return .Leaf(.Bool(false))
     }
-    if ascii.is_digit(c) and ((digits(t, p.pos, 4) is not null and t.get(p.pos + 4) is '-') or (digits(t, p.pos, 2) is not null and t.get(p.pos + 2) is ':')) {
+    if ascii.is_digit(c)
+        and ((digits(t, p.pos, 4) is not null and t.get(p.pos + 4) is '-')
+            or (digits(t, p.pos, 2) is not null and t.get(p.pos + 2) is ':'))
+    {
         return .Leaf(try datetime(p))
     }
-    if ascii.is_digit(c) or c is '+' or c is '-' or c is 'i' or c is 'n' { return .Leaf(try number(p)) }
-    if p.pos >= t.len or c is '\n' or c is '\r' or c is '#' { return !fail(p.pos, "expected a value") }
+    if ascii.is_digit(c) or c is '+' or c is '-' or c is 'i' or c is 'n' {
+        return .Leaf(try number(p))
+    }
+    if p.pos >= t.len or c is '\n' or c is '\r' or c is '#' {
+        return !fail(p.pos, "expected a value")
+    }
     !fail(p.pos, "not a valid value")
 }
 

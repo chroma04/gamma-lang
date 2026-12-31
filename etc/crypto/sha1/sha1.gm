@@ -5,7 +5,7 @@
 //! sha1 :: import "etc/crypto/sha1"
 //!
 //! test "sha1" {
-//!     d := sha1.sum("abc");                      // a9993e36 4706816a ...
+//!     d := sha1.sum("abc"); // a9993e36 4706816a ...
 //!     expect_eq(d[0..4], [_]u8(0xa9, 0x99, 0x3e, 0x36)[..])
 //! }
 //! ```
@@ -28,12 +28,20 @@ pub Sha1 :: struct {
 }
 
 /// A state for the empty input.
-pub init :: fn() -> Sha1 => Sha1(h: [_]u32(0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0), block: [64]u8(..0), filled: 0, total: 0)
+pub init :: fn() -> Sha1 => Sha1(
+    h: [_]u32(0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0),
+    block: [64]u8(..0),
+    filled: 0,
+    total: 0,
+)
 
 compress :: fn(h: ^[5]u32, b: []const u8) {
     w: [80]u32 = ---;
     for i in 0..16 {
-        w[i] = (u32(b[4 * i]) << 24) | (u32(b[4 * i + 1]) << 16) | (u32(b[4 * i + 2]) << 8) | u32(b[4 * i + 3])
+        w[i] = (u32(b[4 * i]) << 24)
+            | (u32(b[4 * i + 1]) << 16)
+            | (u32(b[4 * i + 2]) << 8)
+            | u32(b[4 * i + 3])
     }
     for i in 16..80 { w[i] = @rotl(w[i - 3] ~ w[i - 8] ~ w[i - 14] ~ w[i - 16], 1) }
     a := h[0];

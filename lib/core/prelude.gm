@@ -27,9 +27,7 @@ pub TermSize :: struct {
 pub Sys :: effect {}
 
 /// The iteration effect (§13.1): an iterator is any function that performs it.
-pub Yield :: effect(T: type) {
-    yield: esc(x: T),
-}
+pub Yield :: effect(T: type) { yield: esc(x: T) }
 
 /// Command-line arguments, environment variables and process exit (§12.9, §21.7).
 pub Env :: effect {
@@ -40,10 +38,20 @@ pub Env :: effect {
 
 /// Why an input or output operation failed (§21.7).
 pub IoError :: enum {
-    NotFound, PermissionDenied, AlreadyExists, WouldBlock, Interrupted,
-    BrokenPipe, ConnectionReset, InvalidInput, UnexpectedEof, NoSpace, ConnectionRefused, TimedOut,
-    Unsupported,                                // the system does not offer the operation
-    Other(i32),                                  // OS error code
+    NotFound,
+    PermissionDenied,
+    AlreadyExists,
+    WouldBlock,
+    Interrupted,
+    BrokenPipe,
+    ConnectionReset,
+    InvalidInput,
+    UnexpectedEof,
+    NoSpace,
+    ConnectionRefused,
+    TimedOut,
+    Unsupported, // the system does not offer the operation
+    Other(i32),  // OS error code
 }
 
 /// Standard input (§12.9, §21.7): `read` returns 0 at the end of the input. `terminal`
@@ -68,9 +76,7 @@ pub Clock :: effect {
 }
 
 /// Random bytes (§12.9, §21.7).
-pub Rand :: effect {
-    fill: fn(buf: []u8),
-}
+pub Rand :: effect { fill: fn(buf: []u8) }
 
 /// An open file (§21.7).
 pub File :: struct { pub handle: i64 }
@@ -82,10 +88,10 @@ pub Dir :: struct { pub handle: i64 }
 pub OpenOptions :: struct {
     pub read: bool = true,
     pub write: bool = false,
-    pub append: bool = false,        // every write goes to the end
-    pub create: bool = false,        // create the file if it does not exist
-    pub truncate: bool = false,      // empty the file
-    pub exclusive: bool = false,     // create the file; fail if it exists
+    pub append: bool = false,    // every write goes to the end
+    pub create: bool = false,    // create the file if it does not exist
+    pub truncate: bool = false,  // empty the file
+    pub exclusive: bool = false, // create the file; fail if it exists
 }
 
 /// What a file-system entry is.
@@ -95,8 +101,8 @@ pub FileKind :: enum { File, Dir, Symlink, Other }
 pub FileInfo :: struct {
     pub size: u64,
     pub kind: FileKind,
-    pub modified: i64,               // Unix time in nanoseconds
-    pub mode: u32,                   // the POSIX permission bits; on Windows 0o444 (read-only) or 0o666
+    pub modified: i64, // Unix time in nanoseconds
+    pub mode: u32,     // the POSIX permission bits; on Windows 0o444 (read-only) or 0o666
 }
 
 /// What `next_entry` reports about a directory entry: the length of its name, which it
@@ -115,25 +121,25 @@ pub Fs :: effect {
     open: fn(path: string, opts: OpenOptions) -> IoError!File,
     close: fn(f: File),
     read: fn(f: File, buf: []u8) -> IoError!usize,          // 0 at the end of the file
-    write: fn(f: File, bytes: []const u8) -> IoError!usize,   // may write fewer bytes
+    write: fn(f: File, bytes: []const u8) -> IoError!usize, // may write fewer bytes
     seek: fn(f: File, offset: i64, from: SeekFrom) -> IoError!u64,
     stat: fn(path: string) -> IoError!FileInfo,
     remove: fn(path: string) -> IoError!(),
     rename: fn(from, to: string) -> IoError!(),
     make_dir: fn(path: string) -> IoError!(),
-    remove_dir: fn(path: string) -> IoError!(),                  // the directory must be empty
+    remove_dir: fn(path: string) -> IoError!(), // the directory must be empty
     open_dir: fn(path: string) -> IoError!Dir,
-    next_entry: fn(d: Dir, buf: []u8) -> IoError!?DirEntry,     // a name into buf; null after the last
+    next_entry: fn(d: Dir, buf: []u8) -> IoError!?DirEntry, // a name into buf; null after the last
     close_dir: fn(d: Dir),
-    lstat: fn(path: string) -> IoError!FileInfo,                 // does not follow a final symlink
+    lstat: fn(path: string) -> IoError!FileInfo, // does not follow a final symlink
     truncate: fn(f: File, size: u64) -> IoError!(),
-    sync: fn(f: File) -> IoError!(),                             // flushes the file to the device
-    cwd: fn(buf: []u8) -> IoError!usize,                         // the working directory into buf
-    canonical: fn(path: string, buf: []u8) -> IoError!usize,    // the absolute path with symlinks, `.` and `..` resolved, into buf
-    read_link: fn(path: string, buf: []u8) -> IoError!usize,    // a symlink's target into buf
-    symlink: fn(target, path: string) -> IoError!(),            // creates `path`, a symlink to `target`
-    set_mode: fn(path: string, mode: u32) -> IoError!(),        // the permission bits (on Windows only the owner-write bit counts)
-    set_modified: fn(path: string, ns: i64) -> IoError!(),      // the modification time, in Unix nanoseconds
+    sync: fn(f: File) -> IoError!(),                         // flushes the file to the device
+    cwd: fn(buf: []u8) -> IoError!usize,                     // the working directory into buf
+    canonical: fn(path: string, buf: []u8) -> IoError!usize, // the absolute path with symlinks, `.` and `..` resolved, into buf
+    read_link: fn(path: string, buf: []u8) -> IoError!usize, // a symlink's target into buf
+    symlink: fn(target, path: string) -> IoError!(),         // creates `path`, a symlink to `target`
+    set_mode: fn(path: string, mode: u32) -> IoError!(),     // the permission bits (on Windows only the owner-write bit counts)
+    set_modified: fn(path: string, ns: i64) -> IoError!(),   // the modification time, in Unix nanoseconds
 }
 
 /// Which direction of a connection `shutdown` closes.
@@ -149,16 +155,16 @@ pub Listener :: struct { pub handle: i64 }
 /// (`"localhost"`, `"127.0.0.1"`, `"::1"`).
 pub Net :: effect {
     connect: fn(host: string, port: u16) -> IoError!Socket,
-    listen: fn(host: string, port: u16) -> IoError!Listener,     // port 0: any free port
+    listen: fn(host: string, port: u16) -> IoError!Listener, // port 0: any free port
     local_port: fn(l: Listener) -> IoError!u16,
-    accept: fn(l: Listener) -> IoError!Socket,                     // waits for a connection
-    send: fn(s: Socket, bytes: []const u8) -> IoError!usize,       // may send fewer bytes
-    recv: fn(s: Socket, buf: []u8) -> IoError!usize,               // 0 once the peer has closed
+    accept: fn(l: Listener) -> IoError!Socket,               // waits for a connection
+    send: fn(s: Socket, bytes: []const u8) -> IoError!usize, // may send fewer bytes
+    recv: fn(s: Socket, buf: []u8) -> IoError!usize,         // 0 once the peer has closed
     close: fn(s: Socket),
     close_listener: fn(l: Listener),
     shutdown: fn(s: Socket, how: Shutdown) -> IoError!(),
-    set_timeouts: fn(s: Socket, recv, send: ?Duration) -> IoError!(),   // null: wait forever
-    peer: fn(s: Socket, buf: []u8) -> IoError!usize,                    // `host:port` into buf
+    set_timeouts: fn(s: Socket, recv, send: ?Duration) -> IoError!(), // null: wait forever
+    peer: fn(s: Socket, buf: []u8) -> IoError!usize,                  // `host:port` into buf
 }
 
 /// A child process that was started with `Proc.spawn` (§21.7).
@@ -175,61 +181,70 @@ pub Stream :: enum { Stdout, Stderr }
 /// and with our environment, sharing our standard streams.
 pub SpawnOptions :: struct {
     pub stdin, stdout, stderr: Stdio = .Inherit,
-    pub dir: ?string = null,                 // the child's working directory; null: ours
-    pub env: []const string = empty_slice(string),   // changes to the environment: `NAME=value` sets, `NAME` removes
-    pub clear_env: bool = false,             // start from an empty environment instead of ours
-    pub group: bool = false,                 // a process group of its own, which `kill` ends as a whole
-    pub program: ?string = null,             // the file to run; null: `argv[0]`, which is then also the name the child sees
+    pub dir: ?string = null,                       // the child's working directory; null: ours
+    pub env: []const string = empty_slice(string), // changes to the environment: `NAME=value` sets, `NAME` removes
+    pub clear_env: bool = false,                   // start from an empty environment instead of ours
+    pub group: bool = false,                       // a process group of its own, which `kill` ends as a whole
+    pub program: ?string = null,                   // the file to run; null: `argv[0]`, which is then also the name the child sees
 }
 
 /// What `Proc.read` reports: which stream the bytes it stored in the buffer came from, and
 /// how many there are.
-pub Chunk :: struct { pub from: Stream, pub len: usize }
+pub Chunk :: struct {
+    pub from: Stream,
+    pub len: usize,
+}
 
 /// How a child ended: its exit code, or (on POSIX systems) the signal that ended it.
-pub ExitStatus :: enum { Exited(u32), Signaled(i32) }
+pub ExitStatus :: enum {
+    Exited(u32),
+    Signaled(i32),
+}
 
 /// Child processes (§12.9, §21.7). The program (`SpawnOptions.program`, else `argv[0]`) is
 /// searched for in the directories of our `PATH` if its name has no path separator.
 pub Proc :: effect {
-    spawn: fn(argv: []const string, opts: SpawnOptions) -> IoError!Child,   // empty argv: InvalidInput; no such program: NotFound
-    write: fn(c: Child, bytes: []const u8) -> IoError!usize,   // to the piped stdin; may write fewer bytes
-    close_in: fn(c: Child),                                        // the child sees the end of its input
-    read: fn(c: Child, buf: []u8) -> IoError!?Chunk,           // waits for data on a piped output stream; null once all have ended
-    wait: fn(c: Child) -> IoError!ExitStatus,                      // closes our ends of the pipes and waits; releases the child
-    try_wait: fn(c: Child) -> IoError!?ExitStatus,                 // null while the child runs; a status releases it as `wait` does
-    kill: fn(c: Child) -> IoError!(),                              // forcibly ends the child, which must still be waited for
+    spawn: fn(argv: []const string, opts: SpawnOptions) -> IoError!Child, // empty argv: InvalidInput; no such program: NotFound
+    write: fn(c: Child, bytes: []const u8) -> IoError!usize,              // to the piped stdin; may write fewer bytes
+    close_in: fn(c: Child),                                               // the child sees the end of its input
+    read: fn(c: Child, buf: []u8) -> IoError!?Chunk,                      // waits for data on a piped output stream; null once all have ended
+    wait: fn(c: Child) -> IoError!ExitStatus,                             // closes our ends of the pipes and waits; releases the child
+    try_wait: fn(c: Child) -> IoError!?ExitStatus,                        // null while the child runs; a status releases it as `wait` does
+    kill: fn(c: Child) -> IoError!(),                                     // forcibly ends the child, which must still be waited for
 }
 
 /// `n` nanoseconds.
 pub ns :: fn(n: u64) -> Duration => Duration(ns: n)
+
 /// `n` microseconds.
 pub us :: fn(n: u64) -> Duration => Duration(ns: n * 1_000)
+
 /// `n` milliseconds.
 pub ms :: fn(n: u64) -> Duration => Duration(ns: n * 1_000_000)
+
 /// `n` seconds.
 pub secs :: fn(n: u64) -> Duration => Duration(ns: n * 1_000_000_000)
 
 /// The time from `earlier` to `i` (checked: `earlier` must not be later).
 pub since :: fn(i: Instant, earlier: Instant) -> Duration => Duration(ns: i.ns - earlier.ns)
+
 /// The instant `d` after `i`.
 pub after :: fn(i: Instant, d: Duration) -> Instant => Instant(ns: i.ns + d.ns)
+
 /// The sum of two durations.
 pub plus :: fn(d: Duration, e: Duration) -> Duration => Duration(ns: d.ns + e.ns)
+
 /// `d` less `e` (checked: `e` must not be longer).
 pub minus :: fn(d: Duration, e: Duration) -> Duration => Duration(ns: d.ns - e.ns)
+
 /// The whole milliseconds in `d`.
 pub to_ms :: fn(d: Duration) -> u64 => d.ns / 1_000_000
 
 /// The value of `lo..hi`: from `lo` up to, not including, `hi` (§5.16).
-pub Range :: struct(T: type) {
-    pub lo, hi: T,
-}
+pub Range :: struct(T: type) { pub lo, hi: T }
 
 /// The value of `lo..=hi`: from `lo` up to and including `hi` (§5.16).
-pub RangeIncl :: struct(T: type) {
-    pub lo, hi: T,
-}
+pub RangeIncl :: struct(T: type) { pub lo, hi: T }
 
 // `r.len()` of a range (§21.3): the number of values in `lo..hi`, 0 when `hi <= lo`.
 // The difference is taken modulo 2^128, so that it is right for signed spans wider than

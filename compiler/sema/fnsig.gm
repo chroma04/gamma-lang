@@ -1,7 +1,12 @@
 // Function signatures (§11.1), effect declarations (§12.1) and effect sets (§12.3, §16.6).
 
 /// Resolves the signature of a top-level function.
-pub declare_fn :: fn(s: ^Sema, module: usize, name: ast.Ident, lit: ^const ast.FnLit) -> DeclValue needs Load {
+pub declare_fn :: fn(
+    s: ^Sema,
+    module: usize,
+    name: ast.Ident,
+    lit: ^const ast.FnLit,
+) -> DeclValue needs Load {
     sig := s.resolve_fn_sig(module, &lit.sig, true, lit.where_) or return .Error;
     // `T.f`: a function in the namespace of type `T`, which this module declares (§7.10).
     member := name;
@@ -16,14 +21,27 @@ pub declare_fn :: fn(s: ^Sema, module: usize, name: ast.Ident, lit: ^const ast.F
                 // Only a function taking the type first is a method of it.
                 t := p.ty;
                 if .Ptr(_, x) = s.tys.kind(t) { t = x }
-                if .Adt(a, _) = s.tys.kind(t) and s.tys.template(a) is o { s.declare_method_candidate(module, member, p.ty) }
+                if .Adt(a, _) = s.tys.kind(t) and s.tys.template(a) is o {
+                    s.declare_method_candidate(module, member, p.ty)
+                }
             } else {
                 s.declare_method_candidate(module, member, p.ty)
             }
             break
         }
     }
-    id := s.add_fn(FnSig(name: name.name, span: name.span, module: module, params: sig.params, ret: sig.ret, effects: sig.effects, generics: sig.generics), bodiless_def(.Named));
+    id := s.add_fn(
+        FnSig(
+            name: name.name,
+            span: name.span,
+            module: module,
+            params: sig.params,
+            ret: sig.ret,
+            effects: sig.effects,
+            generics: sig.generics,
+        ),
+        bodiless_def(.Named),
+    );
     s.pending_bodies.push(PendingBody(fn_id: id, module: module, lit: lit));
     .Fn(id)
 }
@@ -34,14 +52,20 @@ pub declare_fn :: fn(s: ^Sema, module: usize, name: ast.Ident, lit: ^const ast.F
 namespace_owner :: fn(s: ^Sema, module: usize, name: ast.Ident, owner: string) -> ?u32 needs Load {
     member := name.name[owner.len + 1..];
     d := s.l.lookup(module, owner) or {
-        s.error(name.span, str.format("`{}` is not a type of this module: a function is declared in the namespace of a type in the module that declares the type (§7.10)", owner));
+        s.error(name.span, str.format(
+            "`{}` is not a type of this module: a function is declared in the namespace of a type in the module that declares the type (§7.10)",
+            owner,
+        ));
         return null
     };
     id: u32 = 0;
     match s.resolve_decl(d) {
         .Type(t) => {
             .Adt(a, _) = s.tys.kind(t) else {
-                s.error(name.span, str.format("`{}` is not a struct, enum or union, so it has no namespace for `{}` (§7.10)", owner, member));
+                s.error(name.span, str.format(
+                    "`{}` is not a struct, enum or union, so it has no namespace for `{}` (§7.10)",
+                    owner, member,
+                ));
                 return null
             };
             id = s.tys.template(a)
@@ -49,24 +73,36 @@ namespace_owner :: fn(s: ^Sema, module: usize, name: ast.Ident, owner: string) -
         .GenericType(g) => { id = g }
         .Error => return null,
         _ => {
-            s.error(name.span, str.format("`{}` is not a type, so it has no namespace for `{}` (§7.10)", owner, member));
+            s.error(name.span, str.format(
+                "`{}` is not a type, so it has no namespace for `{}` (§7.10)",
+                owner, member,
+            ));
             return null
         }
     }
     if s.adts[id].module is not module {
-        s.error(name.span, str.format("`{}` is declared in another module: a function is declared in the namespace of a type in the module that declares the type (§7.10)", owner));
+        s.error(name.span, str.format(
+            "`{}` is declared in another module: a function is declared in the namespace of a type in the module that declares the type (§7.10)",
+            owner,
+        ));
         return null
     }
     if .Union(u) = s.adts[id].kind {
         for v in u.variants {
             if v.name is member {
-                s.error(name.span, str.format("`{}` has a variant `{}`, so `{}.{}` would name both (§7.10)", owner, member, owner, member));
+                s.error(name.span, str.format(
+                    "`{}` has a variant `{}`, so `{}.{}` would name both (§7.10)",
+                    owner, member, owner, member,
+                ));
                 return null
             }
         }
     }
     if member in ("make", "load") {
-        s.error(name.span, str.format("`{}.{}` is reserved for the builtin of that name (§7.10)", owner, member));
+        s.error(name.span, str.format(
+            "`{}.{}` is reserved for the builtin of that name (§7.10)",
+            owner, member,
+        ));
         return null
     }
     id
@@ -81,7 +117,13 @@ pub is_site :: fn(p: ^const ParamInfo) -> bool {
 
 /// Resolves parameter types, return type and effect set. `literal` is true for function
 /// literals (parameter names required), false for function types.
-resolve_fn_sig :: fn(s: ^Sema, module: usize, sig: ^const ast.FnSig, literal: bool, where_: []const ast.Constraint) -> ?FnSig needs Load {
+resolve_fn_sig :: fn(
+    s: ^Sema,
+    module: usize,
+    sig: ^const ast.FnSig,
+    literal: bool,
+    where_: []const ast.Constraint,
+) -> ?FnSig needs Load {
     ok := true;
     params := list(ParamInfo);
     generics := list(u32);
@@ -101,8 +143,13 @@ resolve_fn_sig :: fn(s: ^Sema, module: usize, sig: ^const ast.FnSig, literal: bo
                 ok = false;
                 continue
             };
-            if is_effects_kind(ty_expr) or (if .Ident(i) = ty_expr.kind => i.name is "type" else false) {
-                s.error(p.span, "a type or effect-set parameter is compile-time already; remove `const` (§16.5)");
+            if is_effects_kind(ty_expr)
+                or (if .Ident(i) = ty_expr.kind => i.name is "type" else false)
+            {
+                s.error(
+                    p.span,
+                    "a type or effect-set parameter is compile-time already; remove `const` (§16.5)",
+                );
                 ok = false;
                 continue
             }
@@ -116,7 +163,14 @@ resolve_fn_sig :: fn(s: ^Sema, module: usize, sig: ^const ast.FnSig, literal: bo
                 pid := s.new_param(n.name, .Value(ty));
                 generics.push(pid);
                 s.value_scope.push(ValueScoped(name: n.name, param: pid));
-                params.push(ParamInfo(name: n.name, ty: ty, span: n.span, default: p.default, generic: pid, rest: false))
+                params.push(ParamInfo(
+                    name: n.name,
+                    ty: ty,
+                    span: n.span,
+                    default: p.default,
+                    generic: pid,
+                    rest: false,
+                ))
             }
             continue
         }
@@ -140,7 +194,14 @@ resolve_fn_sig :: fn(s: ^Sema, module: usize, sig: ^const ast.FnSig, literal: bo
                 pid := s.new_param(n.name, if is_effects => ParamKind.Effects else ParamKind.Type);
                 generics.push(pid);
                 s.type_params.push(Scoped(name: n.name, ty: s.tys.param(pid)));
-                params.push(ParamInfo(name: n.name, ty: s.tys.type_ty(), span: n.span, default: null, generic: pid, rest: false))
+                params.push(ParamInfo(
+                    name: n.name,
+                    ty: s.tys.type_ty(),
+                    span: n.span,
+                    default: null,
+                    generic: pid,
+                    rest: false,
+                ))
             }
             continue
         }
@@ -148,10 +209,20 @@ resolve_fn_sig :: fn(s: ^Sema, module: usize, sig: ^const ast.FnSig, literal: bo
         if p.default is not null {
             seen_default = true
         } else if seen_default and literal {
-            s.error(p.span, "parameters with defaults may be followed only by parameters with defaults")
+            s.error(
+                p.span,
+                "parameters with defaults may be followed only by parameters with defaults",
+            )
         }
         if p.names.len is 0 {
-            params.push(ParamInfo(name: "_", ty: ty, span: p.span, default: null, generic: null, rest: false))
+            params.push(ParamInfo(
+                name: "_",
+                ty: ty,
+                span: p.span,
+                default: null,
+                generic: null,
+                rest: false,
+            ))
         }
         rest := false;
         if p.rest {
@@ -165,14 +236,24 @@ resolve_fn_sig :: fn(s: ^Sema, module: usize, sig: ^const ast.FnSig, literal: bo
                 s.error(p.span, "a function type cannot have a rest parameter");
                 ok = false
             } else if p.names.len is not 1 or p.default is not null or not ok_ty {
-                s.error(p.span, "a rest parameter is one name with an unnamed tuple type or a type parameter, and no default: `args: ..A`");
+                s.error(
+                    p.span,
+                    "a rest parameter is one name with an unnamed tuple type or a type parameter, and no default: `args: ..A`",
+                );
                 ok = false
             } else {
                 rest = true
             }
         }
         for n in p.names {
-            params.push(ParamInfo(name: n.name, ty: ty, span: n.span, default: p.default, generic: null, rest: rest))
+            params.push(ParamInfo(
+                name: n.name,
+                ty: ty,
+                span: n.span,
+                default: p.default,
+                generic: null,
+                rest: rest,
+            ))
         }
     }
     // A rest parameter is the last one, but for those bound only by name (§11.2).
@@ -180,7 +261,10 @@ resolve_fn_sig :: fn(s: ^Sema, module: usize, sig: ^const ast.FnSig, literal: bo
         if not p.rest { continue }
         for q in params[r + 1..] {
             if q.rest or not is_site(&q) {
-                s.error(p.span, "a rest parameter must be the last parameter (other than `@caller_location()` ones)");
+                s.error(
+                    p.span,
+                    "a rest parameter must be the last parameter (other than `@caller_location()` ones)",
+                );
                 ok = false;
                 break
             }
@@ -195,7 +279,10 @@ resolve_fn_sig :: fn(s: ^Sema, module: usize, sig: ^const ast.FnSig, literal: bo
     if r? = sig.ret {
         ret = s.resolve_type(module, r);
         if s.tys.kind(ret) is .Fn(_) {
-            s.error(r.span, "a second-class function cannot be returned; return a function pointer `^fn(…)` instead (§11.6)")
+            s.error(
+                r.span,
+                "a second-class function cannot be returned; return a function pointer `^fn(…)` instead (§11.6)",
+            )
         }
     }
     effects := types.empty_effects();
@@ -207,7 +294,15 @@ resolve_fn_sig :: fn(s: ^Sema, module: usize, sig: ^const ast.FnSig, literal: bo
     if generics.len > 0 { s.check_distinct(sig.span, effects.effects) }
     s.restore_scope(mark);
     if not ok { return null }
-    FnSig(name: "", span: sig.span, module: module, params: params.items, ret: ret, effects: effects, generics: generics.items)
+    FnSig(
+        name: "",
+        span: sig.span,
+        module: module,
+        params: params.items,
+        ret: ret,
+        effects: effects,
+        generics: generics.items,
+    )
 }
 
 /// Reports two instantiations of the same generic effect in `refs` that are neither
@@ -216,7 +311,10 @@ check_distinct :: fn(s: ^Sema, span: source.Span, refs: []const EffectRef) needs
     for i, a in enumerate(refs) {
         for b in refs[i + 1..] {
             if s.may_coincide(&a, &b) {
-                s.error(span, str.format("`{}` and `{}` might be the same effect for some type arguments, so performing either would be ambiguous (§16.6)", s.tys.show_ref(&a), s.tys.show_ref(&b)))
+                s.error(span, str.format(
+                    "`{}` and `{}` might be the same effect for some type arguments, so performing either would be ambiguous (§16.6)",
+                    s.tys.show_ref(&a), s.tys.show_ref(&b),
+                ))
             }
         }
     }
@@ -253,7 +351,9 @@ pub may_unify :: fn(s: ^const Sema, a, b: Ty) -> bool {
         .ManyPtr(c, x) => if .ManyPtr(d, y) = kb { return c is d and s.may_unify(x, y) }
         .Optional(x) => if .Optional(y) = kb { return s.may_unify(x, y) }
         .Cont(x) => if .Cont(y) = kb { return s.may_unify(x, y) }
-        .Result(e1, o1) => if .Result(e2, o2) = kb { return s.may_unify(e1, e2) and s.may_unify(o1, o2) }
+        .Result(e1, o1) => if .Result(e2, o2) = kb {
+            return s.may_unify(e1, e2) and s.may_unify(o1, o2)
+        }
         .Tuple(x, n) => if .Tuple(y, m) = kb {
             if x.len is not y.len or n.len is not m.len { return false }
             for i, nm in enumerate(n) {
@@ -321,7 +421,11 @@ has_splice :: fn(set: EffectSet) -> bool {
 
 /// The effects of the terms of `needs A + B` or of a set expression `A + B`: each an
 /// effect, a named effect set (§12.3), or an effect-set parameter (§16.6).
-resolve_effect_set :: fn(s: ^Sema, module: usize, terms: []const ^const ast.Expr) -> EffectSet needs Load {
+resolve_effect_set :: fn(
+    s: ^Sema,
+    module: usize,
+    terms: []const ^const ast.Expr,
+) -> EffectSet needs Load {
     v := list(EffectRef);
     for e in terms {
         if p? = s.effect_param_named(e) {
@@ -335,14 +439,20 @@ resolve_effect_set :: fn(s: ^Sema, module: usize, terms: []const ^const ast.Expr
             v.push(r)
         }
         for r in v[from..] {
-            if s.tys.effect_name(r.eff) is "Sys" { s.l.uses_native(e.span, "uses the effect `Sys`") }
+            if s.tys.effect_name(r.eff) is "Sys" {
+                s.l.uses_native(e.span, "uses the effect `Sys`")
+            }
         }
     }
     types.effect_set(v.items)
 }
 
 /// `needs` lists hold expressions, not pointers to them.
-pub(package) resolve_effect_list :: fn(s: ^Sema, module: usize, list_: []const ast.Expr) -> EffectSet needs Load {
+pub(package) resolve_effect_list :: fn(
+    s: ^Sema,
+    module: usize,
+    list_: []const ast.Expr,
+) -> EffectSet needs Load {
     terms := list(^const ast.Expr);
     for i in 0..list_.len { terms.push(&list_[i]) }
     s.resolve_effect_set(module, terms.items)
@@ -381,9 +491,16 @@ named_effect_set :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?EffectSe
     set
 }
 
-pub(package) resolve_effect_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?EffectRef needs Load {
+pub(package) resolve_effect_ref :: fn(
+    s: ^Sema,
+    module: usize,
+    e: ^const ast.Expr,
+) -> ?EffectRef needs Load {
     if p? = s.effect_param_named(e) {
-        s.error(e.span, str.format("`{}` is an effect set, not a single effect (§16.6)", s.show(p)));
+        s.error(e.span, str.format(
+            "`{}` is an effect set, not a single effect (§16.6)",
+            s.show(p),
+        ));
         return null
     }
     // `E(T1, …)`: an instantiation of a generic effect.
@@ -396,7 +513,10 @@ pub(package) resolve_effect_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Exp
             if s.params[p].kind is not .Effects { required = i + 1 }
         }
         if args.len > params.len or args.len < required {
-            s.error(e.span, str.format("`{}` takes {} argument(s)", s.tys.effect_name(base.eff), params.len));
+            s.error(e.span, str.format(
+                "`{}` takes {} argument(s)",
+                s.tys.effect_name(base.eff), params.len,
+            ));
             return null
         }
         targs := list(GenericArg);
@@ -430,7 +550,10 @@ pub(package) resolve_effect_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Exp
             .EffectInst(r) => return r,
             .Error => return null,
             .EffectSet(_) => {
-                s.error(e.span, str.format("`{}` is an effect set, not a single effect (§12.3)", id.name));
+                s.error(e.span, str.format(
+                    "`{}` is an effect set, not a single effect (§12.3)",
+                    id.name,
+                ));
                 return null
             }
             _ => {
@@ -484,7 +607,11 @@ effect_param_named :: fn(s: ^const Sema, e: ^const ast.Expr) -> ?Ty {
 
 /// The argument of an effect-set parameter (§16.6): a set expression `E1 + E2`, a single
 /// effect, a named effect set, or another effect-set parameter.
-pub(package) resolve_effect_arg :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty needs Load {
+pub(package) resolve_effect_arg :: fn(
+    s: ^Sema,
+    module: usize,
+    e: ^const ast.Expr,
+) -> Ty needs Load {
     if p? = s.effect_param_named(e) { return p }
     if set? = s.named_effect_set(module, e) { return s.tys.intern(.Effects(set)) }
     if e.kind is .Binary(.Add(.Checked), _, _) {
@@ -495,7 +622,13 @@ pub(package) resolve_effect_arg :: fn(s: ^Sema, module: usize, e: ^const ast.Exp
     s.tys.intern(.Effects(types.effect_set([1]EffectRef(r)[..])))
 }
 
-declare_effect :: fn(s: ^Sema, module: usize, decl: usize, name: ast.Ident, lit: ^const ast.EffectLit) -> DeclValue needs Load {
+declare_effect :: fn(
+    s: ^Sema,
+    module: usize,
+    decl: usize,
+    name: ast.Ident,
+    lit: ^const ast.EffectLit,
+) -> DeclValue needs Load {
     eff := s.tys.fresh_effect(name.name);
     // Type parameters (`effect(T: type)`), visible in the operation signatures.
     params := list(u32);
@@ -507,7 +640,10 @@ declare_effect :: fn(s: ^Sema, module: usize, decl: usize, name: ast.Ident, lit:
             is_effects = is_effects_kind(t)
         }
         if not is_type and not is_effects {
-            s.error(p.span, "effect parameters are types or effect sets: `effect(T: type)`, `effect(E: effects)` (§12.1)")
+            s.error(
+                p.span,
+                "effect parameters are types or effect sets: `effect(T: type)`, `effect(E: effects)` (§12.1)",
+            )
         }
         for n in p.names {
             pid := s.new_param(n.name, if is_effects => ParamKind.Effects else ParamKind.Type);
@@ -516,7 +652,12 @@ declare_effect :: fn(s: ^Sema, module: usize, decl: usize, name: ast.Ident, lit:
         }
     }
     // Register the effect before resolving operation types, which may mention it.
-    s.effects.push(EffectInfo(name: name.name, module: module, params: params.items, ops: empty_slice(OpInfo)));
+    s.effects.push(EffectInfo(
+        name: name.name,
+        module: module,
+        params: params.items,
+        ops: empty_slice(OpInfo),
+    ));
     s.set_state(decl, .Done(.Effect(eff)));
     ops := list(OpInfo);
     for op in lit.ops {
@@ -530,24 +671,48 @@ declare_effect :: fn(s: ^Sema, module: usize, decl: usize, name: ast.Ident, lit:
             }
             // The clause could still call it after cancelling the fiber whose locals it uses.
             if op.kind is .Ctl and s.tys.kind(ty) is .Fn(_) {
-                s.error(p.span, "a `ctl` operation cannot take a second-class function, since its clause can outlive the fiber that performs it; use a function pointer `^fn(…)` (§11.6)")
+                s.error(
+                    p.span,
+                    "a `ctl` operation cannot take a second-class function, since its clause can outlive the fiber that performs it; use a function pointer `^fn(…)` (§11.6)",
+                )
             }
             for n in p.names {
-                op_params.push(ParamInfo(name: n.name, ty: ty, span: n.span, default: null, generic: null, rest: false))
+                op_params.push(ParamInfo(
+                    name: n.name,
+                    ty: ty,
+                    span: n.span,
+                    default: null,
+                    generic: null,
+                    rest: false,
+                ))
             }
         }
         ret := s.tys.unit();
         if r? = op.ret {
             ret = s.resolve_type(module, r);
             if s.tys.kind(ret) is .Fn(_) {
-                s.error(r.span, "an operation cannot give a second-class function, which would outlive the clause that made it; use a function pointer `^fn(…)` (§11.6)")
+                s.error(
+                    r.span,
+                    "an operation cannot give a second-class function, which would outlive the clause that made it; use a function pointer `^fn(…)` (§11.6)",
+                )
             }
         }
         if op_params.len > 0 { s.declare_method_candidate(module, op.name, op_params[0].ty) }
         if d? = op.default {
-            if op.kind is not .Fn { s.error(d.span, "only a `fn` operation can have a default result; an `esc` or `ctl` operation needs a clause in every handler") }
+            if op.kind is not .Fn {
+                s.error(
+                    d.span,
+                    "only a `fn` operation can have a default result; an `esc` or `ctl` operation needs a clause in every handler",
+                )
+            }
         }
-        ops.push(OpInfo(name: op.name.name, kind: op.kind, params: op_params.items, ret: ret, default: op.default))
+        ops.push(OpInfo(
+            name: op.name.name,
+            kind: op.kind,
+            params: op_params.items,
+            ret: ret,
+            default: op.default,
+        ))
     }
     s.type_params.truncate(s.type_params.len - params.len);
     s.effects[eff].ops = ops.items;
@@ -556,15 +721,42 @@ declare_effect :: fn(s: ^Sema, module: usize, decl: usize, name: ast.Ident, lit:
 
 /// Declares a function literal or nested function of a body, whose body the body
 /// checker stores.
-pub new_literal_fn :: fn(s: ^Sema, name: string, span: source.Span, module: usize, params: []ParamInfo, ret: Ty, effects: EffectSet) -> u32 needs Alloc =>
-    s.new_nested_fn(.Literal, name, span, module, params, ret, effects)
+pub new_literal_fn :: fn(
+    s: ^Sema,
+    name: string,
+    span: source.Span,
+    module: usize,
+    params: []ParamInfo,
+    ret: Ty,
+    effects: EffectSet,
+) -> u32 needs Alloc => s.new_nested_fn(.Literal, name, span, module, params, ret, effects)
 
 /// A function checked with the body that contains it: a literal or a handler clause.
-pub new_nested_fn :: fn(s: ^Sema, kind: tir.FnKind, name: string, span: source.Span, module: usize, params: []ParamInfo, ret: Ty, effects: EffectSet) -> u32 needs Alloc =>
-    s.add_fn(FnSig(name: name, span: span, module: module, params: params, ret: ret, effects: effects, generics: empty_slice(u32)), bodiless_def(kind))
+pub new_nested_fn :: fn(
+    s: ^Sema,
+    kind: tir.FnKind,
+    name: string,
+    span: source.Span,
+    module: usize,
+    params: []ParamInfo,
+    ret: Ty,
+    effects: EffectSet,
+) -> u32 needs Alloc => s.add_fn(
+    FnSig(
+        name: name,
+        span: span,
+        module: module,
+        params: params,
+        ret: ret,
+        effects: effects,
+        generics: empty_slice(u32),
+    ),
+    bodiless_def(kind),
+)
 
 /// A function definition of `kind` that has no parameters, locals or body yet.
-bodiless_def :: fn(kind: tir.FnKind) -> tir.FnDef => tir.FnDef(kind: kind, params: empty_slice(u32), locals: empty_slice(tir.LocalDecl), body: null)
+bodiless_def :: fn(kind: tir.FnKind) -> tir.FnDef =>
+    tir.FnDef(kind: kind, params: empty_slice(u32), locals: empty_slice(tir.LocalDecl), body: null)
 
 /// Adds a function with its signature and definition, and returns its id.
 add_fn :: fn(s: ^Sema, sig: FnSig, def: tir.FnDef) -> u32 needs Alloc {

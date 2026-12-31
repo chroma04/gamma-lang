@@ -7,9 +7,9 @@ str :: import "std/str"
 
 /// Reserved keywords (§2.4).
 pub Keyword :: enum {
-    And, Break, Continue, Ctl, Defer, Effect, Else, Enum, Errdefer, Esc, False, Fn, For,
-    If, Import, In, Is, Match, Not, Null, Or, Pub, Resume, Return,
-    Struct, True, Try, Union, Using, When, While, With,
+    And, Break, Continue, Ctl, Defer, Effect, Else, Enum, Errdefer, Esc, False, Fn, For, If, Import,
+    In, Is, Match, Not, Null, Or, Pub, Resume, Return, Struct, True, Try, Union, Using, When, While,
+    With,
 }
 
 /// The keyword spelled `s`, if it is one. Every word of a source text is looked up here,
@@ -118,29 +118,22 @@ pub keyword_text :: fn(k: Keyword) -> string => match k {
 
 /// The spellings of the keywords, in alphabetical order.
 pub KEYWORD_TEXTS :: [32]string(
-    "and", "break", "continue", "ctl", "defer", "effect", "else", "enum", "errdefer", "esc", "false", "fn",
-    "for", "if", "import", "in", "is", "match", "not", "null", "or", "pub",
-    "resume", "return", "struct", "true", "try", "union", "using", "when", "while", "with",
+    "and", "break", "continue", "ctl", "defer", "effect", "else", "enum", "errdefer", "esc",
+    "false", "fn", "for", "if", "import", "in", "is", "match", "not", "null", "or", "pub", "resume",
+    "return", "struct", "true", "try", "union", "using", "when", "while", "with",
 )
 
 /// Operators and punctuation (§2.6), plus the two-word operators `is not` and `not in`,
 /// which the lexer forms when both words are on one line.
 pub Punct :: enum {
-    Plus, Minus, Star, Slash, Percent, Shl, Shr, Amp, Pipe, Tilde,
-    PlusWrap, MinusWrap, StarWrap, ShlWrap,
-    PlusSat, MinusSat, StarSat, ShlSat,
-    PlusOpt, MinusOpt, StarOpt, ShlOpt,
-    Assign, PlusAssign, MinusAssign, StarAssign, SlashAssign, PercentAssign, ShlAssign,
-    ShrAssign, AmpAssign, PipeAssign, TildeAssign,
-    PlusWrapAssign, MinusWrapAssign, StarWrapAssign, ShlWrapAssign,
-    PlusSatAssign, MinusSatAssign, StarSatAssign, ShlSatAssign,
-    Lt, Le, Gt, Ge,
-    Question, Bang, Caret, At, Hash,
-    DotDot, DotDotEq, Ellipsis, Uninit,
-    ColonColon, ColonEq, Colon, Comma, Semi, Dot,
-    FatArrow, Arrow,
-    LParen, RParen, LBracket, RBracket, LBrace, RBrace,
-    IsNot, NotIn,
+    Plus, Minus, Star, Slash, Percent, Shl, Shr, Amp, Pipe, Tilde, PlusWrap, MinusWrap, StarWrap,
+    ShlWrap, PlusSat, MinusSat, StarSat, ShlSat, PlusOpt, MinusOpt, StarOpt, ShlOpt, Assign,
+    PlusAssign, MinusAssign, StarAssign, SlashAssign, PercentAssign, ShlAssign, ShrAssign,
+    AmpAssign, PipeAssign, TildeAssign, PlusWrapAssign, MinusWrapAssign, StarWrapAssign,
+    ShlWrapAssign, PlusSatAssign, MinusSatAssign, StarSatAssign, ShlSatAssign, Lt, Le, Gt, Ge,
+    Question, Bang, Caret, At, Hash, DotDot, DotDotEq, Ellipsis, Uninit, ColonColon, ColonEq, Colon,
+    Comma, Semi, Dot, FatArrow, Arrow, LParen, RParen, LBracket, RBracket, LBrace, RBrace, IsNot,
+    NotIn,
 }
 
 pub punct_text :: fn(p: Punct) -> string => match p {
@@ -323,7 +316,7 @@ test "every keyword is found by its spelling, and nothing else is" {
         };
         expect_eq(keyword_text(kw), k)
     }
-    for word in [_]string("", "a", "an", "andy", "An", "iff", "i", "returns", "errdefers", "x", "whil", "zzz") {
-        expect(keyword_from(word) is null)
-    }
+    for word in [_]string(
+        "", "a", "an", "andy", "An", "iff", "i", "returns", "errdefers", "x", "whil", "zzz",
+    ) { expect(keyword_from(word) is null) }
 }

@@ -62,7 +62,10 @@ test_binary :: fn(t: ^kit.T, name: string) -> kit.Fail!?string needs kit.Run {
         return null
     };
     if not process.success(out.status) {
-        return !t.fail("`{}` failed to compile runtime/rt_test.c:\n{}{}", cc, string(out.out.items), string(out.err.items))
+        return !t.fail(
+            "`{}` failed to compile runtime/rt_test.c:\n{}{}",
+            cc, string(out.out.items), string(out.err.items),
+        )
     }
     exe
 }
@@ -107,7 +110,11 @@ failed_stdout_write :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     c.args([_]string("-c", "exec \"$0\" \"$@\" >/dev/full", exe, "write-failure"));
     out := try t.run(c);
     try t.check(out.code() is 1, "exit status {}", out.status);
-    try t.expect_text("stderr", "gamma: cannot write the standard output: No space left on device\n", out.err)
+    try t.expect_text(
+        "stderr",
+        "gamma: cannot write the standard output: No space left on device\n",
+        out.err,
+    )
 }
 
 trap_without_location :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -119,7 +126,11 @@ trap_without_location :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 double_free_traps :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try run(t, "double-free", [_]string("double-free"));
     try assert_exit_134(t, out);
-    try t.check(str.strip_prefix(out.err, "trap: double free of heap block 0x") is not null, "{}", out.err);
+    try t.check(
+        str.strip_prefix(out.err, "trap: double free of heap block 0x") is not null,
+        "{}",
+        out.err,
+    );
     try t.check(str.strip_suffix(out.err, "\n  at d.gm:7:8\n") is not null, "{}", out.err)
 }
 
@@ -136,14 +147,22 @@ invalid_free_traps :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try run(t, "invalid-free", [_]string("invalid-free"));
     try assert_exit_134(t, out);
     try t.check(str.strip_prefix(out.err, "trap: invalid free of 0x") is not null, "{}", out.err);
-    try t.check(str.contains(out.err, ": not the start of a live heap block of 4 bytes\n  at i.gm:1:2\n"), "{}", out.err)
+    try t.check(
+        str.contains(out.err, ": not the start of a live heap block of 4 bytes\n  at i.gm:1:2\n"),
+        "{}",
+        out.err,
+    )
 }
 
 wrong_size_free_traps :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try run(t, "wrong-size", [_]string("wrong-size"));
     try assert_exit_134(t, out);
     try t.check(str.strip_prefix(out.err, "trap: invalid free of 0x") is not null, "{}", out.err);
-    try t.check(str.contains(out.err, ": the heap block there has 16 bytes, not 8\n  at w.gm:1:2\n"), "{}", out.err)
+    try t.check(
+        str.contains(out.err, ": the heap block there has 16 bytes, not 8\n  at w.gm:1:2\n"),
+        "{}",
+        out.err,
+    )
 }
 
 /// The runtime compiles on its own (`GM_RT_SEPARATE`), as Debug builds link it: every
@@ -151,15 +170,25 @@ wrong_size_free_traps :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 compiles_separately :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     tc := try toolchain(t);
     probe := driver.command(&tc, empty_slice(string), [_]string("--version"));
-    ran := process.output(probe.items, process.SpawnOptions(stdin: .Null)) or return !t.skip("no C compiler");
+    ran := process.output(probe.items, process.SpawnOptions(stdin: .Null))
+        or return !t.skip("no C compiler");
     if not process.success(ran.status) { return !t.skip("no C compiler") }
     dir := try t.scratch("runtime-separate");
     src := kit.join(dir, "gm_rt_separate.c");
-    try t.write(src, "#define GM_RT_SEPARATE 1\n#include \"gm_rt.h\"\n#include \"gm_rt.c\"\nint gm_checks = 1;\n");
+    try t.write(
+        src,
+        "#define GM_RT_SEPARATE 1\n#include \"gm_rt.h\"\n#include \"gm_rt.c\"\nint gm_checks = 1;\n",
+    );
     flags := list(string);
     flags.extend(FLAGS[..]);
     flags.push("-c");
-    argv := driver.command(&tc, flags.items, [_]string("-I", t.repo("runtime"), src, "-o", kit.join(dir, "gm_rt_separate.o")));
+    argv := driver.command(&tc, flags.items, [_]string(
+        "-I",
+        t.repo("runtime"),
+        src,
+        "-o",
+        kit.join(dir, "gm_rt_separate.o"),
+    ));
     c := kit.Command(argv: argv, env: list(string));
     out := try t.run(c);
     try t.check(out.success(), "the runtime does not compile separately:\n{}", out.err)

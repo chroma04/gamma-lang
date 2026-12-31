@@ -13,13 +13,9 @@
 //! Run from the examples directory: `gamma run logging.gm` and `gamma test logging.gm`.
 Level :: enum { Debug, Info, Warn, Error }
 
-Log :: effect {
-    log: fn(level: Level, order: u32, msg: string),
-}
+Log :: effect { log: fn(level: Level, order: u32, msg: string) }
 
-Abort :: effect {
-    abort: esc(reason: string) -> never,
-}
+Abort :: effect { abort: esc(reason: string) -> never }
 
 Order :: struct {
     id: u32,
@@ -53,9 +49,7 @@ process :: fn(orders: []const Order) -> u64 needs Log + Abort {
 }
 
 // Counts records per level and passes each one on to the handler outside the `with`.
-Stats :: struct {
-    seen: [4]u32 = [4]u32(..0),
-}
+Stats :: struct { seen: [4]u32 = [4]u32(..0) }
 
 handler Log for ^Stats needs Log {
     log(self, level, order, msg) => {
@@ -77,9 +71,7 @@ run_batch :: fn(orders: []const Order) -> ?u64 needs Log {
 
 report :: fn(label: string, stats: ^const Stats) needs Out {
     print("{}:", label);
-    for lv in @variants(Level) {
-        print(" {}={}", @variant_name(lv), stats.seen[u8(lv)])
-    }
+    for lv in @variants(Level) { print(" {}={}", @variant_name(lv), stats.seen[u8(lv)]) }
     print("\n")
 }
 
@@ -106,9 +98,7 @@ main :: fn() needs Out {
     stats := Stats();
     with printer {
         with &stats {
-            if total? = run_batch(good[..]) {
-                print("good batch: {} cents\n", total)
-            }
+            if total? = run_batch(good[..]) { print("good batch: {} cents\n", total) }
         }
     }
     report("after good batch", &stats);
@@ -127,20 +117,19 @@ main :: fn() needs Out {
 }
 
 // A handler that records what was logged, for tests.
-Captured :: struct {
-    lines: List(string),
-}
+Captured :: struct { lines: List(string) }
 
 handler Log for ^Captured needs Alloc {
-    log(self, level, order, msg) => {
-        self.lines.push(msg)
-    }
+    log(self, level, order, msg) => { self.lines.push(msg) }
 }
 
 test "a bad order is reported and skipped" {
     cap := Captured(lines: list(string));
     defer cap.lines.deinit();
-    orders := [_]Order(Order(id: 1, item: "x", qty: 2, cents: 0), Order(id: 2, item: "y", qty: 2, cents: 7));
+    orders := [_]Order(
+        Order(id: 1, item: "x", qty: 2, cents: 0),
+        Order(id: 2, item: "y", qty: 2, cents: 7),
+    );
     total := with &cap { run_batch(orders[..]) };
     expect_eq(total, 14);
     expect_eq(cap.lines.len, 4);
@@ -165,7 +154,10 @@ test "stats count by level" {
     cap := Captured(lines: list(string));
     defer cap.lines.deinit();
     stats := Stats();
-    orders := [_]Order(Order(id: 1, item: "x", qty: 0, cents: 1), Order(id: 2, item: "y", qty: 1, cents: 1));
+    orders := [_]Order(
+        Order(id: 1, item: "x", qty: 0, cents: 1),
+        Order(id: 2, item: "y", qty: 1, cents: 1),
+    );
     with &cap {
         with &stats { _ = run_batch(orders[..]) }
     }

@@ -27,9 +27,7 @@ If any handler installed by a `with` handles a `ctl` operation, the `with` must 
 A `ctl` operation can return a value to the suspended code, supplied by the handler. Here a handler plays the role of an "answerer" for questions asked from deep inside a computation:
 
 ```gamma
-Ask :: effect {
-    ask: ctl(question: string) -> u32,
-}
+Ask :: effect { ask: ctl(question: string) -> u32 }
 
 quiz :: fn() -> u32 needs Ask {
     a := Ask.ask("first number?");
@@ -49,10 +47,8 @@ main :: fn() needs Out {
             resume(k, n * 10)
         }
     };
-    total := with answerer on stack[..] {
-        quiz()
-    };
-    print("{}\n", total)               // 30
+    total := with answerer on stack[..] { quiz() };
+    print("{}\n", total) // 30
 }
 ```
 
@@ -82,9 +78,7 @@ Rule 2 has a convenient consequence for exits that go *past* the `with`: a `retu
 `k.cancel()` cancels the suspended fiber. Control switches to it, and its frames unwind from the point of suspension to the base of the fiber, running their `defer` and `errdefer` statements, exactly like an `esc` exit. Then control returns to the clause. This is how a handler abandons work without leaking whatever the work had acquired:
 
 ```gamma continued
-Budget :: effect {
-    tick: ctl(),
-}
+Budget :: effect { tick: ctl() }
 
 job :: fn() needs Budget + Out {
     defer print("job: cleanup\n");
@@ -104,8 +98,8 @@ run_limited :: fn(limit: u32) needs Out {
         tick(k) => {
             seen += 1;
             if seen > limit {
-                k.cancel();                 // unwind the job, running its defers
-                break                     // then leave the `with`
+                k.cancel(); // unwind the job, running its defers
+                break       // then leave the `with`
             }
             resume(k)
         }

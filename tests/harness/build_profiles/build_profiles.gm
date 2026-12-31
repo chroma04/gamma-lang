@@ -10,19 +10,31 @@ process :: import "std/process"
 str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
-    out.push(kit.Test(name: "c_sources_work_with_every_command", run: c_sources_work_with_every_command));
+    out.push(kit.Test(
+        name: "c_sources_work_with_every_command",
+        run: c_sources_work_with_every_command,
+    ));
     out.push(kit.Test(name: "c_objects_follow_changes", run: c_objects_follow_changes));
     out.push(kit.Test(name: "c_compile_errors_are_reported", run: c_compile_errors_are_reported));
     out.push(kit.Test(name: "thread_local_c_variables", run: thread_local_c_variables));
     out.push(kit.Test(name: "profiles_and_precedence", run: profiles_and_precedence));
-    out.push(kit.Test(name: "debug_info_comes_from_the_manifest", run: debug_info_comes_from_the_manifest));
+    out.push(kit.Test(
+        name: "debug_info_comes_from_the_manifest",
+        run: debug_info_comes_from_the_manifest,
+    ));
     out.push(kit.Test(name: "manifest_errors_have_lines", run: manifest_errors_have_lines));
     out.push(kit.Test(name: "path_dependencies_can_wrap_c", run: path_dependencies_can_wrap_c));
     out.push(kit.Test(name: "git_dependencies_can_wrap_c", run: git_dependencies_can_wrap_c));
     when @target.os is not .Windows {
-        out.push(kit.Test(name: "libraries_and_library_directories", run: libraries_and_library_directories))
+        out.push(kit.Test(
+            name: "libraries_and_library_directories",
+            run: libraries_and_library_directories,
+        ))
     }
-    out.push(kit.Test(name: "ldflags_of_the_manifest_reach_the_linker", run: ldflags_of_the_manifest_reach_the_linker))
+    out.push(kit.Test(
+        name: "ldflags_of_the_manifest_reach_the_linker",
+        run: ldflags_of_the_manifest_reach_the_linker,
+    ))
 }
 
 // ---------------------------------------------------------------------------------
@@ -38,7 +50,8 @@ World :: struct {
 world :: fn(t: ^kit.T, name: string) -> kit.Fail!World needs kit.Run =>
     World(t: t, root: try kit.world_dir(t, "build_profiles", name))
 
-write :: fn(w: ^const World, rel, text: string) -> kit.Fail!() needs kit.Run => w.t.write(w.at(rel), text)
+write :: fn(w: ^const World, rel, text: string) -> kit.Fail!() needs kit.Run =>
+    w.t.write(w.at(rel), text)
 
 at :: fn(w: ^const World, rel: string) -> string needs Alloc => kit.join(w.root, rel)
 
@@ -56,22 +69,35 @@ command :: fn(w: ^const World, dir: string, args: []const string) -> kit.Command
     c
 }
 
-gamma :: fn(w: ^const World, dir: string, args: []const string) -> kit.Fail!kit.Output needs kit.Run => w.t.run(w.command(dir, args))
+gamma :: fn(
+    w: ^const World,
+    dir: string,
+    args: []const string,
+) -> kit.Fail!kit.Output needs kit.Run => w.t.run(w.command(dir, args))
 
 /// Runs gamma and fails the test unless it succeeds.
-ok :: fn(w: ^const World, dir: string, args: []const string) -> kit.Fail!kit.Output needs kit.Run => w.t.run_ok(w.command(dir, args))
+ok :: fn(w: ^const World, dir: string, args: []const string) -> kit.Fail!kit.Output needs kit.Run =>
+    w.t.run_ok(w.command(dir, args))
 
 /// Runs gamma and fails the test if it succeeds.
 bad :: fn(w: ^const World, dir: string, args: []const string) -> kit.Fail!kit.Output needs kit.Run {
     out := try w.gamma(dir, args);
     if out.success() {
-        return !w.t.fail("`gamma {}` succeeded\nstdout:\n{}\nstderr:\n{}", str.join(args, " "), out.out, out.err)
+        return !w.t.fail(
+            "`gamma {}` succeeded\nstdout:\n{}\nstderr:\n{}",
+            str.join(args, " "), out.out, out.err,
+        )
     }
     out
 }
 
 /// Runs gamma, which must succeed, and checks what it printed.
-prints :: fn(w: ^const World, dir: string, args: []const string, expected: string) -> kit.Fail!() needs kit.Run {
+prints :: fn(
+    w: ^const World,
+    dir: string,
+    args: []const string,
+    expected: string,
+) -> kit.Fail!() needs kit.Run {
     out := try w.ok(dir, args);
     w.t.expect_text(str.format("the output of `gamma {}`", str.join(args, " ")), expected, out.out)
 }
@@ -83,7 +109,12 @@ built_prints :: fn(w: ^const World, rel, expected: string) -> kit.Fail!() needs 
 }
 
 /// Runs gamma, which must fail, and checks that its error message has `needle`.
-fails_with :: fn(w: ^const World, dir: string, args: []const string, needle: string) -> kit.Fail!() needs kit.Run {
+fails_with :: fn(
+    w: ^const World,
+    dir: string,
+    args: []const string,
+    needle: string,
+) -> kit.Fail!() needs kit.Run {
     out := try w.bad(dir, args);
     w.t.expect_contains("the error message", out.err, needle)
 }
@@ -98,7 +129,12 @@ package_objects :: fn(w: ^const World) -> []string needs Alloc + Fs {
         e := r or break;
         if e.kind is .Dir { continue }
         name := dupe(base_name(e.path));
-        if str.strip_suffix(name, ".o") is not null and not name.starts_with("gm_rt-") and not name.starts_with("gm_nt-") and not name.starts_with("unit-") and not name.starts_with("obj-") {
+        if str.strip_suffix(name, ".o") is not null
+            and not name.starts_with("gm_rt-")
+            and not name.starts_with("gm_nt-")
+            and not name.starts_with("unit-")
+            and not name.starts_with("obj-")
+        {
             names.push(name)
         }
     }
@@ -110,7 +146,11 @@ package_objects :: fn(w: ^const World) -> []string needs Alloc + Fs {
 cached_objects :: fn(w: ^const World) -> []CachedObject needs Alloc + Fs {
     out := list(CachedObject);
     for e in kit.list_dir(kit.join(w.cache_dir(), "native")) or empty_slice(kit.Listed) {
-        if not (e.name.starts_with("obj-") and e.name.ends_with(".o")) or str.contains(e.name, ".tmp-") { continue }
+        if not (e.name.starts_with("obj-") and e.name.ends_with(".o"))
+            or str.contains(e.name, ".tmp-")
+        {
+            continue
+        }
         info := Fs.stat(kit.join(kit.join(w.cache_dir(), "native"), e.name)) or continue;
         out.push(CachedObject(name: e.name, modified: info.modified))
     }
@@ -239,7 +279,10 @@ TLS_MAIN ::
 thread_local_c_variables :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.c or not kit.runs("cc") { return !t.skip("no C compiler") }
     w := try world(t, "tls");
-    try w.write("app/gamma.toml", "[package]\nname = \"app\"\n\n[build]\nc-sources = [\"c/tls.c\"]\n");
+    try w.write(
+        "app/gamma.toml",
+        "[package]\nname = \"app\"\n\n[build]\nc-sources = [\"c/tls.c\"]\n",
+    );
     try w.write("app/c/tls.c", TLS_C);
     try w.write("app/main.gm", TLS_MAIN);
     try w.prints("app", [_]string("run", "main.gm"), "41 41 106\n");
@@ -257,7 +300,12 @@ c_objects_follow_changes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(first.len is 1, "{} cached objects", first.len);
     _ = try w.ok("app", [_]string("build", "main.gm", "-o", "app.out"));
     again := w.cached_objects();
-    try t.check(again.len is 1 and again[0].name is first[0].name and again[0].modified is first[0].modified, "the object was compiled again");
+    try t.check(
+        again.len is 1
+            and again[0].name is first[0].name
+            and again[0].modified is first[0].modified,
+        "the object was compiled again",
+    );
     try w.built_prints("app/app.out", "5\n");
     try w.prints("app", [_]string("run", "--backend=c", "main.gm"), "5\n");
     try w.no_objects();
@@ -287,7 +335,10 @@ c_compile_errors_are_reported :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.c or not kit.runs("cc") { return !t.skip("no C compiler") }
     w := try world(t, "c_errors");
     try w.shim_package(SHIM_BUILD);
-    try w.write("app/c/shim.c", "#include \"shim.h\"\nint shim_add(int a, int b) { return a +; }\n");
+    try w.write(
+        "app/c/shim.c",
+        "#include \"shim.h\"\nint shim_add(int a, int b) { return a +; }\n",
+    );
     try w.fails_with("app", [_]string("run", "main.gm"), "shim.c");
     try w.fails_with("app", [_]string("run", "--backend=c", "main.gm"), "shim.c");
     try w.fails_with("app", [_]string("build", "main.gm"), "shim.c");
@@ -324,8 +375,16 @@ profiles_and_precedence :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try w.prints("app", [_]string("run", "--profile=release", "mode.gm"), "fast\n");
     try w.prints("app", [_]string("run", "--profile=dev", "mode.gm"), "debug\n");
     // The command line over the profile.
-    try w.prints("app", [_]string("run", "--profile=release", "--mode=checked", "mode.gm"), "checked\n");
-    try w.prints("app", [_]string("run", "--profile=release", "--mode=debug", "mode.gm"), "debug\n");
+    try w.prints(
+        "app",
+        [_]string("run", "--profile=release", "--mode=checked", "mode.gm"),
+        "checked\n",
+    );
+    try w.prints(
+        "app",
+        [_]string("run", "--profile=release", "--mode=debug", "mode.gm"),
+        "debug\n",
+    );
     try w.prints("app", [_]string("run", "--mode=fast", "mode.gm"), "fast\n");
     // The same for build, test and check.
     _ = try w.ok("app", [_]string("build", "--profile=release", "mode.gm", "-o", "m.out"));
@@ -358,7 +417,10 @@ profiles_and_precedence :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 debug_info_comes_from_the_manifest :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     w := try world(t, "debug_info");
-    try w.write("app/gamma.toml", "[package]\nname = \"app\"\n[build]\ndebug-info = true\nmode = \"debug\"\n");
+    try w.write(
+        "app/gamma.toml",
+        "[package]\nname = \"app\"\n[build]\ndebug-info = true\nmode = \"debug\"\n",
+    );
     try w.write("app/main.gm", MODE_MAIN);
     _ = try w.ok("app", [_]string("run", "main.gm"));
     if t.cfg.c and kit.runs("cc") {
@@ -379,21 +441,57 @@ manifest_errors_have_lines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     w := try world(t, "errors");
     try w.write("app/main.gm", MODE_MAIN);
     cases :: [_]Case(
-        Case(text: "[package]\nname = \"a\"\n[build]\nmode = \"checked\"\nspeed = 3\n", line: 5, msg: "unknown key `speed`"),
-        Case(text: "[package]\nname = \"a\"\n[profile.x]\ncflags = \"-O2\"\n", line: 4, msg: "must be an array of strings"),
-        Case(text: "[package]\nname = \"a\"\n[profile.x]\nmode = \"turbo\"\n", line: 4, msg: "invalid mode `turbo`"),
-        Case(text: "[package]\nname = \"a\"\n[build]\ndebug-info = \"yes\"\n", line: 4, msg: "true or false"),
-        Case(text: "[package]\nname = \"a\"\n[build]\nlibs = [\"-lz\"]\n", line: 4, msg: "invalid library name"),
-        Case(text: "[package]\nname = \"a\"\n[build]\nc-sources = [\"\"]\n", line: 4, msg: "empty path"),
+        Case(
+            text: "[package]\nname = \"a\"\n[build]\nmode = \"checked\"\nspeed = 3\n",
+            line: 5,
+            msg: "unknown key `speed`",
+        ),
+        Case(
+            text: "[package]\nname = \"a\"\n[profile.x]\ncflags = \"-O2\"\n",
+            line: 4,
+            msg: "must be an array of strings",
+        ),
+        Case(
+            text: "[package]\nname = \"a\"\n[profile.x]\nmode = \"turbo\"\n",
+            line: 4,
+            msg: "invalid mode `turbo`",
+        ),
+        Case(
+            text: "[package]\nname = \"a\"\n[build]\ndebug-info = \"yes\"\n",
+            line: 4,
+            msg: "true or false",
+        ),
+        Case(
+            text: "[package]\nname = \"a\"\n[build]\nlibs = [\"-lz\"]\n",
+            line: 4,
+            msg: "invalid library name",
+        ),
+        Case(
+            text: "[package]\nname = \"a\"\n[build]\nc-sources = [\"\"]\n",
+            line: 4,
+            msg: "empty path",
+        ),
         Case(text: "[package]\nname = \"a\"\n[profile]\nx = 1\n", line: 4, msg: "must be a table"),
         Case(text: "build = 3\n[package]\nname = \"a\"\n", line: 1, msg: "`build` must be a table"),
-        Case(text: "[package]\nname = \"a\"\n[profile.\"a b\"]\n", line: 3, msg: "invalid profile name"),
+        Case(
+            text: "[package]\nname = \"a\"\n[profile.\"a b\"]\n",
+            line: 3,
+            msg: "invalid profile name",
+        ),
     );
     for c in cases {
         try w.write("app/gamma.toml", c.text);
         out := try w.bad("app", [_]string("run", "main.gm"));
-        try t.expect_contains(str.format("the error message for {}", kit.quote(c.text)), out.err, str.format("gamma.toml:{}: ", c.line));
-        try t.expect_contains(str.format("the error message for {}", kit.quote(c.text)), out.err, c.msg);
+        try t.expect_contains(
+            str.format("the error message for {}", kit.quote(c.text)),
+            out.err,
+            str.format("gamma.toml:{}: ", c.line),
+        );
+        try t.expect_contains(
+            str.format("the error message for {}", kit.quote(c.text)),
+            out.err,
+            c.msg,
+        );
         checked := try w.gamma("app", [_]string("check", "main.gm"));
         try t.expect_contains("the message of `check`", checked.err, c.msg)
     }
@@ -412,13 +510,11 @@ c_dependency :: fn(w: ^const World, dir: string) -> kit.Fail!() needs kit.Run {
     );
     try w.write(
         str.format("{}/lib.gm", dir),
-
         \\c :: import "std/c"
         \\lib :: foreign "c" {
         \\    wrap_value :: fn() -> c.c_int needs not
         \\}
         \\pub value :: fn() -> i32 needs Sys => lib.wrap_value()
-        ,
     )
 }
 
@@ -437,13 +533,10 @@ WRAP_MAIN ::
 /// The root package has a `config.h` of its own, with another value: each package's C
 /// files are compiled with that package's include directories.
 wrap_app :: fn(w: ^const World, dep: string) -> kit.Fail!() needs kit.Run {
-    try w.write(
-        "app/gamma.toml",
-        str.format(
-            "[package]\nname = \"app\"\n\n[dependencies]\nwrap = {}\n\n[build]\nc-sources = [\"own.c\"]\ninclude-dirs = [\"inc\"]\n",
-            dep,
-        ),
-    );
+    try w.write("app/gamma.toml", str.format(
+        "[package]\nname = \"app\"\n\n[dependencies]\nwrap = {}\n\n[build]\nc-sources = [\"own.c\"]\ninclude-dirs = [\"inc\"]\n",
+        dep,
+    ));
     try w.write("app/inc/config.h", "#define OWN_BASE 1000\n");
     try w.write("app/own.c", "#include \"config.h\"\nint own_value(void) { return OWN_BASE; }\n");
     try w.write("app/main.gm", WRAP_MAIN)
@@ -460,9 +553,15 @@ path_dependencies_can_wrap_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try w.built_prints("app/app.out", "42 1000\n");
     try w.no_objects();
     // A dependency's paths stay inside it.
-    try w.write("wrap/gamma.toml", "[package]\nname = \"wrap\"\n[build]\nc-sources = [\"../app/own.c\"]\n");
+    try w.write(
+        "wrap/gamma.toml",
+        "[package]\nname = \"wrap\"\n[build]\nc-sources = [\"../app/own.c\"]\n",
+    );
     try w.fails_with("app", [_]string("run", "."), "not inside the package");
-    try w.write("wrap/gamma.toml", "[package]\nname = \"wrap\"\n[build]\nlib-dirs = [\"/usr/lib\"]\n");
+    try w.write(
+        "wrap/gamma.toml",
+        "[package]\nname = \"wrap\"\n[build]\nlib-dirs = [\"/usr/lib\"]\n",
+    );
     try w.fails_with("app", [_]string("run", "."), "not inside the package")
 }
 
@@ -482,7 +581,10 @@ git_dependencies_can_wrap_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try w.git([_]string("add", "-A"));
     try w.git([_]string("commit", "-q", "-m", "wrap"));
     try w.git([_]string("tag", "v1.0.0"));
-    try wrap_app(&w, str.format("{{ git = \"{}\", version = \"1\", foreign = true }}", file_url(w.at("wrap"))));
+    try wrap_app(&w, str.format(
+        "{{ git = \"{}\", version = \"1\", foreign = true }}",
+        file_url(w.at("wrap")),
+    ));
     out := try w.ok("app", [_]string("run", "."));
     try t.expect_text(str.format("the output (stderr: {})", out.err), "42 1000\n", out.out);
     try w.prints("app", [_]string("run", "--backend=c", "."), "42 1000\n");
@@ -506,17 +608,25 @@ git :: fn(w: ^const World, args: []const string) -> kit.Fail!() needs kit.Run {
 libraries_and_library_directories :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.c or not kit.runs("cc") { return !t.skip("no C compiler") }
     w := try world(t, "libs");
-    try w.write("app/gamma.toml", "[package]\nname = \"app\"\n[build]\nlibs = [\"vendored\"]\nlib-dirs = [\"vendor/lib\"]\n");
+    try w.write(
+        "app/gamma.toml",
+        "[package]\nname = \"app\"\n[build]\nlibs = [\"vendored\"]\nlib-dirs = [\"vendor/lib\"]\n",
+    );
     try w.write("vendor/src/v.c", "int vendored_answer(void) { return 42; }\n");
     lib_dir := w.at("app/vendor/lib");
     fs.make_dir_all(lib_dir) or e => return !t.fail("cannot make {}: {}", lib_dir, e);
     shared := if target.os is .MacOS => "-dynamiclib" else "-shared";
     cc := kit.command("cc");
-    cc.args([_]string(shared, "-fPIC", "-o", kit.join(lib_dir, "libvendored.so"), w.at("vendor/src/v.c")));
+    cc.args([_]string(
+        shared,
+        "-fPIC",
+        "-o",
+        kit.join(lib_dir, "libvendored.so"),
+        w.at("vendor/src/v.c"),
+    ));
     _ = try t.run_ok(cc);
     try w.write(
         "app/main.gm",
-
         \\c :: import "std/c"
         \\v :: foreign "vendored" {
         \\    vendored_answer :: fn() -> c.c_int needs not
@@ -524,7 +634,6 @@ libraries_and_library_directories :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run 
         \\main :: fn() needs Out + Sys {
         \\    print("{}\n", v.vendored_answer())
         \\}
-        ,
     );
     // The interpreter opens the library from `lib-dirs`; the executable finds it by an
     // rpath of the same directory.
@@ -537,6 +646,9 @@ libraries_and_library_directories :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run 
 ldflags_of_the_manifest_reach_the_linker :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.c or not kit.runs("cc") { return !t.skip("no C compiler") }
     w := try world(t, "ldflags");
-    try w.shim_package(str.format("{}ldflags = [\"-lnonexistent_library_for_test\"]\n", SHIM_BUILD));
+    try w.shim_package(str.format(
+        "{}ldflags = [\"-lnonexistent_library_for_test\"]\n",
+        SHIM_BUILD,
+    ));
     try w.fails_with("app", [_]string("build", "main.gm"), "nonexistent_library_for_test")
 }

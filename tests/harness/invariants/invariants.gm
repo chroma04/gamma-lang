@@ -13,7 +13,10 @@ lanes :: import "../lanes"
 str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
-    out.push(kit.Test(name: "reserved_runtime_names_are_the_runtimes", run: reserved_runtime_names));
+    out.push(kit.Test(
+        name: "reserved_runtime_names_are_the_runtimes",
+        run: reserved_runtime_names,
+    ));
     out.push(kit.Test(name: "runtime_constants_match_the_compiler", run: runtime_constants));
     out.push(kit.Test(name: "the_bootstrap_uses_the_compilers_c_flags", run: bootstrap_flags));
     out.push(kit.Test(name: "every_version_is_the_compiler_version", run: versions));
@@ -23,14 +26,17 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
 }
 
 /// Whether `c` may continue a C identifier.
-is_ident_char :: fn(c: u8) -> bool => (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c is '_'
+is_ident_char :: fn(c: u8) -> bool =>
+    (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c is '_'
 
 /// The C files of the runtime (`runtime/*.c` and `runtime/*.h`), by name.
 runtime_files :: fn(t: ^kit.T) -> kit.Fail![]string needs kit.Run {
     names := list(string);
     for r in fs.entries(t.repo("runtime")) {
         e := r or e => return !t.fail("cannot list runtime/: {}", e);
-        if e.kind is .File and (e.name.ends_with(".c") or e.name.ends_with(".h")) { names.push(str.format("{}", e.name)) }
+        if e.kind is .File and (e.name.ends_with(".c") or e.name.ends_with(".h")) {
+            names.push(str.format("{}", e.name))
+        }
     }
     try t.check(names.len > 0, "no C files in runtime/");
     names.items
@@ -54,14 +60,23 @@ reserved_runtime_names :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
             start := i;
             while i < text.len and is_ident_char(text[i]) { i += 1 }
             word := text[start..i];
-            if not word.starts_with("gm_") or (word[word.len - 1] >= '0' and word[word.len - 1] <= '9') { continue }
-            file_name := i + 2 <= text.len and text[i] is '.' and text[i + 1] in ('c', 'h') and (i + 2 is text.len or not is_ident_char(text[i + 2]));
+            if not word.starts_with("gm_")
+                or (word[word.len - 1] >= '0' and word[word.len - 1] <= '9')
+            {
+                continue
+            }
+            file_name := i + 2 <= text.len
+                and text[i] is '.'
+                and text[i + 1] in ('c', 'h')
+                and (i + 2 is text.len or not is_ident_char(text[i + 2]));
             if not file_name { found.put(word, true) }
         }
     }
     missing := list(u8);
     for name in found.keys() {
-        if name not in sema.RUNTIME_NAMES[..] and name not in sema.RUNTIME_FOREIGN[..] { missing.write(" {}", name) }
+        if name not in sema.RUNTIME_NAMES[..] and name not in sema.RUNTIME_FOREIGN[..] {
+            missing.write(" {}", name)
+        }
     }
     stale := list(u8);
     both := list(u8);
@@ -72,10 +87,25 @@ reserved_runtime_names :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     for name in sema.RUNTIME_FOREIGN {
         if found.get(name) is null { stale.write(" {}", name) }
     }
-    try t.check(missing.len is 0, "RUNTIME_NAMES in compiler/sema/runtime_names.gm lacks names of the runtime:{}", missing.items);
-    try t.check(stale.len is 0, "compiler/sema/runtime_names.gm names what the runtime no longer has:{}", stale.items);
-    try t.check(both.len is 0, "compiler/sema/runtime_names.gm lists names both as reserved and as foreign:{}", both.items);
-    try t.check(sema.RUNTIME_NAMES[..].is_sorted() and sema.RUNTIME_FOREIGN[..].is_sorted(), "the lists of compiler/sema/runtime_names.gm are not sorted")
+    try t.check(
+        missing.len is 0,
+        "RUNTIME_NAMES in compiler/sema/runtime_names.gm lacks names of the runtime:{}",
+        missing.items,
+    );
+    try t.check(
+        stale.len is 0,
+        "compiler/sema/runtime_names.gm names what the runtime no longer has:{}",
+        stale.items,
+    );
+    try t.check(
+        both.len is 0,
+        "compiler/sema/runtime_names.gm lists names both as reserved and as foreign:{}",
+        both.items,
+    );
+    try t.check(
+        sema.RUNTIME_NAMES[..].is_sorted() and sema.RUNTIME_FOREIGN[..].is_sorted(),
+        "the lists of compiler/sema/runtime_names.gm are not sorted",
+    )
 }
 
 /// The value of a `#define NAME VALUE` line of C `text`, for a value that is a number or a
@@ -86,7 +116,15 @@ c_define :: fn(text, name: string) -> ?u64 needs Alloc {
     prefix := str.format("#define {} ", name);
     for line in str.lines(text) {
         rest := str.strip_prefix(line, prefix) or continue;
-        expr := str.replace_alloc(str.replace_alloc(str.replace_alloc(str.replace_alloc(rest, "(size_t)", ""), "(", ""), ")", ""), " ", "");
+        expr := str.replace_alloc(
+            str.replace_alloc(
+                str.replace_alloc(str.replace_alloc(rest, "(size_t)", ""), "(", ""),
+                ")",
+                "",
+            ),
+            " ",
+            "",
+        );
         v: u64 = 0;
         if shift? = str.split_once(expr, "<<") {
             base := str.parse_int(u64, shift.before) or return null;
@@ -107,14 +145,47 @@ runtime_constants :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     header := try t.read(t.repo("runtime/gm_rt.h"));
     threads := try t.read(t.repo("runtime/rt_threads.c"));
     cases := [_](struct { file: string, text: string, name: string, gamma: string, value: u64 })(
-        (file: "runtime/gm_rt.h", text: header, name: "GM_MIN_STACK", gamma: "MIN_STACK in compiler/sema/frame.gm", value: sema.MIN_STACK),
-        (file: "runtime/gm_rt.h", text: header, name: "GM_STACK_RESERVE", gamma: "STACK_RESERVE in compiler/sema/frame.gm", value: sema.STACK_RESERVE),
-        (file: "runtime/gm_rt.h", text: header, name: "GM_SHALLOW_FRAME", gamma: "SHALLOW_FRAME in compiler/cgen/func.gm", value: cgen.SHALLOW_FRAME),
-        (file: "runtime/rt_threads.c", text: threads, name: "GM_MAIN_STACK_SIZE", gamma: "WASI_STACK_SIZE in compiler/cgen/wasi.gm", value: u64(cgen.WASI_STACK_SIZE)),
+        (
+            file: "runtime/gm_rt.h",
+            text: header,
+            name: "GM_MIN_STACK",
+            gamma: "MIN_STACK in compiler/sema/frame.gm",
+            value: sema.MIN_STACK,
+        ),
+        (
+            file: "runtime/gm_rt.h",
+            text: header,
+            name: "GM_STACK_RESERVE",
+            gamma: "STACK_RESERVE in compiler/sema/frame.gm",
+            value: sema.STACK_RESERVE,
+        ),
+        (
+            file: "runtime/gm_rt.h",
+            text: header,
+            name: "GM_SHALLOW_FRAME",
+            gamma: "SHALLOW_FRAME in compiler/cgen/func.gm",
+            value: cgen.SHALLOW_FRAME,
+        ),
+        (
+            file: "runtime/rt_threads.c",
+            text: threads,
+            name: "GM_MAIN_STACK_SIZE",
+            gamma: "WASI_STACK_SIZE in compiler/cgen/wasi.gm",
+            value: u64(cgen.WASI_STACK_SIZE),
+        ),
     );
     for c in cases {
-        v := c_define(c.text, c.name) or return !t.fail("{} defines no single number {}", c.file, c.name);
-        try t.check(v is c.value, "{} in {} is {}, but {} is {}: change them together", c.name, c.file, v, c.gamma, c.value)
+        v := c_define(c.text, c.name)
+            or return !t.fail("{} defines no single number {}", c.file, c.name);
+        try t.check(
+            v is c.value,
+            "{} in {} is {}, but {} is {}: change them together",
+            c.name,
+            c.file,
+            v,
+            c.gamma,
+            c.value,
+        )
     }
 }
 
@@ -125,11 +196,17 @@ bootstrap_flags :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     native := try t.read(t.repo("compiler/driver/native.gm"));
     count: usize = 0;
     for line in str.lines(native) {
-        if not line.starts_with("BASE_CFLAGS :: ") and not line.starts_with("NO_CRC_PASS :: ") { continue }
+        if not line.starts_with("BASE_CFLAGS :: ") and not line.starts_with("NO_CRC_PASS :: ") {
+            continue
+        }
         for part in str.split(line, "\"") {
             if not part.starts_with("-") { continue }
             count += 1;
-            try t.check(str.contains(script, part), "bootstrap/build.sh lacks the flag {} of compiler/driver/native.gm", part)
+            try t.check(
+                str.contains(script, part),
+                "bootstrap/build.sh lacks the flag {} of compiler/driver/native.gm",
+                part,
+            )
         }
     }
     try t.check(count >= 9, "found only {} flags in compiler/driver/native.gm", count)
@@ -142,9 +219,12 @@ bootstrap_flags :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 /// the same version (`zed_extension_api`) is not mistaken for it.
 versions :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     manifest := try t.read(t.repo("compiler/gamma.toml"));
-    after := str.split_once(manifest, "[package]") or return !t.fail("compiler/gamma.toml has no [package] table");
-    line := str.split_once(after.after, "\nversion = \"") or return !t.fail("compiler/gamma.toml has no package version");
-    end := str.find(line.after, "\"") or return !t.fail("compiler/gamma.toml has no package version");
+    after := str.split_once(manifest, "[package]")
+        or return !t.fail("compiler/gamma.toml has no [package] table");
+    line := str.split_once(after.after, "\nversion = \"")
+        or return !t.fail("compiler/gamma.toml has no package version");
+    end := str.find(line.after, "\"")
+        or return !t.fail("compiler/gamma.toml has no package version");
     v := line.after[0..end];
     places := [_](struct { file: string, text: string })(
         (file: "compiler/main.gm", text: "VERSION :: \"{}\""),
@@ -153,13 +233,28 @@ versions :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         (file: "editors/zed/extension.toml", text: "\nversion = \"{}\"\n"),
         (file: "editors/zed/Cargo.toml", text: "name = \"gamma-zed\"\nversion = \"{}\"\n"),
         (file: "editors/zed/Cargo.lock", text: "name = \"gamma-zed\"\nversion = \"{}\"\n"),
-        (file: "editors/tree-sitter-gamma/tree-sitter.json", text: "\"metadata\": {\n    \"version\": \"{}\","),
+        (
+            file: "editors/tree-sitter-gamma/tree-sitter.json",
+            text: "\"metadata\": {\n    \"version\": \"{}\",",
+        ),
         (file: "editors/tree-sitter-gamma/package.json", text: "\n  \"version\": \"{}\","),
-        (file: "editors/tree-sitter-gamma/package-lock.json", text: "\"name\": \"tree-sitter-gamma\",\n  \"version\": \"{}\","),
-        (file: "editors/tree-sitter-gamma/package-lock.json", text: "\"name\": \"tree-sitter-gamma\",\n      \"version\": \"{}\","),
+        (
+            file: "editors/tree-sitter-gamma/package-lock.json",
+            text: "\"name\": \"tree-sitter-gamma\",\n  \"version\": \"{}\",",
+        ),
+        (
+            file: "editors/tree-sitter-gamma/package-lock.json",
+            text: "\"name\": \"tree-sitter-gamma\",\n      \"version\": \"{}\",",
+        ),
         (file: "editors/vscode/package.json", text: "\n  \"version\": \"{}\","),
-        (file: "editors/vscode/package-lock.json", text: "\"name\": \"gamma-lang\",\n  \"version\": \"{}\","),
-        (file: "editors/vscode/package-lock.json", text: "\"name\": \"gamma-lang\",\n      \"version\": \"{}\","),
+        (
+            file: "editors/vscode/package-lock.json",
+            text: "\"name\": \"gamma-lang\",\n  \"version\": \"{}\",",
+        ),
+        (
+            file: "editors/vscode/package-lock.json",
+            text: "\"name\": \"gamma-lang\",\n      \"version\": \"{}\",",
+        ),
         (file: "editors/vscode/README.md", text: "gamma-lang-{}.vsix"),
         (file: "editors/vscode/README.md", text: "gamma-lang.gamma-lang-{}"),
         (file: "docs/editors.md", text: "gamma-lang-{}.vsix"),
@@ -171,7 +266,12 @@ versions :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         want := str.replace_alloc(p.text, "{}", v);
         if not str.contains(text, want) { wrong.write("\n    {}: {}", p.file, kit.quote(want)) }
     }
-    try t.check(wrong.len is 0, "the version in compiler/gamma.toml is {}, but these files do not say so:{}", v, wrong.items)
+    try t.check(
+        wrong.len is 0,
+        "the version in compiler/gamma.toml is {}, but these files do not say so:{}",
+        v,
+        wrong.items,
+    )
 }
 
 /// Whether the TextMate grammar `text` matches the word `kw`: in an alternation
@@ -195,14 +295,22 @@ in_textmate :: fn(text, kw: string) -> bool {
 editor_keywords :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     grammar := try t.read(t.repo("editors/tree-sitter-gamma/grammar.js"));
     textmate := try t.read(t.repo("editors/vscode/syntaxes/gamma.tmLanguage.json"));
-    queries := [_]string("editors/tree-sitter-gamma/queries/highlights.scm", "editors/zed/languages/gamma/highlights.scm", "editors/emacs/gamma-ts-mode.el");
+    queries := [_]string(
+        "editors/tree-sitter-gamma/queries/highlights.scm",
+        "editors/zed/languages/gamma/highlights.scm",
+        "editors/emacs/gamma-ts-mode.el",
+    );
     texts := list(string);
     for q in queries { texts.push(try t.read(t.repo(q))) }
     missing := list(u8);
     for kw in syntax.KEYWORD_TEXTS {
         quoted := str.format("\"{}\"", kw);
-        if not str.contains(grammar, quoted) and not str.contains(grammar, str.format("'{}'", kw)) { missing.write("\n    editors/tree-sitter-gamma/grammar.js: {}", kw) }
-        if not in_textmate(textmate, kw) { missing.write("\n    editors/vscode/syntaxes/gamma.tmLanguage.json: {}", kw) }
+        if not str.contains(grammar, quoted) and not str.contains(grammar, str.format("'{}'", kw)) {
+            missing.write("\n    editors/tree-sitter-gamma/grammar.js: {}", kw)
+        }
+        if not in_textmate(textmate, kw) {
+            missing.write("\n    editors/vscode/syntaxes/gamma.tmLanguage.json: {}", kw)
+        }
         if kw in ("true", "false", "null") { continue }
         for i, q in enumerate(queries) {
             if not str.contains(texts[i], quoted) { missing.write("\n    {}: {}", q, kw) }
@@ -219,14 +327,24 @@ lanes_in_ci :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         text := try t.read(t.repo(str.format(".github/workflows/{}", file)));
         // A lane is named after `GAMMA_TEST_LANE` and in the matrix of the emulated ones.
         for line in str.lines(text) {
-            after := str.split_once(line, "GAMMA_TEST_LANE") or str.split_once(line, " lane: ") or continue;
+            after := str.split_once(line, "GAMMA_TEST_LANE")
+                or str.split_once(line, " lane: ")
+                or continue;
             for word in str.split_any(after.after, " =:[],") { run.put(word, true) }
         }
     }
     guide := try t.read(t.repo("docs/contributing.md"));
     for name in lanes.NAMES {
-        try t.check(run.contains(name), "no workflow in .github/workflows runs the lane `{}`", name);
-        try t.check(str.contains(guide, str.format("`{}`", name)), "docs/contributing.md does not describe the lane `{}`", name)
+        try t.check(
+            run.contains(name),
+            "no workflow in .github/workflows runs the lane `{}`",
+            name,
+        );
+        try t.check(
+            str.contains(guide, str.format("`{}`", name)),
+            "docs/contributing.md does not describe the lane `{}`",
+            name,
+        )
     }
 }
 
@@ -235,8 +353,10 @@ lanes_in_ci :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 fuzz_targets :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     for script in [_]string("fuzz/build.sh", "fuzz/smoke.sh") {
         text := try t.read(t.repo(script));
-        after := str.split_once(text, "then set -- ") or return !t.fail("{} has no list of targets", script);
-        list_ := str.split_once(after.after, ";") or return !t.fail("{} has no list of targets", script);
+        after := str.split_once(text, "then set -- ")
+            or return !t.fail("{} has no list of targets", script);
+        list_ := str.split_once(after.after, ";")
+            or return !t.fail("{} has no list of targets", script);
         targets := collect(str.fields(list_.before));
         for r in fs.entries(t.repo("fuzz")) {
             e := r or e => return !t.fail("cannot list fuzz/: {}", e);

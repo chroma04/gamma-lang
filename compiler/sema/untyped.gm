@@ -68,7 +68,10 @@ pub binary :: fn(op: ast.BinOp, a, b: ^const Untyped) -> UntypedOr needs Alloc {
         _ => 0,
     };
     if bits > MAX_CONST_BITS {
-        return .Err(str.format("the result of this constant expression is too large (more than {} bits)", MAX_CONST_BITS))
+        return .Err(str.format(
+            "the result of this constant expression is too large (more than {} bits)",
+            MAX_CONST_BITS,
+        ))
     }
     r
 }
@@ -124,8 +127,12 @@ binary_exact :: fn(op: ast.BinOp, a, b: ^const Untyped) -> UntypedOr needs Alloc
         .Ok(float_result(op, a, b, r))
     }
     .Rem => .BitAnd => .BitOr => .BitXor => .Shl(_) => .Shr => {
-        .Int(x) = a^ else return .Err(str.format("`{}` requires integer constants", ast.binop_text(op)));
-        .Int(y) = b^ else return .Err(str.format("`{}` requires integer constants", ast.binop_text(op)));
+        .Int(x) = a^ else return .Err(str.format("`{}` requires integer constants", ast.binop_text(
+            op,
+        )));
+        .Int(y) = b^ else return .Err(str.format("`{}` requires integer constants", ast.binop_text(
+            op,
+        )));
         .Ok(.Int(match op {
             .Rem => {
                 if y.is_zero() { return .Err(DIV_ZERO) }
@@ -142,7 +149,9 @@ binary_exact :: fn(op: ast.BinOp, a, b: ^const Untyped) -> UntypedOr needs Alloc
             }
         }))
     }
-    _ => .Err(str.format("`{}` is not allowed in an untyped constant expression", ast.binop_text(op))),
+    _ => .Err(str.format("`{}` is not allowed in an untyped constant expression", ast.binop_text(
+        op,
+    ))),
 }
 
 /// A float-valued arithmetic result, with the sign IEEE arithmetic gives a zero result.
@@ -187,7 +196,11 @@ show_rational :: fn(q: Rat) -> string needs Alloc {
 
 /// Evaluates `e` as an untyped constant expression (§6.2) if it has that shape. Returns
 /// `null` if it is not an untyped constant expression, `.Failed` after reporting an error.
-pub try_untyped :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?UntypedResult needs Load => match e.kind {
+pub try_untyped :: fn(
+    s: ^Sema,
+    module: usize,
+    e: ^const ast.Expr,
+) -> ?UntypedResult needs Load => match e.kind {
     .Int(lit) => {
         if lit.suffix is not null { return null }
         .Ok(.Int(lit.value))

@@ -49,7 +49,11 @@ selected :: fn(t: sema.TestCase, filter: ?string) -> bool {
 /// them with `--all`) with captured output (§3.8). A failing test's output and failure
 /// reason are printed below its line; with `--coverage`, the lines of the package of
 /// `input` that the tests ran follow. Returns the exit status.
-pub run :: fn(s: ^sema.Sema, input: string, opts: driver.Options) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
+pub run :: fn(
+    s: ^sema.Sema,
+    input: string,
+    opts: driver.Options,
+) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     bench := opts.command is .Bench;
     if opts.coverage and bench {
         eprint("gamma: `--coverage` is an option of `gamma test`\n");
@@ -74,22 +78,36 @@ pub run :: fn(s: ^sema.Sema, input: string, opts: driver.Options) -> u8 needs Al
     }
     filtered_out: ?usize = null;
     if opts.filter is not null { filtered_out = cases.len - chosen.len }
-    report := Report(sm: s.l.sm, bench: bench, filtered_out: filtered_out, show_output: opts.show_output, time: opts.time, started: Clock.now().ns);
+    report := Report(
+        sm: s.l.sm,
+        bench: bench,
+        filtered_out: filtered_out,
+        show_output: opts.show_output,
+        time: opts.time,
+        started: Clock.now().ns,
+    );
     if opts.interp {
-        run_interp_tests(s, input, opts, cases, chosen.items, bench, &report) or code => return code;
+        run_interp_tests(s, input, opts, cases, chosen.items, bench, &report)
+            or code => return code;
         return finish(&report)
     }
     if not opts.coverage {
         run_native(s, opts, cases, chosen.items, bench, &report, null) or code => return code;
         return finish(&report)
     }
-    cover := Cover(scope: scope(input), map: CoverMap(points: list(struct { file: source.FileId, line: u32 })), counts: list(u32));
+    cover := Cover(
+        scope: scope(input),
+        map: CoverMap(points: list(struct { file: source.FileId, line: u32 })),
+        counts: list(u32),
+    );
     status: u8 = 1;
     match run_native(s, opts, cases, chosen.items, bench, &report, &cover) {
         _! => { status = finish(&report) }
         !code => { status = code }
     }
-    if not coverage_report(s, &cover.scope, &cover.map, cover.counts.items, opts.coverage_file) { return 1 }
+    if not coverage_report(s, &cover.scope, &cover.map, cover.counts.items, opts.coverage_file) {
+        return 1
+    }
     status
 }
 
@@ -105,11 +123,23 @@ Cover :: struct {
 /// them it is given, and runs it once per test, recording each result in `report`. With
 /// `cover`, the program is instrumented for coverage and the counts of the tests are added
 /// up. Fails if the executable cannot be built, reporting why.
-run_native :: fn(s: ^sema.Sema, opts: driver.Options, cases: []const sema.TestCase, chosen: []const usize, bench: bool, report: ^Report, cover: ?^Cover) -> u8!() needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
+run_native :: fn(
+    s: ^sema.Sema,
+    opts: driver.Options,
+    cases: []const sema.TestCase,
+    chosen: []const usize,
+    bench: bool,
+    report: ^Report,
+    cover: ?^Cover,
+) -> u8!() needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     entries := list(u32);
     for i in chosen { entries.push(entry_of(s, cases[i], bench)) }
     buf: [4096]u8 = ---;
-    dir := fs.make_temp_dir(fs.temp_dir(), if bench => "gamma-bench-" else "gamma-test-", buf[..]) or {
+    dir := fs.make_temp_dir(
+        fs.temp_dir(),
+        if bench => "gamma-bench-" else "gamma-test-",
+        buf[..],
+    ) or {
         eprint("gamma: cannot create a temporary directory in `{}`\n", fs.temp_dir());
         return !1
     };
@@ -118,7 +148,9 @@ run_native :: fn(s: ^sema.Sema, opts: driver.Options, cases: []const sema.TestCa
         // Every body the executable needs is produced first, so that all are instrumented.
         roots := list(u32);
         roots.extend(entries.items);
-        for f in s.export_fns { if f not in roots { roots.push(f) } }
+        for f in s.export_fns {
+            if f not in roots { roots.push(f) }
+        }
         if not check.prepare_codegen(s, roots.items) { return !1 }
         c.map = instrument(s, &c.scope)
     }
@@ -140,7 +172,12 @@ run_native :: fn(s: ^sema.Sema, opts: driver.Options, cases: []const sema.TestCa
 /// one whose position among them it is given; returns the command that runs it (behind
 /// `GAMMA_RUNNER` or a WebAssembly runtime when it is for another machine). Fails if it
 /// cannot be built, reporting why.
-build_tests :: fn(s: ^sema.Sema, opts: driver.Options, entries: []const u32, dir: string) -> u8![]const string needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
+build_tests :: fn(
+    s: ^sema.Sema,
+    opts: driver.Options,
+    entries: []const u32,
+    dir: string,
+) -> u8![]const string needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     exe := load.join(dir, driver.native_exe_name(&opts, "tests"));
     if not driver.compile_entries(s, entries, true, exe, opts) { return !1 }
     runner := driver.runner_for(exe) or e => {
@@ -167,7 +204,15 @@ entry_of :: fn(s: ^sema.Sema, c: sema.TestCase, bench: bool) -> u32 needs sema.L
 /// compiled into one native executable instead, as
 /// `gamma run --backend=interp` does with such a program. Fails if that executable cannot
 /// be built, reporting why.
-run_interp_tests :: fn(s: ^sema.Sema, input: string, opts: driver.Options, cases: []const sema.TestCase, chosen: []const usize, bench: bool, report: ^Report) -> u8!() needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
+run_interp_tests :: fn(
+    s: ^sema.Sema,
+    input: string,
+    opts: driver.Options,
+    cases: []const sema.TestCase,
+    chosen: []const usize,
+    bench: bool,
+    report: ^Report,
+) -> u8!() needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     args := Env.args();
     cmd := list(string);
     cmd.push(load.executable());
@@ -196,7 +241,11 @@ run_interp_tests :: fn(s: ^sema.Sema, input: string, opts: driver.Options, cases
         return
     }
     buf: [4096]u8 = ---;
-    dir := fs.make_temp_dir(fs.temp_dir(), if bench => "gamma-bench-" else "gamma-test-", buf[..]) or {
+    dir := fs.make_temp_dir(
+        fs.temp_dir(),
+        if bench => "gamma-bench-" else "gamma-test-",
+        buf[..],
+    ) or {
         eprint("gamma: cannot create a temporary directory in `{}`\n", fs.temp_dir());
         return !1
     };
@@ -217,12 +266,22 @@ Fallback :: struct {
 /// Runs the `j`th test: natively if `fallback` says so, else in the copy of this process
 /// `forked` if one was started for it, else with `cmd`, which `selector` tells which test to
 /// run.
-launch :: fn(cmd: []const string, selector: Selector, fallback: ?^const Fallback, forked: ?Forked, j: usize, timeout: ?f64, cover_dir: ?string) -> Finished needs Alloc + Clock + Proc + Sys {
+launch :: fn(
+    cmd: []const string,
+    selector: Selector,
+    fallback: ?^const Fallback,
+    forked: ?Forked,
+    j: usize,
+    timeout: ?f64,
+    cover_dir: ?string,
+) -> Finished needs Alloc + Clock + Proc + Sys {
     if fb? = fallback {
         if k? = fb.at[j] { return run_exe(fb.cmd, .Native, k, timeout, cover_dir) }
     }
     if f? = forked {
-        if f.handle > 0 { return collect(process.Child(handle: f.handle), "a copy of gamma", f.started, timeout) }
+        if f.handle > 0 {
+            return collect(process.Child(handle: f.handle), "a copy of gamma", f.started, timeout)
+        }
     }
     run_exe(cmd, selector, j, timeout, cover_dir)
 }
@@ -243,7 +302,10 @@ Forked :: struct {
 /// Starts the `j`th test of `ip` in a copy of this process, returning the copy's handle
 /// here. The copy runs the test and ends with its status. Called on the main thread, whose
 /// stack (larger than other threads') the copy runs the test on.
-fork_test :: fn(ip: ^const InProcess, j: usize) -> Forked needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
+fork_test :: fn(
+    ip: ^const InProcess,
+    j: usize,
+) -> Forked needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     started := Clock.now().ns;
     h := rt.gm_proc_fork();
     if h is not 0 { return Forked(handle: h, started: started) }
@@ -261,7 +323,8 @@ Selector :: enum {
 }
 
 /// The file the `j`th test writes its coverage counters to.
-cover_file :: fn(dir: string, j: usize) -> string needs Alloc => load.join(dir, str.format("coverage-{}", j))
+cover_file :: fn(dir: string, j: usize) -> string needs Alloc =>
+    load.join(dir, str.format("coverage-{}", j))
 
 /// What the threads that run tests share: the next test to take and the results so far.
 Pool :: struct {
@@ -289,10 +352,36 @@ Pool :: struct {
 /// each result to `report` in the order of the tests, as soon as it and all before it are
 /// done. The tests that `fallback` names run natively instead; with `ip`, the others run in
 /// copies of this process where the system has them.
-run_all :: fn(cmd: []const string, selector: Selector, fallback: ?^const Fallback, ip: ?^const InProcess, cases: []const sema.TestCase, chosen: []const usize, jobs: usize, timeout: ?f64, cover_dir: ?string, report: ^Report) needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
+run_all :: fn(
+    cmd: []const string,
+    selector: Selector,
+    fallback: ?^const Fallback,
+    ip: ?^const InProcess,
+    cases: []const sema.TestCase,
+    chosen: []const usize,
+    jobs: usize,
+    timeout: ?f64,
+    cover_dir: ?string,
+    report: ^Report,
+) needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     n := chosen.len;
     threads := list(thread.Thread);
-    pool := Pool(cmd: cmd, selector: selector, fallback: fallback, timeout: timeout, cover_dir: cover_dir, forking: ip is not null, fork_busy: false, fork_ask: null, fork_answer: null, n: n, next: 0, results: list(?Finished), lock: thread.mutex(), ready: thread.condvar());
+    pool := Pool(
+        cmd: cmd,
+        selector: selector,
+        fallback: fallback,
+        timeout: timeout,
+        cover_dir: cover_dir,
+        forking: ip is not null,
+        fork_busy: false,
+        fork_ask: null,
+        fork_answer: null,
+        n: n,
+        next: 0,
+        results: list(?Finished),
+        lock: thread.mutex(),
+        ready: thread.condvar(),
+    );
     if jobs > 1 and n > 1 {
         for _ in 0..n { pool.results.push(null) }
         for _ in 0..(if jobs < n => jobs else n) {
@@ -306,7 +395,15 @@ run_all :: fn(cmd: []const string, selector: Selector, fallback: ?^const Fallbac
             if x? = ip {
                 if not natively(fallback, j) { forked = fork_test(x, j) }
             }
-            report.record(cases[chosen[j]], launch(cmd, selector, fallback, forked, j, timeout, cover_dir))
+            report.record(cases[chosen[j]], launch(
+                cmd,
+                selector,
+                fallback,
+                forked,
+                j,
+                timeout,
+                cover_dir,
+            ))
         }
         return
     }

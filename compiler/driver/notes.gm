@@ -7,7 +7,11 @@ lir :: import "../lir"
 /// stays in a loop, and one that says how many of the package's checks comparisons removed.
 /// The package is the nearest directory with a `gamma.toml` above `input`, or else the
 /// directory of `input`; the standard library is never part of it.
-pub report_notes :: fn(s: ^sema.Sema, input: string, diags: ^diag.Diagnostics) needs Alloc + Env + Fs {
+pub report_notes :: fn(
+    s: ^sema.Sema,
+    input: string,
+    diags: ^diag.Diagnostics,
+) needs Alloc + Env + Fs {
     canon := load.canonical_path(input);
     dir := if load.is_dir(canon) => canon else load.parent(canon) or "";
     root := load.find_package_root(dir) or dir;
@@ -21,11 +25,19 @@ pub report_notes :: fn(s: ^sema.Sema, input: string, diags: ^diag.Diagnostics) n
         c := load.canonical_path(p);
         in_package[i] = load.starts_with(c, root) and not load.starts_with(c, std)
     }
-    notes := lir.check_notes(s, fn(file: source.FileId) -> bool => usize(file) < in_package.len and in_package[file]);
+    notes := lir.check_notes(
+        s,
+        fn(file: source.FileId) -> bool => usize(file) < in_package.len and in_package[file],
+    );
     for c in notes.in_loops {
-        message := if c.slicing => "the bounds of this slicing are checked on every iteration of the loop: no comparison before it shows them in range" else "this index is checked against the length on every iteration of the loop: no comparison before it shows it in bounds";
+        message :=
+            if c.slicing => "the bounds of this slicing are checked on every iteration of the loop: no comparison before it shows them in range"
+            else "this index is checked against the length on every iteration of the loop: no comparison before it shows it in bounds";
         diags.push(diag.note(c.span, message))
     }
-    diags.push(diag.note(source.DUMMY, str.format("comparisons removed {} of the {} bounds and slicing checks of the package; checks left in loops: {}", notes.removed, notes.checks, notes.in_loops.len)));
+    diags.push(diag.note(source.DUMMY, str.format(
+        "comparisons removed {} of the {} bounds and slicing checks of the package; checks left in loops: {}",
+        notes.removed, notes.checks, notes.in_loops.len,
+    )));
     notes.in_loops.deinit()
 }

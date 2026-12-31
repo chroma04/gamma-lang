@@ -5,9 +5,7 @@ binding :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
     name := b.names[0];
     if b.kind is .Const and b.ty is null {
         if .Fn(lit) = b.init.kind { return cx.nested_fn_binding(name, lit, b.span) }
-        if nominal_lit(b.init) {
-            return cx.local_adt_binding(name, b)
-        }
+        if nominal_lit(b.init) { return cx.local_adt_binding(name, b) }
         if t? = cx.local_type_init(b.init) {
             cx.declare(name.name, .Type(t), name.span);
             cx.s.push_type_alias(name.name, t);
@@ -25,7 +23,11 @@ binding :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
     }
     mutable := b.kind is .Var;
     errors_before := cx.s.l.diags.list.len;
-    init := if lit? = handler_lit(b.init) and b.kind is .Const and annot is null and not cx.in_defer {
+    init := if lit? = handler_lit(b.init)
+        and b.kind is .Const
+        and annot is null
+        and not cx.in_defer
+    {
         cx.pending_handler_literal(lit, b.init.span)
     } else {
         ex := cx.expr(b.init, annot);
@@ -33,18 +35,33 @@ binding :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
     };
     // An immutable local whose initializer is a constant expression is evaluated at
     // compile time when that succeeds within the step budget (§17.2).
-    if b.kind is .Const and errors_before is cx.s.l.diags.list.len and b.init.kind is not .Uninit and closed_const(cx.s, init) and not cx.unsettled(init) {
+    if b.kind is .Const
+        and errors_before is cx.s.l.diags.list.len
+        and b.init.kind is not .Uninit
+        and closed_const(cx.s, init)
+        and not cx.unsettled(init)
+    {
         if id? = local_const(cx.s, cx.module, b.init, annot, name.name, name.span) {
-            cx.declare(name.name, .Const(ty: cx.s.consts[id].ty, name: name.name, span: name.span), name.span);
+            cx.declare(
+                name.name,
+                .Const(ty: cx.s.consts[id].ty, name: name.name, span: name.span),
+                name.span,
+            );
             return .Expr(unit(cx.s, b.span))
         }
     }
     ty := annot or init.ty;
     if cx.s.tys.kind(ty) is .Type {
-        cx.error(b.init.span, "types cannot be stored in variables; use `::` at top level for a type alias")
+        cx.error(
+            b.init.span,
+            "types cannot be stored in variables; use `::` at top level for a type alias",
+        )
     }
     if mutable and cx.s.tys.kind(cx.infer.resolve(cx.s, ty)) in (.Fn(_), .Handler(_)) {
-        cx.error(b.span, "a second-class value (a function literal or handler) may only be bound with `::`, not stored in a variable (§11.6)")
+        cx.error(
+            b.span,
+            "a second-class value (a function literal or handler) may only be bound with `::`, not stored in a variable (§11.6)",
+        )
     }
     id := cx.new_local(name.name, ty, mutable, name.span);
     // The name is in scope only after its initializer (§4.6).
@@ -66,10 +83,16 @@ destructure :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
         .Tuple(es, _) => if es.len is n {
             elems.extend(es)
         } else {
-            cx.error(b.span, str.format("{} names cannot destructure a tuple of {} elements", n, es.len))
+            cx.error(b.span, str.format(
+                "{} names cannot destructure a tuple of {} elements",
+                n, es.len,
+            ))
         }
         .Error => {}
-        _ => cx.error(b.init.span, str.format("destructuring needs a tuple, but this is `{}` (§4.5)", cx.show(t))),
+        _ => cx.error(b.init.span, str.format(
+            "destructuring needs a tuple, but this is `{}` (§4.5)",
+            cx.show(t),
+        )),
     }
     while elems.len < n { elems.push(tys.error()) }
     mutable := b.kind is .Var;
@@ -101,8 +124,14 @@ pattern_binding :: fn(cx: ^FnCx, b: ^const ast.PatBinding) -> tir.Stmt needs Loa
     binds := list(PatBind);
     errors := cx.s.l.diags.error_count();
     pat := cx.pattern(&b.pat, vty, .Irrefutable, &binds);
-    if not tys.is_error(vty) and cx.s.l.diags.error_count() is errors and not irrefutable(cx.s, pat) {
-        cx.error(b.pat.span, str.format("this pattern does not match every `{}`, so its binding needs `else` to leave the sequence: `.V(x) = e else return …` (§4.5)", cx.show(vty)))
+    if not tys.is_error(vty)
+        and cx.s.l.diags.error_count() is errors
+        and not irrefutable(cx.s, pat)
+    {
+        cx.error(b.pat.span, str.format(
+            "this pattern does not match every `{}`, so its binding needs `else` to leave the sequence: `.V(x) = e else return …` (§4.5)",
+            cx.show(vty),
+        ))
     }
     span := b.pat.span.to(b.value.span);
     locals := list(?u32);
@@ -139,8 +168,10 @@ Declared :: struct {
     id: u32,
     span: source.Span,
 }
+
 /// Plain data (§5.19) in the module being checked.
-is_plain_data :: fn(cx: ^FnCx, t: Ty) -> bool needs Alloc => cx.s.tys.is_error(t) or cx.s.is_plain(t, cx.module)
+is_plain_data :: fn(cx: ^FnCx, t: Ty) -> bool needs Alloc =>
+    cx.s.tys.is_error(t) or cx.s.is_plain(t, cx.module)
 
 /// Whether `e` is a `struct`, `enum` or `union` literal, possibly preceded by attributes.
 nominal_lit :: fn(e: ^const ast.Expr) -> bool => match e.kind {
@@ -153,9 +184,15 @@ nominal_lit :: fn(e: ^const ast.Expr) -> bool => match e.kind {
 local_adt_binding :: fn(cx: ^FnCx, name: ast.Ident, b: ^const ast.Binding) -> tir.Stmt needs Load {
     n := name.name;
     if cx.lookup_local(n) is not null {
-        cx.error(name.span, str.format("`{}` is already declared in this function; locals may not be shadowed", n))
+        cx.error(name.span, str.format(
+            "`{}` is already declared in this function; locals may not be shadowed",
+            n,
+        ))
     } else if cx.s.names_type(cx.module, n) {
-        cx.error(name.span, str.format("`{}` names a type; a local type may not have the name of a type (§4.6)", n))
+        cx.error(name.span, str.format(
+            "`{}` names a type; a local type may not have the name of a type (§4.6)",
+            n,
+        ))
     } else if load.is_reserved_type_name(n) {
         cx.error(name.span, str.format("`{}` is a reserved type name and cannot be redeclared", n))
     }
@@ -176,18 +213,26 @@ local_type_init :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load => match 
         if cx.local_is_type(e) { return cx.resolve_ty(e) }
         null
     }
-    .OptionalType(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ArrayType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => cx.resolve_ty(e),
+    .OptionalType(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ArrayType(_) =>
+        .ErrorUnionType(_) => .FnType(_) => .ContType(_) => cx.resolve_ty(e),
     .Intrinsic(i) => {
         if i.name.name is "type_of" { return cx.resolve_ty(e) }
         null
     }
     // `Cols :: #soa []T`; `#soa [2]P(…)` constructs a value.
     .Attributed(_, inner) => {
-        if inner.kind is .SliceType(_) or (inner.kind is .ArrayType(_) and not is_construction(inner)) { return cx.resolve_ty(e) }
+        if inner.kind is .SliceType(_)
+            or (inner.kind is .ArrayType(_) and not is_construction(inner))
+        {
+            return cx.resolve_ty(e)
+        }
         null
     }
     .Effect(_) => {
-        cx.error(e.span, "an effect is declared at top level; inside a function only aliases, structs, enums and unions can be declared (§3.5)");
+        cx.error(
+            e.span,
+            "an effect is declared at top level; inside a function only aliases, structs, enums and unions can be declared (§3.5)",
+        );
         cx.s.tys.error()
     }
     .Paren(inner) => cx.local_type_init(inner),
@@ -246,8 +291,10 @@ local_is_type :: fn(cx: ^FnCx, e: ^const ast.Expr) -> bool needs Load => match e
     }
     .Ident(_) => .Field(_) => cx.local_type_init(e) is not null,
     .Call(_) => .Struct(_) => .Union(_) => cx.s.looks_like_type(cx.module, e),
-    .ArrayType(_) => .OptionalType(_) where is_construction(e) => cx.s.looks_like_type(cx.module, e),
-    .OptionalType(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ArrayType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => true,
+    .ArrayType(_) => .OptionalType(_) where is_construction(e) =>
+        cx.s.looks_like_type(cx.module, e),
+    .OptionalType(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ArrayType(_) =>
+        .ErrorUnionType(_) => .FnType(_) => .ContType(_) => true,
     _ => false,
 }
 
@@ -285,7 +332,14 @@ closed_const :: fn(s: ^Sema, e: ^Expr) -> bool needs Alloc {
     ok := true;
     tir.visit(e, fn(x: ^Expr) {
         if .Local(id) = x.kind and id in held { return }
-        if s.tys.has_param(x.ty) or x.kind in (.Local(_), .Upvar(_), .ValueParam(_), .SizeOf(_), .OffsetOf(_), .IntLimit(_), .TypeName(_), .TypeIs(_), .Closure(_), .HandlerRef(_)) { ok = false }
+        if s.tys.has_param(x.ty)
+            or x.kind in (
+                .Local(_), .Upvar(_), .ValueParam(_), .SizeOf(_), .OffsetOf(_), .IntLimit(_),
+                .TypeName(_), .TypeIs(_), .Closure(_), .HandlerRef(_),
+            )
+        {
+            ok = false
+        }
         if not generic { return }
         // A call in a generic body may depend on the parameters through the callee: an
         // instance for them, a nested function copied for each instance, an operation of

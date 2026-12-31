@@ -10,7 +10,11 @@ pub Test :: effect {
 
 /// Fails the current test unless `cond` holds, reporting `msg` and where `expect` was
 /// called (§21.6).
-pub expect :: fn(cond: bool, msg: string = "expectation failed", loc: SourceLocation = @caller_location()) needs Test {
+pub expect :: fn(
+    cond: bool,
+    msg: string = "expectation failed",
+    loc: SourceLocation = @caller_location(),
+) needs Test {
     if cond { return }
     if msg is not "expectation failed" { Test.note("expectation failed: ") }
     Test.fail(msg, loc)
@@ -39,12 +43,16 @@ LiveBlock :: struct {
 TestTracker :: struct {
     live: usize,
     inner: Allocator,
-    blocks: map.HashMap(usize, LiveBlock),   // by address, in memory from `inner`
+    blocks: map.HashMap(usize, LiveBlock), // by address, in memory from `inner`
 }
 
 test_tracker :: fn() -> TestTracker {
     heap := heap_allocator();
-    TestTracker(live: 0, inner: heap, blocks: with trapping(heap) { map.hash_map(usize, LiveBlock) })
+    TestTracker(
+        live: 0,
+        inner: heap,
+        blocks: with trapping(heap) { map.hash_map(usize, LiveBlock) },
+    )
 }
 
 track_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
@@ -72,11 +80,15 @@ leaked :: fn(t: ^TestTracker) -> u8 needs Err {
     if t.live is 0 { return 0 }
     eprint("leaked {} bytes\n", t.live);
     // Sorted by site, so the report does not depend on addresses.
-    sites := with trapping(t.inner) { list(struct { file: string, line: u32, column: u32, size: usize }) };
+    sites := with trapping(t.inner) {
+        list(struct { file: string, line: u32, column: u32, size: usize })
+    };
     defer sites.deinit();
     for b in t.blocks.values() {
         s := b.site or SourceLocation(file: "", line: 0, column: 0, function: "");
-        with trapping(t.inner) { sites.push((file: s.file, line: s.line, column: s.column, size: b.size)) }
+        with trapping(t.inner) {
+            sites.push((file: s.file, line: s.line, column: s.column, size: b.size))
+        }
     }
     sites.items.sort();
     shown: usize = 0;
@@ -86,7 +98,10 @@ leaked :: fn(t: ^TestTracker) -> u8 needs Err {
             break
         }
         if s.line is 0 {
-            eprint("  {} bytes allocated by a container (List, HashMap, …) or an Allocator directly\n", s.size)
+            eprint(
+                "  {} bytes allocated by a container (List, HashMap, …) or an Allocator directly\n",
+                s.size,
+            )
         } else {
             eprint("  {} bytes allocated at {}:{}:{}\n", s.size, s.file, s.line, s.column)
         }
@@ -108,9 +123,7 @@ TestIo :: struct {
 /// The test handler's wall-clock time, in Unix nanoseconds.
 test_wall :: fn(io: ^TestIo) -> i64 => 1_700_000_000_000_000_000 + io.clock.to(i64)
 
-handler In for ^TestIo {
-    read(self, buf) => 0,
-}
+handler In for ^TestIo { read(self, buf) => 0 }
 
 // Tests see no arguments and no environment variables; `exit` still ends the test.
 handler Env for ^TestIo needs Env {

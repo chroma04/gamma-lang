@@ -36,8 +36,18 @@ lib :: foreign "yaml" {
 
 blank_event :: fn() -> Event => Event(
     kind: 0,
-    data: EventData(scalar: ScalarData(anchor: null, tag: null, value: null, length: 0, plain_implicit: 0, quoted_implicit: 0, style: 0)),
-    start: Mark(index: 0, line: 0, column: 0), end: Mark(index: 0, line: 0, column: 0))
+    data: EventData(scalar: ScalarData(
+        anchor: null,
+        tag: null,
+        value: null,
+        length: 0,
+        plain_implicit: 0,
+        quoted_implicit: 0,
+        style: 0,
+    )),
+    start: Mark(index: 0, line: 0, column: 0),
+    end: Mark(index: 0, line: 0, column: 0),
+)
 
 Mark :: struct {
     index: usize,
@@ -218,7 +228,12 @@ pub text :: fn(n: Node) -> ?string => match n {
 }
 
 plain :: fn(n: Node) -> ?string => match n {
-    .Scalar(s) => if s.style is .Plain and (s.tag.len is 0 or (s.tag.starts_with("tag:yaml.org,2002:") and not s.tag.ends_with(":str"))) => s.text else null,
+    .Scalar(s) =>
+        if s.style is .Plain
+            and (s.tag.len is 0
+                or (s.tag.starts_with("tag:yaml.org,2002:") and not s.tag.ends_with(":str"))) =>
+            s.text
+        else null,
     _ => null,
 }
 
@@ -255,7 +270,8 @@ pub as_int :: fn(n: Node) -> ?i64 {
     if digits.len is 0 { return null }
     v: u64 = 0;
     for ch in digits {
-        d: u64 = if ch in '0'..='9' => u64(ch - '0')
+        d: u64 =
+            if ch in '0'..='9' => u64(ch - '0')
             else if ch in 'a'..='f' => u64(ch - 'a') + 10
             else if ch in 'A'..='F' => u64(ch - 'A') + 10
             else return null;
@@ -308,8 +324,15 @@ Fail :: enum {
 /// Parses `text`, a YAML stream of one or more documents. `max_depth` limits nesting.
 pub parse :: fn(text: string, max_depth: usize = 512) -> Error!Document needs Alloc + Sys {
     p := Parser(
-        error: 0, problem: null, problem_offset: 0, problem_value: 0, problem_mark: Mark(index: 0, line: 0, column: 0),
-        context: null, context_mark: Mark(index: 0, line: 0, column: 0), rest: [117]u64(..0));
+        error: 0,
+        problem: null,
+        problem_offset: 0,
+        problem_value: 0,
+        problem_mark: Mark(index: 0, line: 0, column: 0),
+        context: null,
+        context_mark: Mark(index: 0, line: 0, column: 0),
+        rest: [117]u64(..0),
+    );
     if lib.yaml_parser_initialize(&p) is not 1 {
         return !Error(problem: "out of memory", context: "", line: 0, column: 0)
     }
@@ -367,10 +390,10 @@ stream :: fn(b: ^Builder) -> Fail!List(Node) needs Alloc + Sys {
         lib.yaml_event_delete(&e);
         if k is STREAM_END { return roots }
         if k is DOCUMENT_START {
-            b.anchors.clear();                          // anchors do not cross documents
+            b.anchors.clear(); // anchors do not cross documents
             try b.next(&e);
             roots.push(try b.node(&e));
-            try b.next(&e);                             // DOCUMENT_END
+            try b.next(&e); // DOCUMENT_END
             lib.yaml_event_delete(&e)
         }
     }
@@ -394,14 +417,10 @@ node :: fn(b: ^Builder, e: ^Event) -> Fail!Node needs Alloc + Sys {
         b.remember(s.anchor, n);
         return n
     }
-    if k is ALIAS {
-        return b.lookup(e.data.scalar.anchor) or !.UnknownAlias(e.start)
-    }
-    if b.depth >= b.max_depth {
-        return !.TooDeep(e.start)
-    }
+    if k is ALIAS { return b.lookup(e.data.scalar.anchor) or !.UnknownAlias(e.start) }
+    if b.depth >= b.max_depth { return !.TooDeep(e.start) }
     anchor := copy_z(e.data.collection.anchor);
-    lib.yaml_event_delete(e);                           // not kept while its children are built
+    lib.yaml_event_delete(e); // not kept while its children are built
     b.depth += 1;
     defer b.depth -= 1;
     child := blank_event();

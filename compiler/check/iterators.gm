@@ -41,7 +41,10 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
         return error_expr(cx.s, span)
     }
     if yields.len > 1 {
-        cx.error(f.iter.span, "this call yields more than one type; `for` needs exactly one `Yield(T)`");
+        cx.error(
+            f.iter.span,
+            "this call yields more than one type; `for` needs exactly one `Yield(T)`",
+        );
         return error_expr(cx.s, span)
     }
     eref := yields[0];
@@ -73,10 +76,33 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     cx.s.handlers.push(tir.HandlerLit(effect_: eref, clauses: empty_slice(u32)));
     // The clause `yield(x) => { p :: x; B }`.
     params := list(sema.ParamInfo);
-    params.push(sema.ParamInfo(name: "<item>", ty: elem, span: span, default: null, generic: null, rest: false));
-    fn_id := cx.s.new_nested_fn(.Clause, "<for body>", span, cx.module, params.items, tys.unit(), types.empty_effects());
+    params.push(sema.ParamInfo(
+        name: "<item>",
+        ty: elem,
+        span: span,
+        default: null,
+        generic: null,
+        rest: false,
+    ));
+    fn_id := cx.s.new_nested_fn(
+        .Clause,
+        "<for body>",
+        span,
+        cx.module,
+        params.items,
+        tys.unit(),
+        types.empty_effects(),
+    );
     cx.enter_fn(fn_id, tys.unit(), types.empty_effects());
-    cx.clause = ClauseInfo(op_kind: .Esc, handler_: hid, decl_clause: null, with_expect: null, for_label: ForLabel(name: label_name, label: label), break_ty: result_ty, effect_: eref);
+    cx.clause = ClauseInfo(
+        op_kind: .Esc,
+        handler_: hid,
+        decl_clause: null,
+        with_expect: null,
+        for_label: ForLabel(name: label_name, label: label),
+        break_ty: result_ty,
+        effect_: eref,
+    );
     xid := cx.new_local("<item>", elem, false, span);
     // `for a, b in …` is the tuple pattern `(a, b)` (§8.4).
     pat_ast := f.pats[0];
@@ -109,7 +135,11 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     cx.s.handlers[hid].clauses = clauses.items;
     handlers := list(tir.HandlerValue);
     handlers.push(.Literal(tir.mk(tys.intern(.Handler(hid)), .HandlerRef(hid), span)));
-    w := tir.mk(result_ty, .With(tir.WithExpr(label: label, handlers: handlers.items, on: null, body: call)), span);
+    w := tir.mk(
+        result_ty,
+        .With(tir.WithExpr(label: label, handlers: handlers.items, on: null, body: call)),
+        span,
+    );
     if pre.len is 0 { return w }
     block_typed(result_ty, pre.items, w, span)
 }
@@ -117,11 +147,22 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
 /// `for p in enumerate(xs)` as the loop over the slice that the iterator runs, without a
 /// handler: `{ s := xs; i := 0; loop i < s.len { p :: (i, s[i]); body } step i += 1 }`.
 /// `null` unless `call` is a call of the core library's `enumerate`.
-enumerate_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr, call: ^Expr, bound: []tir.Stmt, elem: Ty) -> ?^Expr needs Load {
+enumerate_loop :: fn(
+    cx: ^FnCx,
+    f: ^const ast.ForExpr,
+    call: ^Expr,
+    bound: []tir.Stmt,
+    elem: Ty,
+) -> ?^Expr needs Load {
     .Call(callee, args) = call.kind else return null;
     .Fn(fid) = callee else return null;
     sig := &cx.s.fns[fid];
-    if sig.name is not "enumerate" or not cx.s.l.modules[sig.module].is_prelude or args.len is not 1 { return null }
+    if sig.name is not "enumerate"
+        or not cx.s.l.modules[sig.module].is_prelude
+        or args.len is not 1
+    {
+        return null
+    }
     tys := &cx.s.tys;
     sty := cx.infer.resolve(cx.s, args[0].ty);
     .Slice(_, x_ty) = tys.kind(sty) else return null;
@@ -134,7 +175,14 @@ enumerate_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr, call: ^Expr, bound: []tir
     fields.push(local(i, usize_t)^);
     fields.push(tir.mk(x_ty, .Index(local(s, sty), local(i, usize_t), false), span)^);
     item := tir.mk(elem, .Aggregate(fields.items), span);
-    lp := cx.counting_loop(f, elem, i, usize_t, tir.mk(usize_t, .SliceLen(local(s, sty)), span), item);
+    lp := cx.counting_loop(
+        f,
+        elem,
+        i,
+        usize_t,
+        tir.mk(usize_t, .SliceLen(local(s, sty)), span),
+        item,
+    );
     stmts := list(tir.Stmt);
     stmts.extend(bound);
     stmts.push(.Let(s, &args[0]));
@@ -147,7 +195,12 @@ enumerate_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr, call: ^Expr, bound: []tir
 /// slice.
 not_an_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr, call: ^Expr) -> ^Expr needs Load {
     if e? = cx.for_each_value(f, call) { return e }
-    if not cx.s.tys.is_error(call.ty) { cx.error(f.iter.span, "`for` iterates over a range, an array or slice, or a call to an iterator") }
+    if not cx.s.tys.is_error(call.ty) {
+        cx.error(
+            f.iter.span,
+            "`for` iterates over a range, an array or slice, or a call to an iterator",
+        )
+    }
     error_expr(cx.s, f.span)
 }
 
@@ -188,25 +241,34 @@ lift_temps :: fn(cx: ^FnCx, e: ^Expr, pre: ^List(tir.Stmt)) needs Load {
 /// An iterator call passed for a parameter that is not an iterator parameter
 /// (`enumerate(bytes(s))`, §13.5): reports it once, in place of the type and effect
 /// errors it would cause, and returns true. `v` is the checked argument.
-iterator_call_as_value :: fn(cx: ^FnCx, e0: ^const ast.Expr, v: ^Expr, param: Ty) -> bool needs Load {
+iterator_call_as_value :: fn(
+    cx: ^FnCx,
+    e0: ^const ast.Expr,
+    v: ^Expr,
+    param: Ty,
+) -> bool needs Load {
     e := e0;
     while .Paren(x) = e.kind { e = x }
     tys := &cx.s.tys;
-    if e.kind is not .Call(_) or not tys.is_unit(cx.infer.resolve(cx.s, v.ty)) or tys.is_unit(cx.infer.resolve(cx.s, param)) { return false }
+    if e.kind is not .Call(_)
+        or not tys.is_unit(cx.infer.resolve(cx.s, v.ty))
+        or tys.is_unit(cx.infer.resolve(cx.s, param))
+    {
+        return false
+    }
     if e.span not in cx.iterator_calls { return false }
     text := cx.s.l.sm.file(e.span.file).text[e.span.lo..e.span.hi];
     if i? = str.find(text, "(") { text = text[..i] }
     if i? = str.rfind(text, ".") { text = text[i + 1..] }
     c := str.trim(text);
     p := cx.show(cx.infer.resolve(cx.s, param));
-    cx.error(e.span, str.format("`{}(…)` is an iterator, not a value: it cannot be passed for a parameter of type `{}`; run it with `for x in {}(…)`, or gather its values with `collect({}(…))` (§13.5)", c, p, c, c));
+    cx.error(e.span, str.format(
+        "`{}(…)` is an iterator, not a value: it cannot be passed for a parameter of type `{}`; run it with `for x in {}(…)`, or gather its values with `collect({}(…))` (§13.5)",
+        c, p, c, c,
+    ));
     i: usize = 0;
     while i < cx.performed.len {
-        if cx.performed[i].span is e.span {
-            _ = cx.performed.remove(i)
-        } else {
-            i += 1
-        }
+        if cx.performed[i].span is e.span { _ = cx.performed.remove(i) } else { i += 1 }
     }
     true
 }
@@ -228,8 +290,19 @@ iterator_arg :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ?ast.Expr needs Loa
     // The callee's arguments and receiver are evaluated here, once; the literal only makes
     // the call (§13.5).
     call := cx.hoist_iterator_call(inner);
-    fsig := ast.FnSig(params: empty_slice(ast.Param), variadic: false, ret: null, effects: null, span: e.span);
-    lit := new(ast.FnLit(sig: fsig, where_: empty_slice(ast.Constraint), body: .Expr(new(call)), span: e.span));
+    fsig := ast.FnSig(
+        params: empty_slice(ast.Param),
+        variadic: false,
+        ret: null,
+        effects: null,
+        span: e.span,
+    );
+    lit := new(ast.FnLit(
+        sig: fsig,
+        where_: empty_slice(ast.Constraint),
+        body: .Expr(new(call)),
+        span: e.span,
+    ));
     cx.iterator_args.push(e.span);
     ast.Expr(id: e.id, kind: .Fn(lit), span: e.span)
 }
@@ -238,7 +311,13 @@ iterator_arg :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ?ast.Expr needs Loa
 /// arguments are evaluated first (§13.5), the arguments written before it are evaluated
 /// into temporaries, then those statements are added to `stmts`; this keeps the
 /// left-to-right order.
-place_iter_pre :: fn(cx: ^FnCx, bound: ^List(?^Expr), written: ^List(usize), i: usize, stmts: ^List(tir.Stmt)) needs Load {
+place_iter_pre :: fn(
+    cx: ^FnCx,
+    bound: ^List(?^Expr),
+    written: ^List(usize),
+    i: usize,
+    stmts: ^List(tir.Stmt),
+) needs Load {
     if cx.iter_pre.len > 0 {
         for j in written {
             if v? = bound[j] { bound[j] = cx.bind_temp(v, stmts) }
@@ -258,7 +337,11 @@ hoist_iterator_call :: fn(cx: ^FnCx, call: ^const ast.Expr) -> ast.Expr needs Lo
     if .Field(base, name) = callee.kind {
         if not cx.denotes_type(base) {
             b := cx.hoist_iter_value(base, true);
-            new_callee = ast.Expr(id: callee.id, kind: .Field(base: new(b), name: name), span: callee.span)
+            new_callee = ast.Expr(
+                id: callee.id,
+                kind: .Field(base: new(b), name: name),
+                span: callee.span,
+            )
         }
     }
     out := list(ast.Arg);
@@ -276,7 +359,8 @@ hoist_iterator_call :: fn(cx: ^FnCx, call: ^const ast.Expr) -> ast.Expr needs Lo
 /// Whether `e` is a constant expression or names a global: evaluating it again is
 /// unobservable, and it may depend on the type expected where it is written.
 iter_stable :: fn(cx: ^FnCx, e: ^const ast.Expr) -> bool needs Load => match e.kind {
-    .Int(_) => .Float(_) => .Str(_) => .Bool(_) => .Null => .Uninit => .Underscore => .DotIdent(_) => true,
+    .Int(_) => .Float(_) => .Str(_) => .Bool(_) => .Null => .Uninit => .Underscore =>
+        .DotIdent(_) => true,
     .Ident(id) => cx.lookup_local(id.name) is null,
     .Paren(x) => cx.iter_stable(x),
     .Field(base, _) => cx.iter_stable(base),
@@ -309,16 +393,28 @@ hoist_iter_value :: fn(cx: ^FnCx, e: ^const ast.Expr, receiver: bool) -> ast.Exp
         .Ident(_) => { place = e^ }
         .Field(base, name) => {
             b := cx.hoist_iter_value(base, true);
-            place = ast.Expr(id: ast.NodeId(0xFFFF_FFFF), kind: .Field(base: new(b), name: name), span: e.span)
+            place = ast.Expr(
+                id: ast.NodeId(0xFFFF_FFFF),
+                kind: .Field(base: new(b), name: name),
+                span: e.span,
+            )
         }
         .TupleField(base, index, index_span) => {
             b := cx.hoist_iter_value(base, true);
-            place = ast.Expr(id: ast.NodeId(0xFFFF_FFFF), kind: .TupleField(base: new(b), index: index, index_span: index_span), span: e.span)
+            place = ast.Expr(
+                id: ast.NodeId(0xFFFF_FFFF),
+                kind: .TupleField(base: new(b), index: index, index_span: index_span),
+                span: e.span,
+            )
         }
         .Index(base, index) => {
             b := cx.hoist_iter_value(base, true);
             i := cx.hoist_iter_value(index, false);
-            place = ast.Expr(id: ast.NodeId(0xFFFF_FFFF), kind: .Index(base: new(b), index: new(i)), span: e.span)
+            place = ast.Expr(
+                id: ast.NodeId(0xFFFF_FFFF),
+                kind: .Index(base: new(b), index: new(i)),
+                span: e.span,
+            )
         }
         .Deref(x) => {
             v := cx.hoist_iter_value(x, false);
@@ -326,7 +422,11 @@ hoist_iter_value :: fn(cx: ^FnCx, e: ^const ast.Expr, receiver: bool) -> ast.Exp
         }
         .Unary(.AddrOf, operand) => {
             o := cx.hoist_iter_value(operand, true);
-            return ast.Expr(id: ast.NodeId(0xFFFF_FFFF), kind: .Unary(op: .AddrOf, operand: new(o)), span: e.span)
+            return ast.Expr(
+                id: ast.NodeId(0xFFFF_FFFF),
+                kind: .Unary(op: .AddrOf, operand: new(o)),
+                span: e.span,
+            )
         }
         _ => {}
     }
@@ -343,7 +443,13 @@ hoist_iter_value :: fn(cx: ^FnCx, e: ^const ast.Expr, receiver: bool) -> ast.Exp
     keep_place := place is not null and (receiver or cx.s.tys.kind(ty) is .Array(_));
     // A second-class function cannot be stored, and an untyped constant takes its type
     // from the parameter it is passed for: both are evaluated where they are used.
-    if cx.s.tys.is_error(ty) or cx.s.tys.has_infer(ty) or cx.s.tys.kind(ty) is .Fn(_) or keep_place { return expr }
+    if cx.s.tys.is_error(ty)
+        or cx.s.tys.has_infer(ty)
+        or cx.s.tys.kind(ty) is .Fn(_)
+        or keep_place
+    {
+        return expr
+    }
     pre := cx.iter_pre;
     cx.iter_pre = list(tir.Stmt);
     cx.lift_temps(v, &pre);
@@ -352,5 +458,9 @@ hoist_iter_value :: fn(cx: ^FnCx, e: ^const ast.Expr, receiver: bool) -> ast.Exp
     pre.push(.Let(local, v));
     cx.iter_pre = pre;
     cx.declare(name, .Var(local), e.span);
-    ast.Expr(id: ast.NodeId(0xFFFF_FFFF), kind: .Ident(ast.Ident(name: name, span: e.span)), span: e.span)
+    ast.Expr(
+        id: ast.NodeId(0xFFFF_FFFF),
+        kind: .Ident(ast.Ident(name: name, span: e.span)),
+        span: e.span,
+    )
 }

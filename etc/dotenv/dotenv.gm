@@ -5,10 +5,12 @@
 //! dotenv :: import "etc/dotenv"
 //!
 //! test "overlay" {
-//!     vars := dotenv.parse("# settings\nexport PORT=8080\nNAME=\"my app\"\nGREETING=hello ${NAME}\n")!;
+//!     vars := dotenv.parse(
+//!         "# settings\nexport PORT=8080\nNAME=\"my app\"\nGREETING=hello ${NAME}\n",
+//!     )!;
 //!     defer vars.deinit();
 //!     expect_eq(vars.get("GREETING")?, "hello my app");
-//!     with &vars {                               // Env.var now sees the file first
+//!     with &vars { // Env.var now sees the file first
 //!         expect_eq(Env.var("PORT")?, "8080")
 //!     }
 //! }
@@ -82,16 +84,25 @@ handler Env for ^Vars needs Env {
 name_ok :: fn(n: string) -> bool {
     if n.len is 0 or n[0] in '0'..='9' { return false }
     for ch in n {
-        if not (ch in 'a'..='z' or ch in 'A'..='Z' or ch in '0'..='9' or ch is '_' or ch is '.') { return false }
+        if not (ch in 'a'..='z' or ch in 'A'..='Z' or ch in '0'..='9' or ch is '_' or ch is '.') {
+            return false
+        }
     }
     true
 }
 
-is_name_char :: fn(ch: u8) -> bool => ch in 'a'..='z' or ch in 'A'..='Z' or ch in '0'..='9' or ch is '_'
+is_name_char :: fn(ch: u8) -> bool =>
+    ch in 'a'..='z' or ch in 'A'..='Z' or ch in '0'..='9' or ch is '_'
 
 // Appends `ch`, or the expansion starting at s[i] if it is a `$` reference; returns the
 // offset after what was used.
-expand_at :: fn(v: ^const Vars, s: string, i: usize, out: ^List(u8), lookup: fn(name: string) -> ?string) -> usize needs Alloc {
+expand_at :: fn(
+    v: ^const Vars,
+    s: string,
+    i: usize,
+    out: ^List(u8),
+    lookup: fn(name: string) -> ?string,
+) -> usize needs Alloc {
     if s[i] is not '$' or i + 1 >= s.len {
         out.push(s[i]);
         return i + 1
@@ -129,7 +140,8 @@ no_env :: fn(name: string) -> ?string => null
 pub parse :: fn(text: string) -> Error!Vars needs Alloc => parse_with(text, no_env)
 
 /// Parses `.env` text; `${NAME}` falls back on the environment.
-pub parse_env :: fn(text: string) -> Error!Vars needs Alloc + Env => parse_with(text, fn(name: string) -> ?string => Env.var(name))
+pub parse_env :: fn(text: string) -> Error!Vars needs Alloc + Env =>
+    parse_with(text, fn(name: string) -> ?string => Env.var(name))
 
 /// Parses `.env` text; `${NAME}` falls back on `lookup`.
 pub parse_with :: fn(text: string, lookup: fn(name: string) -> ?string) -> Error!Vars needs Alloc {
@@ -154,7 +166,8 @@ pub parse_with :: fn(text: string, lookup: fn(name: string) -> ?string) -> Error
         out := list(u8);
         defer out.deinit();
         if rest.len > 0 and rest[0] is '\'' {
-            close := rest[1..].index_of('\'') or return !Error(line: start_line, reason: .UnclosedQuote);
+            close := rest[1..].index_of('\'')
+                or return !Error(line: start_line, reason: .UnclosedQuote);
             out.extend(rest[1..1 + close])
         } else if rest.len > 0 and rest[0] is '"' {
             // The value may continue on later lines: scan the text from after the quote.

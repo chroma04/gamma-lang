@@ -7,8 +7,8 @@
 //! test "round trip" {
 //!     out := list(u8);
 //!     defer out.deinit();
-//!     varint.put_u64(&out, 300);                 // 0xac 0x02
-//!     varint.put_i64(&out, -2);                  // 0x7e
+//!     varint.put_u64(&out, 300); // 0xac 0x02
+//!     varint.put_i64(&out, -2);  // 0x7e
 //!     expect_eq(out.items, [_]u8(0xac, 0x02, 0x7e)[..]);
 //!     a := varint.get_u64(out.items)!;
 //!     expect_eq(a.value, 300);

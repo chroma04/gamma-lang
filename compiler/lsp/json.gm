@@ -7,9 +7,7 @@ json :: import "std/json"
 pub Value :: json.Value
 
 /// An object under construction. `put` replaces a member of the same name.
-pub Obj :: struct {
-    members: List(json.Member),
-}
+pub Obj :: struct { members: List(json.Member) }
 
 obj :: fn() -> Obj needs Alloc => Obj(members: list(json.Member))
 
@@ -67,7 +65,12 @@ as_bool :: fn(v: Value) -> ?bool => match v {
 /// An integer value that fits an `i64` (and was written without a fraction).
 as_i64 :: fn(v: Value) -> ?i64 {
     .Number(n) = v else return null;
-    if n.text.index_of('.') is not null or n.text.index_of('e') is not null or n.text.index_of('E') is not null { return null }
+    if n.text.index_of('.') is not null
+        or n.text.index_of('e') is not null
+        or n.text.index_of('E') is not null
+    {
+        return null
+    }
     json.to_i64(n)
 }
 

@@ -59,7 +59,10 @@ quoted_after :: fn(line, key: string) -> ?string {
 
 /// Reads a `.ci` file of `-fcallgraph-info=su`.
 read_call_graph :: fn(text: string) -> CallGraph needs Alloc {
-    g := CallGraph(frames: hash_map.hash_map(string, u64), calls: hash_map.hash_map(string, List(string)));
+    g := CallGraph(
+        frames: hash_map.hash_map(string, u64),
+        calls: hash_map.hash_map(string, List(string)),
+    );
     for line in str.lines(text) {
         if source? = quoted_after(line, "sourcename: \"") {
             target := quoted_after(line, "targetname: \"") or continue;
@@ -82,7 +85,12 @@ read_call_graph :: fn(text: string) -> CallGraph needs Alloc {
 
 /// The bytes of the deepest chain of frames from `f`; calls to functions not in the graph
 /// (the run time, the C library) count nothing, and a call back into the chain ends it.
-deepest :: fn(g: ^CallGraph, f: string, path: ^List(string), memo: ^hash_map.HashMap(string, u64)) -> u64 needs Alloc {
+deepest :: fn(
+    g: ^CallGraph,
+    f: string,
+    path: ^List(string),
+    memo: ^hash_map.HashMap(string, u64),
+) -> u64 needs Alloc {
     if m? = memo.get(f) { return m }
     if f in path { return 0 }
     path.push(f);
@@ -103,7 +111,9 @@ stack_size_covers_the_frames_gcc_reports :: fn(t: ^kit.T) -> kit.Fail!() needs k
     ask := kit.command(cc);
     ask.args([_]string("--version"));
     version := (try t.try_run(ask)) or return !t.skip(SKIP_NO_CC);
-    if not str.contains(version.out, "Free Software Foundation") { return !t.skip("the call graph with frame sizes needs GCC") }
+    if not str.contains(version.out, "Free Software Foundation") {
+        return !t.skip("the call graph with frame sizes needs GCC")
+    }
     dir := try t.scratch("native_build-stack_usage");
     src := kit.join(dir, "top.gm");
     try t.write(src, STACK_PROGRAM);
@@ -119,12 +129,15 @@ stack_size_covers_the_frames_gcc_reports :: fn(t: ^kit.T) -> kit.Fail!() needs k
         built := try t.run(probe);
         if not built.success() {
             // An older GCC without the option.
-            if str.contains(built.err, "callgraph-info") { return !t.skip("this GCC has no -fcallgraph-info") }
+            if str.contains(built.err, "callgraph-info") {
+                return !t.skip("this GCC has no -fcallgraph-info")
+            }
             return !t.fail("the build failed:\n{}", built.err)
         }
         run := try t.run_ok(kit.command(exe));
         words := str.split_once(run.out, " ") or return !t.fail("unexpected output: {}", run.out);
-        bound := str.parse_int(u64, words.before) or return !t.fail("unexpected output: {}", run.out);
+        bound := str.parse_int(u64, words.before)
+            or return !t.fail("unexpected output: {}", run.out);
         text := try t.read(kit.join(graphs, str.format("top-{}.ci", mode)));
         g := read_call_graph(text);
         root: ?string = null;
@@ -135,7 +148,19 @@ stack_size_covers_the_frames_gcc_reports :: fn(t: ^kit.T) -> kit.Fail!() needs k
         path := list(string);
         memo := hash_map.hash_map(string, u64);
         real := deepest(&g, top, &path, &memo);
-        try t.check(real > 8192, "the chain from `top` is only {} bytes ({} mode): the program no longer exercises the bound", real, mode);
-        try t.check(real + RESERVED <= bound, "{} mode: the frames from `top` take {} bytes, but @stack_size(top) = {} leaves {} for them", mode, real, bound, bound - RESERVED)
+        try t.check(
+            real > 8192,
+            "the chain from `top` is only {} bytes ({} mode): the program no longer exercises the bound",
+            real,
+            mode,
+        );
+        try t.check(
+            real + RESERVED <= bound,
+            "{} mode: the frames from `top` take {} bytes, but @stack_size(top) = {} leaves {} for them",
+            mode,
+            real,
+            bound,
+            bound - RESERVED,
+        )
     }
 }

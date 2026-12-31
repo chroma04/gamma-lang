@@ -15,16 +15,20 @@ check_escapes :: fn(s: ^Sema) needs Alloc {
     for def in s.defs {
         body := def.body or continue;
         returned(body, fn(e: ^Expr) { escaping(s, &def, e, &found) });
-        returns(body, fn(v: ^Expr) {
-            returned(v, fn(e: ^Expr) { escaping(s, &def, e, &found) })
-        });
+        returns(body, fn(v: ^Expr) { returned(v, fn(e: ^Expr) { escaping(s, &def, e, &found) }) });
         second_class_exits(s, &def, body, &found)
     }
     for def in s.defs {
         body := def.body or continue;
         unaligned(s, body, fn(e: ^Expr, t: Ty) {
             if s.layout(t).align > 1 {
-                found.push(Escape(span: e.span, message: str.format("this points into a field of a `#packed` struct, where a `{}` may be misaligned; copy the field to a local first (§5.10.4)", s.show(t))))
+                found.push(Escape(
+                    span: e.span,
+                    message: str.format(
+                        "this points into a field of a `#packed` struct, where a `{}` may be misaligned; copy the field to a local first (§5.10.4)",
+                        s.show(t),
+                    ),
+                ))
             }
         })
     }
@@ -76,23 +80,46 @@ escaping :: fn(s: ^Sema, def: ^const tir.FnDef, e: ^Expr, found: ^List(Escape)) 
     local := s.root_local(place) or return;
     name := def.locals[local].name;
     if name is TEMP_ARRAY {
-        found.push(Escape(span: e.span, message: str.format("this returns {} a temporary array, which dies when the function returns (§15.1)", what)));
+        found.push(Escape(
+            span: e.span,
+            message: str.format(
+                "this returns {} a temporary array, which dies when the function returns (§15.1)",
+                what,
+            ),
+        ));
         return
     }
     kind := if def.params.index_of(local) is not null => "parameter" else "local";
-    found.push(Escape(span: e.span, message: str.format("this returns {} the {} `{}`, which dies when the function returns (§15.1)", what, kind, name)))
+    found.push(Escape(
+        span: e.span,
+        message: str.format(
+            "this returns {} the {} `{}`, which dies when the function returns (§15.1)",
+            what, kind, name,
+        ),
+    ))
 }
 
 /// Records the errors for the second-class values in `e` that leave a scope they may
 /// depend on (§11.6): the value of a `break` or a `with`, and a value that a block, `if` or
 /// `match` gives although it uses a local declared inside.
-second_class_exits :: fn(s: ^Sema, def: ^const tir.FnDef, e: ^Expr, found: ^List(Escape)) needs Alloc {
+second_class_exits :: fn(
+    s: ^Sema,
+    def: ^const tir.FnDef,
+    e: ^Expr,
+    found: ^List(Escape),
+) needs Alloc {
     match e.kind {
         .Break(b) => if v? = b.value and is_second_class(s, v) {
-            found.push(Escape(span: v.span, message: "a `break` cannot give a second-class value, which may use locals of the frames it leaves; use a function pointer `^fn(…)` (§11.6)"))
+            found.push(Escape(
+                span: v.span,
+                message: "a `break` cannot give a second-class value, which may use locals of the frames it leaves; use a function pointer `^fn(…)` (§11.6)",
+            ))
         }
         .With(w) => if is_second_class(s, e) {
-            found.push(Escape(span: w.body.span, message: "a `with` cannot give a second-class value, which may use what ends with it; bind it outside, or use a function pointer `^fn(…)` (§11.6)"))
+            found.push(Escape(
+                span: w.body.span,
+                message: "a `with` cannot give a second-class value, which may use what ends with it; bind it outside, or use a function pointer `^fn(…)` (§11.6)",
+            ))
         }
         .Block(_) => .If(_) => .Match(_) => if is_second_class(s, e) {
             inside := list(u32);
@@ -103,7 +130,13 @@ second_class_exits :: fn(s: ^Sema, def: ^const tir.FnDef, e: ^Expr, found: ^List
                 if not is_second_class(s, v) { return }
                 l := uses_local(s, v, 0, inside.items) or return;
                 name := def.locals[l].name;
-                found.push(Escape(span: v.span, message: str.format("this second-class value uses `{}`, which ends with the block that declares it; declare `{}` outside the block (§11.6)", name, name)))
+                found.push(Escape(
+                    span: v.span,
+                    message: str.format(
+                        "this second-class value uses `{}`, which ends with the block that declares it; declare `{}` outside the block (§11.6)",
+                        name, name,
+                    ),
+                ))
             })
         }
         _ => {}
@@ -124,7 +157,9 @@ declared_in :: fn(e: ^Expr, out: ^List(u32)) needs Alloc {
         for st in b.stmts {
             match st {
                 .Let(l, _) => out.push(l),
-                .LetTuple(ls, _) => for x in ls { if l? = x { out.push(l) } }
+                .LetTuple(ls, _) => for x in ls {
+                    if l? = x { out.push(l) }
+                }
                 _ => {}
             }
         }
@@ -177,7 +212,9 @@ literal_uses :: fn(s: ^Sema, f: u32, levels: u32, locals: []const u32) -> ?u32 {
 unaligned :: fn(s: ^Sema, e: ^Expr, f: fn(x: ^Expr, t: Ty)) {
     match e.kind {
         .AddrOf(p) => if packed_place(s, p) { f(e, p.ty) }
-        .Slice(sl) => if packed_place(s, sl.base) and .Array(_, elem, _) = s.tys.kind(sl.base.ty) { f(e, elem) }
+        .Slice(sl) => if packed_place(s, sl.base) and .Array(_, elem, _) = s.tys.kind(sl.base.ty) {
+            f(e, elem)
+        }
         _ => {}
     }
     tir.for_each_child(e, fn(c: ^Expr) { unaligned(s, c, f) })
@@ -186,7 +223,9 @@ unaligned :: fn(s: ^Sema, e: ^Expr, f: fn(x: ^Expr, t: Ty)) {
 /// Whether the place `e` lies inside a field of a `#packed` struct value.
 packed_place :: fn(s: ^Sema, e: ^Expr) -> bool => match e.kind {
     .Field(base, _) => {
-        if .Adt(id, _) = s.tys.kind(base.ty) and .Struct(def) = s.adts[id].kind and def.packed { return true }
+        if .Adt(id, _) = s.tys.kind(base.ty) and .Struct(def) = s.adts[id].kind and def.packed {
+            return true
+        }
         packed_place(s, base)
     }
     .Index(base, _, _) => s.tys.kind(base.ty) is .Array(_) and packed_place(s, base),

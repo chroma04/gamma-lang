@@ -173,11 +173,7 @@ round_digits :: fn(d: []u8, n: usize, keep: usize) -> bool {
             }
             i += 1
         }
-        if rest {
-            up = true
-        } else if keep > 0 {
-            up = d[keep - 1] % 2 is 1
-        }
+        if rest { up = true } else if keep > 0 { up = d[keep - 1] % 2 is 1 }
     }
     if not up { return false }
     i := keep;
@@ -201,7 +197,13 @@ digit_at :: fn(d: []const u8, n: usize, i: usize) -> u8 {
 
 // "nan", "inf" or "-inf" for a non-finite x, else null.
 special :: fn(x: f64, buf: []u8) -> ?string {
-    text := if x.is_nan() { "nan" } else if x.is_inf() { if x.sign_bit() => "-inf" else "inf" } else { "" };
+    text := if x.is_nan() {
+        "nan"
+    } else if x.is_inf() {
+        if x.sign_bit() => "-inf" else "inf"
+    } else {
+        ""
+    };
     if text.len is 0 { return null }
     if text.len > buf.len { trap("fmt: buffer too small for the formatted float") }
     buf[0..text.len].copy_from(text);

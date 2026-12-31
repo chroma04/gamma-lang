@@ -7,7 +7,7 @@
 //!     v := semver.parse("1.4.2-rc.1+build.5")!;
 //!     expect_eq(v.minor, 4);
 //!     expect_eq(v.pre, "rc.1");
-//!     expect(semver.compare(v, semver.parse("1.4.2")!) < 0);    // a prerelease sorts first
+//!     expect(semver.compare(v, semver.parse("1.4.2")!) < 0); // a prerelease sorts first
 //!     req := semver.parse_req("^1.2, !=1.3.0")!;
 //!     expect(req.matches(semver.parse("1.9.0")!));
 //!     expect(not req.matches(semver.parse("1.3.0")!));
@@ -74,11 +74,7 @@ identifiers :: fn(s: string, i: usize, numeric_rules: bool) -> Error!usize {
             }
             if all_digits and s[start] is '0' and j - start > 1 { return !.LeadingZero(start) }
         }
-        if j < s.len and s[j] is '.' {
-            j += 1
-        } else {
-            return j
-        }
+        if j < s.len and s[j] is '.' { j += 1 } else { return j }
     }
 }
 
@@ -177,17 +173,7 @@ pub write :: fn(v: Version, out: ^List(u8)) needs Alloc {
 // Requirements
 // ---------------------------------------------------------------------------------
 
-Op :: enum {
-    Eq,
-    Ne,
-    Gt,
-    Ge,
-    Lt,
-    Le,
-    Tilde,
-    Caret,
-    Wild,
-}
+Op :: enum { Eq, Ne, Gt, Ge, Lt, Le, Tilde, Caret, Wild }
 
 // One comparator: an operator and a partial version (missing parts are null).
 Comparator :: struct {
@@ -215,7 +201,16 @@ skip_space :: fn(s: string, i: usize) -> usize {
 
 /// Parses a requirement such as `>=1.2, <1.5` (see the module documentation).
 pub parse_req :: fn(text: string) -> Error!Req {
-    r := Req(items: [MAX_COMPARATORS]Comparator(..Comparator(op: .Wild, major: null, minor: null, patch: null, pre: "")), count: 0);
+    r := Req(
+        items: [MAX_COMPARATORS]Comparator(..Comparator(
+            op: .Wild,
+            major: null,
+            minor: null,
+            patch: null,
+            pre: "",
+        )),
+        count: 0,
+    );
     i := skip_space(text, 0);
     if i is text.len { return !.Empty }
     while true {
@@ -293,7 +288,7 @@ comparator :: fn(s: string, at: ^usize) -> Error!Comparator {
             }
         }
     }
-    if i < s.len and s[i] is '+' { i = try identifiers(s, i + 1, false) }   // build: ignored
+    if i < s.len and s[i] is '+' { i = try identifiers(s, i + 1, false) } // build: ignored
     // A wildcard without an operator (`1.x`, `*`) matches its prefix.
     for k in wild_at..i {
         if is_wild(s[k]) and not explicit { c.op = .Wild }
@@ -302,7 +297,8 @@ comparator :: fn(s: string, at: ^usize) -> Error!Comparator {
     c
 }
 
-full :: fn(c: Comparator) -> Version => Version(major: c.major or 0, minor: c.minor or 0, patch: c.patch or 0, pre: c.pre)
+full :: fn(c: Comparator) -> Version =>
+    Version(major: c.major or 0, minor: c.minor or 0, patch: c.patch or 0, pre: c.pre)
 
 holds :: fn(c: Comparator, v: Version) -> bool {
     lo := full(c);
@@ -319,20 +315,25 @@ holds :: fn(c: Comparator, v: Version) -> bool {
         .Gt => {
             if c.patch is not null { return d > 0 }
             // >1.2 means >=1.3.0; >1 means >=2.0.0.
-            if mi? = c.minor { return compare(v, Version(major: lo.major, minor: mi + 1, patch: 0)) >= 0 }
+            if mi? = c.minor {
+                return compare(v, Version(major: lo.major, minor: mi + 1, patch: 0)) >= 0
+            }
             v.major > lo.major
         }
         .Ge => d >= 0,
         .Lt => d < 0,
         .Le => {
             if c.patch is not null { return d <= 0 }
-            if mi? = c.minor { return compare(v, Version(major: lo.major, minor: mi + 1, patch: 0, pre: "0")) < 0 }
+            if mi? = c.minor {
+                return compare(v, Version(major: lo.major, minor: mi + 1, patch: 0, pre: "0")) < 0
+            }
             compare(v, Version(major: lo.major + 1, minor: 0, patch: 0, pre: "0")) < 0
         }
         .Wild => prefix_matches(c, v),
         .Tilde => {
             if d < 0 { return false }
-            if c.minor is not null => v.major is lo.major and v.minor is lo.minor else v.major is lo.major
+            if c.minor is not null => v.major is lo.major and v.minor is lo.minor
+            else v.major is lo.major
         }
         .Caret => {
             if d < 0 { return false }
@@ -365,7 +366,9 @@ pub matches :: fn(r: ^const Req, v: Version) -> bool {
     // A prerelease needs a comparator that names a prerelease of the same version.
     for i in 0..r.count {
         c := r.items[i];
-        if c.pre.len > 0 and c.major is v.major and c.minor is v.minor and c.patch is v.patch { return true }
+        if c.pre.len > 0 and c.major is v.major and c.minor is v.minor and c.patch is v.patch {
+            return true
+        }
     }
     false
 }

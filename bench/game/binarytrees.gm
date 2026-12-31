@@ -84,7 +84,11 @@ main :: fn() needs Out + Env + Alloc + Sys {
 
     stretch := arena.new();
     with &stretch {
-        print("stretch tree of depth {}\t check: {}\n", max_depth + 1, check(make_tree(max_depth + 1)))
+        print(
+            "stretch tree of depth {}\t check: {}\n",
+            max_depth + 1,
+            check(make_tree(max_depth + 1)),
+        )
     }
     stretch.deinit();
 
@@ -119,8 +123,12 @@ main :: fn() needs Out + Env + Alloc + Sys {
     w := Work(depths: depths.items, tasks: tasks.items);
     threads := make_fill(T: ?thread.Thread, k, null);
     defer free(threads);
-    for i in 0..threads.len { threads[i] = thread.spawn(worker, &w) or trap("cannot start a thread") }
+    for i in 0..threads.len {
+        threads[i] = thread.spawn(worker, &w) or trap("cannot start a thread")
+    }
     for t in threads { t?.join() }
-    for e in depths { print("{}\t trees of depth {}\t check: {}\n", e.iterations, e.depth, e.checks) }
+    for e in depths {
+        print("{}\t trees of depth {}\t check: {}\n", e.iterations, e.depth, e.checks)
+    }
     print("long lived tree of depth {}\t check: {}\n", max_depth, check(tree))
 }

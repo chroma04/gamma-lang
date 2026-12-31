@@ -15,6 +15,7 @@ fs :: import "std/fs"
 
 // What the screen shows.
 TITLE: u8 : 0
+
 PLAY: u8 : 1
 PAUSED: u8 : 2
 DEAD_SCREEN: u8 : 3
@@ -39,7 +40,11 @@ OPTS :: [_]cli.Opt(
     cli.Opt(long: "turn", value: "DEGREES", help: "with --shot: turn this far first"),
     cli.Opt(long: "bench", value: "FRAMES", help: "time the renderer without a window"),
     cli.Opt(long: "at", value: "X,Y", help: "with --shot: stand at this point of the map"),
-    cli.Opt(long: "quit-after", value: "SECONDS", help: "skip the title and stop after this long (for testing)"),
+    cli.Opt(
+        long: "quit-after",
+        value: "SECONDS",
+        help: "skip the title and stop after this long (for testing)",
+    ),
     cli.Opt(short: 'h', long: "help", help: "show this help"),
 )
 
@@ -56,7 +61,7 @@ main :: fn() -> u8 needs Alloc + Sys + Out + Err + Fs + Env {
                 5 => if p? = str.split_once(v, ",") {
                     o.x = str.parse_float(f64, p.before) or -1.0;
                     o.y = str.parse_float(f64, p.after) or -1.0
-                },
+                }
                 6 => o.quit_after = str.parse_float(f64, v) or 1.0,
                 _ => {
                     help := list(u8);
@@ -64,12 +69,12 @@ main :: fn() -> u8 needs Alloc + Sys + Out + Err + Fs + Env {
                     cli.help(&help, "gloomreach [options]", OPTS[..]);
                     print("{}", help.items);
                     return 0
-                },
-            },
+                }
+            }
             _ => {
                 eprint("gloomreach: unknown argument (try --help)\n");
                 return 2
-            },
+            }
         }
     }
     if o.shot.len > 0 { return screenshot(o) }
@@ -170,36 +175,40 @@ run :: fn(o: Options) -> u8 needs Alloc + Sys + Err {
                 .KeyDown(k) => {
                     if k.repeat { continue }
                     match k.code {
-                        41 => {   // Escape
+                        41 => { // Escape
                             if screen is PLAY {
                                 screen = PAUSED;
                                 sdl.capture_mouse(false)
                             } else if screen is PAUSED {
                                 screen = PLAY;
                                 sdl.capture_mouse(true)
-                            } else if screen is TITLE { quit = true }
-                        },
+                            } else if screen is TITLE {
+                                quit = true
+                            }
+                        }
                         40 => enter = true,
-                        44 => if screen is not PLAY { enter = true },
+                        44 => if screen is not PLAY { enter = true }
                         8 => input.use = true,
-                        20 => if screen is PAUSED { quit = true },
+                        20 => if screen is PAUSED { quit = true }
                         30 => input.weapon = 1,
                         31 => input.weapon = 2,
                         43 => automap = not automap,
                         68 => {
                             fullscreen = not fullscreen;
                             win.set_fullscreen(fullscreen)
-                        },
-                        _ => {},
+                        }
+                        _ => {}
                     }
-                },
-                .MouseMove(m) => if screen is PLAY { input.look += m.dx.to(f64) * 0.003 },
-                .MouseDown(b) => if screen is not PLAY and screen is not PAUSED and b is 1 { enter = true },
+                }
+                .MouseMove(m) => if screen is PLAY { input.look += m.dx.to(f64) * 0.003 }
+                .MouseDown(b) => if screen is not PLAY and screen is not PAUSED and b is 1 {
+                    enter = true
+                }
                 .Focus(on) => if not on and screen is PLAY {
                     screen = PAUSED;
                     sdl.capture_mouse(false)
-                },
-                _ => {},
+                }
+                _ => {}
             }
         }
         if quit { break }
@@ -221,7 +230,7 @@ run :: fn(o: Options) -> u8 needs Alloc + Sys + Err {
             0 => if enter {
                 screen = PLAY;
                 sdl.capture_mouse(true)
-            },
+            }
             1 => {
                 g.update(input, dt);
                 if g.state is DIED { screen = DEAD_SCREEN }
@@ -229,7 +238,7 @@ run :: fn(o: Options) -> u8 needs Alloc + Sys + Err {
                     screen = TALLY;
                     sdl.capture_mouse(false)
                 }
-            },
+            }
             3 => {
                 g.update(Input(), dt);
                 if enter {
@@ -237,7 +246,7 @@ run :: fn(o: Options) -> u8 needs Alloc + Sys + Err {
                     g = load(level, null);
                     screen = PLAY
                 }
-            },
+            }
             4 => if enter {
                 if level + 1 < LEVELS.len {
                     carry := g.player;
@@ -249,14 +258,14 @@ run :: fn(o: Options) -> u8 needs Alloc + Sys + Err {
                 } else {
                     screen = WON
                 }
-            },
+            }
             5 => if enter {
                 g.free_game();
                 level = 0;
                 g = load(level, null);
                 screen = TITLE
-            },
-            _ => {},
+            }
+            _ => {}
         }
         g.render(&assets, &frame);
         if automap and (screen is PLAY or screen is PAUSED) { draw_automap(&g, &frame) }
@@ -285,25 +294,47 @@ overlay :: fn(g: ^const Game, f: ^Frame, screen: u8, level: usize) needs Alloc {
     gold: u32 : 0xffffd050;
     red: u32 : 0xffff5040;
     match screen {
-        0 => draw_card(f, [_]string("GLOOMREACH", "A DESCENT IN THREE PARTS", "", "WASD MOVE  MOUSE LOOK  CLICK FIRE",
-            "E OPEN  1 2 WEAPONS  TAB MAP", "", "PRESS ENTER")[..],
-            [_]u32(gold, grey, grey, white, white, grey, gold)[..], [_]u32(4, 1, 1, 1, 1, 1, 2)[..]),
-        2 => draw_card(f, [_]string("PAUSED", "ESC TO GO ON, Q TO QUIT")[..], [_]u32(gold, white)[..], [_]u32(3, 1)[..]),
-        3 => draw_card(f, [_]string("YOU DIED", "PRESS ENTER TO TRY AGAIN")[..], [_]u32(red, white)[..], [_]u32(4, 1)[..]),
+        0 => draw_card(
+            f,
+            [_]string(
+                "GLOOMREACH", "A DESCENT IN THREE PARTS", "", "WASD MOVE  MOUSE LOOK  CLICK FIRE",
+                "E OPEN  1 2 WEAPONS  TAB MAP", "", "PRESS ENTER",
+            )[..],
+            [_]u32(gold, grey, grey, white, white, grey, gold)[..],
+            [_]u32(4, 1, 1, 1, 1, 1, 2)[..],
+        ),
+        2 => draw_card(
+            f,
+            [_]string("PAUSED", "ESC TO GO ON, Q TO QUIT")[..],
+            [_]u32(gold, white)[..],
+            [_]u32(3, 1)[..],
+        ),
+        3 => draw_card(
+            f,
+            [_]string("YOU DIED", "PRESS ENTER TO TRY AGAIN")[..],
+            [_]u32(red, white)[..],
+            [_]u32(4, 1)[..],
+        ),
         4 => {
             buf: [3][40]u8 = ---;
             kills := fmt(buf[0][..], "KILLS  {} / {}", g.kills, g.total_kills);
             items := fmt(buf[1][..], "ITEMS  {} / {}", g.found, g.total_items);
             secs := g.time.floor(u32);
             time := fmt(buf[2][..], "TIME   {}:{:02}", secs / 60, secs % 60);
-            draw_card(f, [_]string(g.level.name, "CLEARED", "", kills, items, time, "", "PRESS ENTER")[..],
-                [_]u32(gold, gold, grey, white, white, white, grey, grey)[..], [_]u32(2, 2, 1, 2, 2, 2, 1, 1)[..])
-        },
-        5 => draw_card(f, [_]string("THE GLOOM LIFTS", "YOU HAVE WON", "", "PRESS ENTER")[..], [_]u32(gold, white, grey, grey)[..],
-            [_]u32(3, 2, 1, 1)[..]),
-        _ => {
-            _ = level;
-        },
+            draw_card(
+                f,
+                [_]string(g.level.name, "CLEARED", "", kills, items, time, "", "PRESS ENTER")[..],
+                [_]u32(gold, gold, grey, white, white, white, grey, grey)[..],
+                [_]u32(2, 2, 1, 2, 2, 2, 1, 1)[..],
+            )
+        }
+        5 => draw_card(
+            f,
+            [_]string("THE GLOOM LIFTS", "YOU HAVE WON", "", "PRESS ENTER")[..],
+            [_]u32(gold, white, grey, grey)[..],
+            [_]u32(3, 2, 1, 1)[..],
+        ),
+        _ => { _ = level }
     }
 }
 

@@ -15,7 +15,8 @@ pub Span :: struct {
 pub DUMMY :: Span(file: 0xFFFF_FFFF, lo: 0, hi: 0)
 
 /// The span `lo..hi` of `file`.
-pub span :: fn(file: FileId, lo, hi: usize) -> Span => Span(file: file, lo: lo.to(u32), hi: hi.to(u32))
+pub span :: fn(file: FileId, lo, hi: usize) -> Span =>
+    Span(file: file, lo: lo.to(u32), hi: hi.to(u32))
 
 /// The smallest span covering `a` and `b` (either of which may be `DUMMY`).
 pub to :: fn(a: Span, b: Span) -> Span {
@@ -48,9 +49,7 @@ pub LineCol :: struct {
 }
 
 /// The source files of a compilation.
-pub SourceMap :: struct {
-    pub files: List(SourceFile),
-}
+pub SourceMap :: struct { pub files: List(SourceFile) }
 
 pub source_map :: fn() -> SourceMap needs Alloc => SourceMap(files: list(SourceFile))
 
@@ -122,11 +121,7 @@ pub line_col :: fn(f: ^const SourceFile, offset: u32) -> LineCol {
     hi := starts.len;
     while hi - lo > 1 {
         mid := lo + (hi - lo) / 2;
-        if starts[mid] <= offset {
-            lo = mid
-        } else {
-            hi = mid
-        }
+        if starts[mid] <= offset { lo = mid } else { hi = mid }
     }
     start := usize(starts[lo]);
     end := usize(offset).min(f.text.len);

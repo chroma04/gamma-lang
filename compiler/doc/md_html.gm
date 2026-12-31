@@ -42,7 +42,8 @@ lines_of :: fn(text: string) -> []string needs Alloc {
 }
 
 /// Whether byte `i` of `s` starts a Unicode whitespace character.
-has_ws_at :: fn(s: string, i: usize) -> bool => if d? = utext.decode_rune(s[i..]) => utext.is_space(d.rune) else false
+has_ws_at :: fn(s: string, i: usize) -> bool =>
+    if d? = utext.decode_rune(s[i..]) => utext.is_space(d.rune) else false
 
 /// Whether the character ending at byte `end` of `s` is Unicode whitespace.
 has_ws_before :: fn(s: string, end: usize) -> bool {
@@ -226,7 +227,12 @@ is_table_rule :: fn(l: string) -> bool {
 
 starts_block :: fn(line: string) -> bool {
     t := trim_start(line);
-    trim(line).len is 0 or t.starts_with("```") or t.starts_with(">") or t.starts_with("|") or heading(t) is not null or item_marker(t) is not null
+    trim(line).len is 0
+        or t.starts_with("```")
+        or t.starts_with(">")
+        or t.starts_with("|")
+        or heading(t) is not null
+        or item_marker(t) is not null
 }
 
 render_list :: fn(lines: []const string, start: usize, out: ^List(u8)) -> usize needs Alloc {
@@ -469,5 +475,7 @@ safe_url :: fn(url: string) -> bool {
     for c in scheme {
         if c in ('/', '#', '?') { return true }
     }
-    str.eq_ignore_case(scheme, "http") or str.eq_ignore_case(scheme, "https") or str.eq_ignore_case(scheme, "mailto")
+    str.eq_ignore_case(scheme, "http")
+        or str.eq_ignore_case(scheme, "https")
+        or str.eq_ignore_case(scheme, "mailto")
 }

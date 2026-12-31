@@ -2,24 +2,43 @@
 
 /// Builtin `op`, of type `t`, of the values `vals` of types `tys`: the builtins whose
 /// arguments are plain values.
-builtin_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys: []const Ty, vals: []const string) -> Unsup!string needs sema.Load {
+builtin_values :: fn(
+    fg: ^FnGen,
+    span: source.Span,
+    t: Ty,
+    op: tir.Builtin,
+    tys: []const Ty,
+    vals: []const string,
+) -> Unsup!string needs sema.Load {
     loc := fg.g.src_loc(span);
     v0 := vals[0];
     at := tys[0];
     match op {
-        .Convert => .Trunc => .Narrow => .Round => .Floor => .Ceil => .Checked => .Sat => try fg.convert(span, t, op, at, v0),
+        .Convert => .Trunc => .Narrow => .Round => .Floor => .Ceil => .Checked => .Sat =>
+            try fg.convert(span, t, op, at, v0),
         .Bits => {
             r := fg.tmp_uninit(t);
             sz := fg.g.ty.size(at);
             if fg.g.opts.safe {
                 dsz := fg.g.ty.size(t);
                 n := sz.min(dsz);
-                src_expr := if fg.g.ty.repr(at) is .Ptr => str.format("(&{}.ptr)", if is_temp(v0) => v0 else fg.tmp(at, v0)) else fg.addr_of(at, v0);
-                dst_expr := if fg.g.ty.repr(t) is .Ptr => str.format("(&{}.ptr)", r) else str.format("(&{})", r);
-                fg.linef("memset(&{}, 0, sizeof {}); memcpy({}, {}, {});", r, r, dst_expr, src_expr, n)
+                src_expr :=
+                    if fg.g.ty.repr(at) is .Ptr =>
+                        str.format("(&{}.ptr)", if is_temp(v0) => v0 else fg.tmp(at, v0))
+                    else fg.addr_of(at, v0);
+                dst_expr :=
+                    if fg.g.ty.repr(t) is .Ptr => str.format("(&{}.ptr)", r)
+                    else str.format("(&{})", r);
+                fg.linef(
+                    "memset(&{}, 0, sizeof {}); memcpy({}, {}, {});",
+                    r, r, dst_expr, src_expr, n,
+                )
             } else {
                 a := fg.addr_of(at, v0);
-                fg.linef("memset(&{}, 0, sizeof {}); memcpy(&{}, {}, sizeof {} < {} ? sizeof {} : {});", r, r, r, a, r, sz, r, sz)
+                fg.linef(
+                    "memset(&{}, 0, sizeof {}); memcpy(&{}, {}, sizeof {} < {} ? sizeof {} : {});",
+                    r, r, r, a, r, sz, r, sz,
+                )
             }
             if ii? = fg.int_info(t) {
                 if not ii_exact(ii) {
@@ -34,15 +53,28 @@ builtin_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys:
             al := arith_pointee_align(fg, t);
             if al > 1 and fg.g.opts.checks and arith_pointee_align(fg, at) < al {
                 if fg.g.opts.safe {
-                    fg.linef("if ({}.ptr % {} != 0) gm_trap_misaligned({}.ptr, {}, {});", v0, al, v0, al, loc)
+                    fg.linef(
+                        "if ({}.ptr % {} != 0) gm_trap_misaligned({}.ptr, {}, {});",
+                        v0, al, v0, al, loc,
+                    )
                 } else {
-                    fg.linef("if ((uintptr_t){} % {} != 0) gm_trap_misaligned((uintptr_t){}, {}, {});", v0, al, v0, al, loc)
+                    fg.linef(
+                        "if ((uintptr_t){} % {} != 0) gm_trap_misaligned((uintptr_t){}, {}, {});",
+                        v0, al, v0, al, loc,
+                    )
                 }
             }
             fg.tmp(t, v0)
         }
-        .Addr => fg.tmp(t, if fg.g.opts.safe => str.format("{}.ptr", v0) else str.format("(uintptr_t){}", v0)),
-        .ToPtr => fg.tmp(t, if fg.g.opts.safe => str.format("gm_safe_int_to_ptr((uintptr_t)({}))", v0) else str.format("GM_INT_TO_PTR({})", v0)),
+        .Addr => fg.tmp(
+            t,
+            if fg.g.opts.safe => str.format("{}.ptr", v0) else str.format("(uintptr_t){}", v0),
+        ),
+        .ToPtr => fg.tmp(
+            t,
+            if fg.g.opts.safe => str.format("gm_safe_int_to_ptr((uintptr_t)({}))", v0)
+            else str.format("GM_INT_TO_PTR({})", v0),
+        ),
         .PtrAdd => .PtrSub => .PtrDiff => {
             .ManyPtr(_, elem) = fg.g.ty.kind(at) else @unreachable();
             stride := fg.g.ty.size(elem);
@@ -51,13 +83,22 @@ builtin_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys:
             if op is .PtrDiff {
                 if stride is 0 { return fg.tmp(t, "0") }
                 if fg.g.opts.safe {
-                    return fg.tmp(t, str.format("(intptr_t)({}.ptr - {}.ptr) / (intptr_t){}", p, x, stride))
+                    return fg.tmp(t, str.format(
+                        "(intptr_t)({}.ptr - {}.ptr) / (intptr_t){}",
+                        p, x, stride,
+                    ))
                 }
-                return fg.tmp(t, str.format("(intptr_t)((uintptr_t){} - (uintptr_t){}) / (intptr_t){}", p, x, stride))
+                return fg.tmp(t, str.format(
+                    "(intptr_t)((uintptr_t){} - (uintptr_t){}) / (intptr_t){}",
+                    p, x, stride,
+                ))
             }
             sign := if op is .PtrAdd => "" else "-";
             if fg.g.opts.safe {
-                fg.tmp(t, str.format("gm_safe_ptr_add({}, {}((uintptr_t){} * {}u))", p, sign, x, stride))
+                fg.tmp(t, str.format(
+                    "gm_safe_ptr_add({}, {}((uintptr_t){} * {}u))",
+                    p, sign, x, stride,
+                ))
             } else {
                 fg.tmp(t, str.format("GM_PTR_ADD({}, {}((uintptr_t){} * {}u))", p, sign, x, stride))
             }
@@ -81,14 +122,20 @@ builtin_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys:
             lo := vals[1];
             hi := vals[2];
             if fg.g.ty.repr(at) is .Float(_) {
-                r := fg.float_from(t, str.format("gm_fmin(gm_fmax((double){}, (double){}), (double){})", x, lo, hi));
+                r := fg.float_from(t, str.format(
+                    "gm_fmin(gm_fmax((double){}, (double){}), (double){})",
+                    x, lo, hi,
+                ));
                 return fg.tmp(t, r)
             }
             fg.tmp(t, str.format("({} < {} ? {} : ({} > {} ? {} : {}))", x, lo, lo, x, hi, hi, x))
         }
         .Abs => {
             if fg.g.ty.repr(at) is .Float(_) {
-                return fg.tmp(t, str.format("({} < 0 || (({}) == 0 && __builtin_signbit({}))) ? -{} : {}", v0, v0, v0, v0, v0))
+                return fg.tmp(t, str.format(
+                    "({} < 0 || (({}) == 0 && __builtin_signbit({}))) ? -{} : {}",
+                    v0, v0, v0, v0, v0,
+                ))
             }
             ii := fg.int_info(at)?;
             if ii.signed and fg.g.opts.checks {
@@ -102,7 +149,10 @@ builtin_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys:
             u := ii_ucty(ii);
             a := v0;
             b := vals[1];
-            fg.tmp(t, str.format("({} > {} ? ({}){} - ({}){} : ({}){} - ({}){})", a, b, u, a, u, b, u, b, u, a))
+            fg.tmp(t, str.format(
+                "({} > {} ? ({}){} - ({}){} : ({}){} - ({}){})",
+                a, b, u, a, u, b, u, b, u, a,
+            ))
         }
         .IsNan => fg.tmp(t, str.format("(uint8_t)__builtin_isnan({})", v0)),
         .IsInf => fg.tmp(t, str.format("(uint8_t)__builtin_isinf({})", v0)),
@@ -118,11 +168,16 @@ builtin_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys:
             r := fg.float_from(t, str.format("{}({}, {}, {})", f, v0, vals[1], vals[2]));
             fg.tmp(t, r)
         }
-        .AtomicLoad => .AtomicStore => .AtomicSwap => .AtomicCas => .AtomicRmw(_) => .VolatileLoad => .VolatileStore => try fg.atomic(span, t, op, tys, vals),
+        .AtomicLoad => .AtomicStore => .AtomicSwap => .AtomicCas => .AtomicRmw(_) =>
+            .VolatileLoad => .VolatileStore => try fg.atomic(span, t, op, tys, vals),
         .Rotl => .Rotr => fg.rotate(t, op, at, vals),
         .Clz => .Ctz => .Popcount => .Bswap => .Bitreverse => fg.bit_count(span, t, op, at, v0),
         .Pow(fl) => fg.pow(span, t, fl, at, vals),
-        .CstrLen => fg.tmp(t, if fg.g.opts.safe => str.format("gm_safe_cstr_len({}, {})", v0, loc) else str.format("(uintptr_t)strlen((const char *){})", v0)),
+        .CstrLen => fg.tmp(
+            t,
+            if fg.g.opts.safe => str.format("gm_safe_cstr_len({}, {})", v0, loc)
+            else str.format("(uintptr_t)strlen((const char *){})", v0),
+        ),
         .Fence => {
             a := fg.addr_of(at, v0);
             fg.linef("__atomic_thread_fence(gm_ord[GM_LD(uint8_t, {})]);", a);
@@ -132,7 +187,10 @@ builtin_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys:
         .Hash => {
             f := fg.g.helpers.hash_fn(&fg.g.ty, at);
             if fg.g.opts.safe {
-                return fg.tmp(t, str.format("{}({}, 0xcbf29ce484222325ULL ^ (uint64_t){})", f, fg.safe_sview(at, v0), vals[1]))
+                return fg.tmp(t, str.format(
+                    "{}({}, 0xcbf29ce484222325ULL ^ (uint64_t){})",
+                    f, fg.safe_sview(at, v0), vals[1],
+                ))
             }
             a := fg.addr_of(at, v0);
             fg.tmp(t, str.format("{}({}, 0xcbf29ce484222325ULL ^ (uint64_t){})", f, a, vals[1]))
@@ -142,7 +200,14 @@ builtin_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys:
 }
 
 /// System operation `sop` of type `t` on the values `vals` of types `tys`.
-sys_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, sop: tir.SysOp, tys: []const Ty, vals: []const string) -> string needs sema.Load {
+sys_values :: fn(
+    fg: ^FnGen,
+    span: source.Span,
+    t: Ty,
+    sop: tir.SysOp,
+    tys: []const Ty,
+    vals: []const string,
+) -> string needs sema.Load {
     loc := fg.g.src_loc(span);
     // The arguments and variables come from the runtime as slices and strings.
     if sop is .EnvArgs {
@@ -159,17 +224,30 @@ sys_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, sop: tir.SysOp, tys: []co
         if fg.g.opts.safe {
             sp := fg.safe_slice_ptr(tys[0], vals[0]);
             sn := fg.safe_slice_len(tys[0], vals[0]);
-            fg.linef("gm_sptr np{} = {}; uintptr_t nn{} = {}; if (nn{} != 0) (void)gm_safe_check_r(np{}, nn{}, {});", k, sp, k, sn, k, k, k, loc);
+            fg.linef(
+                "gm_sptr np{} = {}; uintptr_t nn{} = {}; if (nn{} != 0) (void)gm_safe_check_r(np{}, nn{}, {});",
+                k, sp, k, sn, k, k, k, loc,
+            );
             fg.linef("gm_sptr ev{}; size_t evn{};", k, k);
-            fg.linef("bool evok{} = gm_env_var((const uint8_t *)np{}.ptr, nn{}, &ev{}, &evn{});", k, k, k, k, k);
-            s := fg.safe_make_slice(fg.g.ty.string_ty(), str.format("ev{}", k), str.format("evn{}", k));
+            fg.linef(
+                "bool evok{} = gm_env_var((const uint8_t *)np{}.ptr, nn{}, &ev{}, &evn{});",
+                k, k, k, k, k,
+            );
+            s := fg.safe_make_slice(
+                fg.g.ty.string_ty(),
+                str.format("ev{}", k),
+                str.format("evn{}", k),
+            );
             some := fg.make_some(t, s);
             none := fg.make_none(t);
             return fg.tmp(t, str.format("evok{} ? {} : {}", k, some, none))
         }
         addr := fg.addr_of(tys[0], vals[0]);
         fg.linef("const uint8_t *ev{}; size_t evn{};", k, k);
-        fg.linef("bool evok{} = gm_env_var((const uint8_t *){}, {}, &ev{}, &evn{});", k, slice_ptr(addr), fg.slice_len(addr), k, k);
+        fg.linef(
+            "bool evok{} = gm_env_var((const uint8_t *){}, {}, &ev{}, &evn{});",
+            k, slice_ptr(addr), fg.slice_len(addr), k, k,
+        );
         s := fg.make_slice(fg.g.ty.string_ty(), str.format("ev{}", k), str.format("evn{}", k));
         some := fg.make_some(t, s);
         none := fg.make_none(t);
@@ -189,9 +267,15 @@ sys_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, sop: tir.SysOp, tys: []co
                 if fg.g.ty.kind(elem) is .Slice(_, _) {
                     fg.linef("gm_safe_check_str_slice(sp{}, sn{}, {});", k, k, loc)
                 } else if not is_const {
-                    fg.linef("if (sn{} != 0) gm_safe_check_out(sp{}, gm_safe_bytes(sn{}, {}), {});", k, k, k, esz, loc)
+                    fg.linef(
+                        "if (sn{} != 0) gm_safe_check_out(sp{}, gm_safe_bytes(sn{}, {}), {});",
+                        k, k, k, esz, loc,
+                    )
                 } else {
-                    fg.linef("if (sn{} != 0) (void)gm_safe_check_r(sp{}, gm_safe_bytes(sn{}, {}), {});", k, k, k, esz, loc)
+                    fg.linef(
+                        "if (sn{} != 0) (void)gm_safe_check_r(sp{}, gm_safe_bytes(sn{}, {}), {});",
+                        k, k, k, esz, loc,
+                    )
                 }
                 used.push(str.format("sp{}", k));
                 cargs.push(str.format("(void *)sp{}.ptr, sn{}", k, k));
@@ -244,10 +328,20 @@ sys_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, sop: tir.SysOp, tys: []co
 /// Whether `op` may take long, waiting for the system or another thread. (The operations that
 /// it is false for are given no memory that another thread could free meanwhile, or, as
 /// `ProcLaunch`, more than one slice's.)
-sys_may_wait :: fn(op: tir.SysOp) -> bool => op not in (.ClockNow, .ClockWall, .RandFill, .CpuCount, .FutexWake, .ThreadSpawn, .ThreadDetach, .TermSize, .ProcLaunch, .EnvArgs, .EnvVar, .EnvExit)
+sys_may_wait :: fn(op: tir.SysOp) -> bool =>
+    op not in (
+        .ClockNow, .ClockWall, .RandFill, .CpuCount, .FutexWake, .ThreadSpawn, .ThreadDetach,
+        .TermSize, .ProcLaunch, .EnvArgs, .EnvVar, .EnvExit,
+    )
 
 /// `@alloc_tag` or `@alloc_check` (Debug builds) on the values `vals` of types `tys`.
-alloc_tag_values :: fn(fg: ^FnGen, span: source.Span, op: tir.Builtin, tys: []const Ty, vals: []const string) -> string needs sema.Load {
+alloc_tag_values :: fn(
+    fg: ^FnGen,
+    span: source.Span,
+    op: tir.Builtin,
+    tys: []const Ty,
+    vals: []const string,
+) -> string needs sema.Load {
     loc := fg.g.src_loc(span);
     if not fg.g.opts.debug { return fg.unit() }
     v := vals;
@@ -260,13 +354,22 @@ alloc_tag_values :: fn(fg: ^FnGen, span: source.Span, op: tir.Builtin, tys: []co
         fg.linef("gm_alloc_tag({}, {}, {}, {}, {}, {}, {});", v[0], v[1], v[2], fp, fl, line, col)
     } else {
         // The check traps at its own location, like the interpreter.
-        fg.linef("gm_alloc_check({}, {}, {}, {}, {}, {}, {}, {});", v[0], v[1], v[2], fp, fl, line, col, loc)
+        fg.linef(
+            "gm_alloc_check({}, {}, {}, {}, {}, {}, {}, {});",
+            v[0], v[1], v[2], fp, fl, line, col, loc,
+        )
     }
     fg.unit()
 }
 
 /// The unit variant of an enum with tag `v0`, or null.
-from_tag :: fn(fg: ^FnGen, span: source.Span, t: Ty, at: Ty, v0: string) -> Unsup!string needs sema.Load {
+from_tag :: fn(
+    fg: ^FnGen,
+    span: source.Span,
+    t: Ty,
+    at: Ty,
+    v0: string,
+) -> Unsup!string needs sema.Load {
     .Optional(u) = fg.g.ty.kind(t) else return !unsupported(span, "from_tag");
     .Union(_, variants) = fg.g.ty.adt_of(u).kind else return !unsupported(span, "from_tag");
     res0 := fg.make_none(t);
@@ -295,7 +398,13 @@ int_holds :: fn(ii: IntInfo, v: bigint.Int) -> bool needs Alloc {
 }
 
 /// A bit rotation.
-rotate :: fn(fg: ^FnGen, t: Ty, op: tir.Builtin, at: Ty, vals: []const string) -> Unsup!string needs sema.Load {
+rotate :: fn(
+    fg: ^FnGen,
+    t: Ty,
+    op: tir.Builtin,
+    at: Ty,
+    vals: []const string,
+) -> Unsup!string needs sema.Load {
     v0 := vals[0];
     ii := fg.int_info(at)?;
     x := str.format("(unsigned __int128)({})({})", ii_ucty(ii), v0);
@@ -309,11 +418,20 @@ rotate :: fn(fg: ^FnGen, t: Ty, op: tir.Builtin, at: Ty, vals: []const string) -
 }
 
 /// A count, reversal or swap of the bits of an integer.
-bit_count :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, at: Ty, v0: string) -> Unsup!string needs sema.Load {
+bit_count :: fn(
+    fg: ^FnGen,
+    span: source.Span,
+    t: Ty,
+    op: tir.Builtin,
+    at: Ty,
+    v0: string,
+) -> Unsup!string needs sema.Load {
     ii := fg.int_info(at)?;
     x0 := str.format("(unsigned __int128)({})({})", ii_ucty(ii), v0);
     // Keep the low bits only (a shift by 128 would be undefined in C).
-    x: string = if ii.bits >= 128 => x0 else str.format("({} & (((unsigned __int128)1 << {}) - 1))", x0, ii.bits);
+    x: string =
+        if ii.bits >= 128 => x0
+        else str.format("({} & (((unsigned __int128)1 << {}) - 1))", x0, ii.bits);
     c := fg.g.ty.cty(t);
     call: string = match op {
         .Clz => str.format("gm_clz({}, {})", x, ii.bits),
@@ -336,7 +454,14 @@ bit_count :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, at: Ty, v
 }
 
 /// An integer power.
-pow :: fn(fg: ^FnGen, span: source.Span, t: Ty, fl: ast.Flavor, at: Ty, vals: []const string) -> Unsup!string needs sema.Load {
+pow :: fn(
+    fg: ^FnGen,
+    span: source.Span,
+    t: Ty,
+    fl: ast.Flavor,
+    at: Ty,
+    vals: []const string,
+) -> Unsup!string needs sema.Load {
     v0 := vals[0];
     loc := fg.g.src_loc(span);
     ii := fg.int_info(at) or return !unsupported(span, "float pow");
@@ -353,14 +478,24 @@ pow :: fn(fg: ^FnGen, span: source.Span, t: Ty, fl: ast.Flavor, at: Ty, vals: []
     if fl is .Checked and fg.g.opts.checks {
         // The message names the operands, as the interpreter's does.
         b := fg.tmp(at, v0);
-        fg.linef("if ({}) gm_trap_pow((const uint8_t *)&{}, {}, {}, (uint32_t){}, {});", o, b, ii.bits, ii.signed, vals[1], loc)
+        fg.linef(
+            "if ({}) gm_trap_pow((const uint8_t *)&{}, {}, {}, (uint32_t){}, {});",
+            o, b, ii.bits, ii.signed, vals[1], loc,
+        )
     }
     sat := str.format("({} > 0 || ({} & 1) == 0)", v0, vals[1]);
     try fg.finish_int(fl, ii, at, t, r, o, sat, loc, "pow")
 }
 
 /// An atomic or volatile access.
-atomic :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys: []const Ty, vals: []const string) -> Unsup!string needs sema.Load {
+atomic :: fn(
+    fg: ^FnGen,
+    span: source.Span,
+    t: Ty,
+    op: tir.Builtin,
+    tys: []const Ty,
+    vals: []const string,
+) -> Unsup!string needs sema.Load {
     v0 := vals[0];
     at := tys[0];
     .Ptr(_, elem) = fg.g.ty.kind(at) else return !unsupported(span, "this atomic");
@@ -375,20 +510,41 @@ atomic :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys: []const
     if fg.g.opts.safe {
         if fg.g.ty.repr(elem) is .Ptr {
             match op {
-                .VolatileLoad => return fg.tmp(t, str.format("gm_safe_atomic_load_ptr({}, __ATOMIC_SEQ_CST, {})", v0, loc)),
+                .VolatileLoad => return fg.tmp(t, str.format(
+                    "gm_safe_atomic_load_ptr({}, __ATOMIC_SEQ_CST, {})",
+                    v0, loc,
+                )),
                 .VolatileStore => {
-                    fg.linef("gm_safe_atomic_store_ptr({}, {}, __ATOMIC_SEQ_CST, {});", v0, vals[1], loc);
+                    fg.linef(
+                        "gm_safe_atomic_store_ptr({}, {}, __ATOMIC_SEQ_CST, {});",
+                        v0, vals[1], loc,
+                    );
                     return fg.unit()
                 }
-                .AtomicLoad => return fg.tmp(t, str.format("gm_safe_atomic_load_ptr({}, {}, {})", v0, ords[0], loc)),
+                .AtomicLoad => return fg.tmp(t, str.format(
+                    "gm_safe_atomic_load_ptr({}, {}, {})",
+                    v0, ords[0], loc,
+                )),
                 .AtomicStore => {
-                    fg.linef("gm_safe_atomic_store_ptr({}, {}, {}, {});", v0, vals[1], ords[0], loc);
+                    fg.linef(
+                        "gm_safe_atomic_store_ptr({}, {}, {}, {});",
+                        v0, vals[1], ords[0], loc,
+                    );
                     return fg.unit()
                 }
-                .AtomicSwap => return fg.tmp(t, str.format("gm_safe_atomic_swap_ptr({}, {}, {}, {})", v0, vals[1], ords[0], loc)),
+                .AtomicSwap => return fg.tmp(t, str.format(
+                    "gm_safe_atomic_swap_ptr({}, {}, {}, {})",
+                    v0, vals[1], ords[0], loc,
+                )),
                 .AtomicCas => {
                     exp := fg.tmp(elem, vals[1]);
-                    ok := fg.tmp(fg.g.ty.bool_ty(), str.format("gm_safe_atomic_cas_ptr({}, &{}, {}, {}, {}, {})", v0, exp, vals[2], ords[0], ords[1], loc));
+                    ok := fg.tmp(
+                        fg.g.ty.bool_ty(),
+                        str.format(
+                            "gm_safe_atomic_cas_ptr({}, &{}, {}, {}, {}, {})",
+                            v0, exp, vals[2], ords[0], ords[1], loc,
+                        ),
+                    );
                     res := fg.tmp_uninit(t);
                     none := fg.make_none(t);
                     some := fg.make_some(t, exp);
@@ -420,10 +576,17 @@ atomic :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys: []const
             fg.linef("__atomic_store_n({}, {}, {});", p, vals[1], ords[0]);
             fg.unit()
         }
-        .AtomicSwap => fg.tmp(t, str.format("__atomic_exchange_n({}, {}, {})", p, vals[1], ords[0])),
+        .AtomicSwap =>
+            fg.tmp(t, str.format("__atomic_exchange_n({}, {}, {})", p, vals[1], ords[0])),
         .AtomicCas => {
             exp := fg.tmp(elem, vals[1]);
-            ok := fg.tmp(fg.g.ty.bool_ty(), str.format("__atomic_compare_exchange_n({}, &{}, {}, 0, {}, {})", p, exp, vals[2], ords[0], ords[1]));
+            ok := fg.tmp(
+                fg.g.ty.bool_ty(),
+                str.format(
+                    "__atomic_compare_exchange_n({}, &{}, {}, 0, {}, {})",
+                    p, exp, vals[2], ords[0], ords[1],
+                ),
+            );
             res := fg.tmp_uninit(t);
             none := fg.make_none(t);
             some := fg.make_some(t, exp);
@@ -445,7 +608,10 @@ atomic :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys: []const
             cmp := if rmw is .Max => ">" else "<";
             old := fg.tmp(elem, str.format("__atomic_load_n({}, __ATOMIC_RELAXED)", p));
             v := vals[1];
-            fg.linef("while (!__atomic_compare_exchange_n({}, &{}, {} {} {} ? {} : {}, 1, {}, __ATOMIC_RELAXED)) {{}}", p, old, v, cmp, old, v, old, ords[0]);
+            fg.linef(
+                "while (!__atomic_compare_exchange_n({}, &{}, {} {} {} ? {} : {}, 1, {}, __ATOMIC_RELAXED)) {{}}",
+                p, old, v, cmp, old, v, old, ords[0],
+            );
             old
         }
         _ => @unreachable(),
@@ -491,16 +657,31 @@ int_range_within :: fn(src: ?IntInfo, si: bool, dst: IntInfo) -> bool {
 /// one or two compares, and `arith_fits` otherwise.
 narrow_fits :: fn(sbits: u32, si: bool, d: IntInfo, v: string) -> string needs Alloc {
     if sbits > 64 or d.bits > 64 { return arith_fits(d, v, si) }
-    dmax: u64 = if d.signed => (u64(1) << (d.bits - 1)) - 1 else if d.bits is 64 => ~u64(0) else (u64(1) << d.bits) - 1;
+    dmax: u64 =
+        if d.signed => (u64(1) << (d.bits - 1)) - 1
+        else if d.bits is 64 => ~u64(0)
+        else (u64(1) << d.bits) - 1;
     if not si { return str.format("((uint64_t)({}) <= {}ULL)", v, dmax) }
-    lo: string = if not d.signed => str.format("(int64_t)({}) >= 0", v) else if d.bits >= sbits => "" else str.format("(int64_t)({}) >= -{}LL - 1", v, dmax);
-    hi: string = if dmax >= u64(1) << 63 or (d.signed and d.bits >= sbits) => "" else str.format("(int64_t)({}) <= {}LL", v, dmax);
+    lo: string =
+        if not d.signed => str.format("(int64_t)({}) >= 0", v)
+        else if d.bits >= sbits => ""
+        else str.format("(int64_t)({}) >= -{}LL - 1", v, dmax);
+    hi: string =
+        if dmax >= u64(1) << 63 or (d.signed and d.bits >= sbits) => ""
+        else str.format("(int64_t)({}) <= {}LL", v, dmax);
     if lo.len is 0 { return str.format("({})", hi) }
     if hi.len is 0 { return str.format("({})", lo) }
     str.format("({} && {})", lo, hi)
 }
 
-convert :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, src: Ty, v: string) -> Unsup!string needs sema.Load {
+convert :: fn(
+    fg: ^FnGen,
+    span: source.Span,
+    t: Ty,
+    op: tir.Builtin,
+    src: Ty,
+    v: string,
+) -> Unsup!string needs sema.Load {
     target := t;
     if op is .Checked {
         if .Optional(x) = fg.g.ty.kind(t) { target = x }
@@ -526,7 +707,11 @@ convert :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, src: Ty, v:
                 src_val = fg.load(tag, a)
             }
             .Struct(sd) => {
-                u := sd.bits or return !unsupported(span, str.format("converting from `{}`", fg.g.ty.show(src)));
+                u := sd.bits
+                    or return !unsupported(span, str.format(
+                        "converting from `{}`",
+                        fg.g.ty.show(src),
+                    ));
                 a := fg.addr_of(src, v);
                 src_int = true;
                 src_val = fg.load(u, a)
@@ -559,14 +744,20 @@ convert :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, src: Ty, v:
                         min := fg.int_lit(target, ii_min(ii));
                         max := fg.int_lit(target, ii_max(ii));
                         neg: string = if si => str.format("({} < 0)", src_val) else "0";
-                        return fg.tmp(t, str.format("{} ? {} : ({} ? {} : {})", fits, wrapped, neg, min, max))
+                        return fg.tmp(t, str.format(
+                            "{} ? {} : ({} ? {} : {})",
+                            fits, wrapped, neg, min, max,
+                        ))
                     }
                     // `x.to(T)`: the check is needed only where the source's range is not
                     // within the target's.
                     .Narrow => {
                         if fg.g.opts.checks and not int_range_within(fg.int_info(src), si, ii) {
                             sbits: u32 = if s? = fg.int_info(src) => s.bits else 64;
-                            fg.linef("if (!{}) gm_trap(\"integer conversion out of range\", {});", narrow_fits(sbits, si, ii, src_val), loc)
+                            fg.linef(
+                                "if (!{}) gm_trap(\"integer conversion out of range\", {});",
+                                narrow_fits(sbits, si, ii, src_val), loc,
+                            )
                         }
                         return fg.tmp(t, wrapped)
                     }
@@ -585,7 +776,10 @@ convert :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, src: Ty, v:
             r := fg.tmp(f64_ty, rounded);
             lo := str.format("{:e}", bigint.to_f64(ii_min(ii)));
             hi := str.format("{:e}", bigint.to_f64(bigint.add(ii_max(ii), bigint.one())));
-            in_range := str.format("(__builtin_isfinite({}) && {} >= {} && {} < {})", r, r, lo, r, hi);
+            in_range := str.format(
+                "(__builtin_isfinite({}) && {} >= {} && {} < {})",
+                r, r, lo, r, hi,
+            );
             match op {
                 .Checked => {
                     res := fg.tmp_uninit(t);
@@ -602,11 +796,17 @@ convert :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, src: Ty, v:
                 .Sat => {
                     min := fg.int_lit(target, ii_min(ii));
                     max := fg.int_lit(target, ii_max(ii));
-                    return fg.tmp(t, str.format("__builtin_isnan({}) ? ({})0 : ({} < {} ? {} : ({} >= {} ? {} : ({}){}))", x, c, r, lo, min, r, hi, max, c, r))
+                    return fg.tmp(t, str.format(
+                        "__builtin_isnan({}) ? ({})0 : ({} < {} ? {} : ({} >= {} ? {} : ({}){}))",
+                        x, c, r, lo, min, r, hi, max, c, r,
+                    ))
                 }
                 _ => {
                     if fg.g.opts.checks {
-                        fg.linef("if (!{}) gm_trap(\"float to integer conversion out of range\", {});", in_range, loc)
+                        fg.linef(
+                            "if (!{}) gm_trap(\"float to integer conversion out of range\", {});",
+                            in_range, loc,
+                        )
                     }
                     return fg.tmp(t, str.format("({}){}", c, r))
                 }

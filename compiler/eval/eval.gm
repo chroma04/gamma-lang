@@ -125,7 +125,17 @@ pub run :: fn(s: ^Sema, e: ^Expr, budget: u64) -> EvalResult needs Load {
     }
 }
 
-machine :: fn(s: ^Sema, budget: u64) -> Machine needs Alloc => Machine(s: s, frame: new_frame(NO_FN, empty_slice(tir.LocalDecl), null), steps: 0, budget: budget, depth: 0, handlers: list(Installed), top: 0, clause_withs: list(u32), next_with: 0)
+machine :: fn(s: ^Sema, budget: u64) -> Machine needs Alloc => Machine(
+    s: s,
+    frame: new_frame(NO_FN, empty_slice(tir.LocalDecl), null),
+    steps: 0,
+    budget: budget,
+    depth: 0,
+    handlers: list(Installed),
+    top: 0,
+    clause_withs: list(u32),
+    next_with: 0,
+)
 
 /// The bytes of `v` if it is a `string`.
 pub string_bytes :: fn(s: ^Sema, v: Value) -> ?[]u8 needs Alloc {
@@ -133,26 +143,35 @@ pub string_bytes :: fn(s: ^Sema, v: Value) -> ?[]u8 needs Alloc {
     m.string_of(v)
 }
 
-new_frame :: fn(fn_id: u32, locals: []const tir.LocalDecl, parent: ?^EvalFrame) -> ^EvalFrame needs Alloc {
+new_frame :: fn(
+    fn_id: u32,
+    locals: []const tir.LocalDecl,
+    parent: ?^EvalFrame,
+) -> ^EvalFrame needs Alloc {
     cells := list(^Cell);
     for _ in locals { cells.push(new(Cell(v: .Null, is_static: false))) }
     new(EvalFrame(fn_id: fn_id, cells: cells.items, parent: parent))
 }
 
-unsupported :: fn(m: ^const Machine, span: source.Span, what: string) -> Flow => .Unsupported(span, what)
+unsupported :: fn(m: ^const Machine, span: source.Span, what: string) -> Flow =>
+    .Unsupported(span, what)
 
-trap :: fn(m: ^const Machine, span: source.Span, message: string) -> Flow needs Alloc => .Trap(new(EvalTrap(message: message, span: span, trace: list(TraceCall))))
+trap :: fn(m: ^const Machine, span: source.Span, message: string) -> Flow needs Alloc =>
+    .Trap(new(EvalTrap(message: message, span: span, trace: list(TraceCall))))
 
 /// The failure of an evaluation that needs the address of a pointer. Nothing that depends on
 /// one may end up in a constant, so that each build gives it the same value (§17.1).
-no_address :: fn(m: ^const Machine, span: source.Span, message: string) -> Flow needs Alloc => .Trap(new(EvalTrap(message: message, span: span, trace: list(TraceCall), no_address: true)))
+no_address :: fn(m: ^const Machine, span: source.Span, message: string) -> Flow needs Alloc =>
+    .Trap(new(EvalTrap(message: message, span: span, trace: list(TraceCall), no_address: true)))
 
 unit_value :: fn() -> Value needs Alloc => .Agg(new(tir.Agg(elems: empty_slice(Value))))
 
 /// Counts a step, and checks the budget at a loop's jump back or a call (§17.3).
 tick :: fn(m: ^Machine, span: source.Span) -> Flow!() needs Alloc {
     m.steps += 1;
-    if m.steps > m.budget { return !m.trap(span, "compile-time evaluation exceeded its step budget") }
+    if m.steps > m.budget {
+        return !m.trap(span, "compile-time evaluation exceeded its step budget")
+    }
 }
 
 /// The frame `levels` functions out from the current one.
@@ -173,7 +192,10 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
         .Int(i) => .Int(bigint.bits128(i)),
         .Float(x) => .Float(x),
         .UntypedFloat(r) => {
-            .Float(bits) = tys.kind(e.ty) else return !m.unsupported(e.span, "float literals of this type");
+            .Float(bits) = tys.kind(e.ty) else return !m.unsupported(
+                e.span,
+                "float literals of this type",
+            );
             .Float(r.to_float(bits))
         }
         .Bool(b) => .Bool(b),
@@ -266,8 +288,12 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
                 .Some(p) => .Ok(p) => p^,
                 .Null => !m.trap(e.span, "unwrap of null"),
                 .Err(p) => {
-                    .Result(et, _) = tys.kind(x.ty) else return !m.unsupported(e.span, "this unwrap");
-                    text := m.display(p^, et) or return !m.unsupported(e.span, "unwrapping this error value");
+                    .Result(et, _) = tys.kind(x.ty) else return !m.unsupported(
+                        e.span,
+                        "this unwrap",
+                    );
+                    text := m.display(p^, et)
+                        or return !m.unsupported(e.span, "unwrapping this error value");
                     !m.trap(e.span, str.format("unwrap of error value {}", text))
                 }
                 _ => !m.unsupported(e.span, "this unwrap"),
@@ -322,7 +348,10 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
                     }
                 }
                 .Slice(sl) => {
-                    .Slice(_, et) = tys.kind(container.ty) else return !m.unsupported(e.span, "this `in`");
+                    .Slice(_, et) = tys.kind(container.ty) else return !m.unsupported(
+                        e.span,
+                        "this `in`",
+                    );
                     for i in 0..sl.len {
                         el := m.load(offset(sl.start, i));
                         if try m.equal(v, el, et, e.span) {
@@ -401,7 +430,9 @@ is_place :: fn(e: ^const Expr) -> bool => match e.kind {
 /// an optional or a successful result.
 wrap_as :: fn(tys: ^types.Types, t: Ty, present: Ty, x: Value) -> Value needs Alloc {
     match tys.kind(t) {
-        .Optional(inner) => if inner is not t and tys.kind(present) is not .Optional(_) { return .Some(new(x)) }
+        .Optional(inner) => if inner is not t and tys.kind(present) is not .Optional(_) {
+            return .Some(new(x))
+        }
         .Result(_) => if tys.kind(present) is not .Result(_) { return .Ok(new(x)) }
         _ => {}
     }
@@ -498,7 +529,8 @@ place :: fn(m: ^Machine, e: ^Expr) -> Flow!Place needs Load {
             f := m.frame_up(levels);
             Place(cell: f.cells[l], path: empty_slice(u64))
         }
-        .Const(_, span) => Place(cell: try m.const_cell(span, e.ty, e.span), path: empty_slice(u64)),
+        .Const(_, span) =>
+            Place(cell: try m.const_cell(span, e.ty, e.span), path: empty_slice(u64)),
         .Deref(p) => {
             match try m.eval(p) {
                 .Ptr(pl) => pl,
@@ -520,12 +552,18 @@ place :: fn(m: ^Machine, e: ^Expr) -> Flow!Place needs Load {
                     Place(cell: pl.cell, path: append(pl.path, i))
                 }
                 .Slice(_) => {
-                    .Slice(sl) = (try m.eval(base)) else return !m.unsupported(e.span, "this slice");
+                    .Slice(sl) = (try m.eval(base)) else return !m.unsupported(
+                        e.span,
+                        "this slice",
+                    );
                     i := try m.index_value(index, sl.len, e.span);
                     offset(sl.start, i)
                 }
                 .ManyPtr(_) => {
-                    .Ptr(pl) = (try m.eval(base)) else return !m.unsupported(e.span, "this pointer");
+                    .Ptr(pl) = (try m.eval(base)) else return !m.unsupported(
+                        e.span,
+                        "this pointer",
+                    );
                     .Int(i) = (try m.eval(index)) else return !m.unsupported(e.span, "this index");
                     offset(pl, i.wrap(u64))
                 }
@@ -544,7 +582,9 @@ index_value :: fn(m: ^Machine, index: ^Expr, len: u64, span: source.Span) -> Flo
     v := try m.eval(index);
     .Int(bits) = v else return !m.unsupported(span, "this index");
     i := m.int_value(bits, index.ty);
-    if i < 0 or i >= i128(len) { return !m.trap(span, str.format("index {} out of bounds for length {}", i, len)) }
+    if i < 0 or i >= i128(len) {
+        return !m.trap(span, str.format("index {} out of bounds for length {}", i, len))
+    }
     u64(i.wrap(u64))
 }
 
@@ -607,8 +647,14 @@ slice :: fn(m: ^Machine, sl: tir.SliceExpr, span: source.Span) -> Flow!Value nee
             len = n
         }
         .Ptr(_, pointee) => {
-            .Array(n, _, _) = tys.kind(pointee) else return !m.unsupported(span, "slicing this pointer");
-            .Ptr(pl) = (try m.eval(sl.base)) else return !m.unsupported(span, "slicing this pointer");
+            .Array(n, _, _) = tys.kind(pointee) else return !m.unsupported(
+                span,
+                "slicing this pointer",
+            );
+            .Ptr(pl) = (try m.eval(sl.base)) else return !m.unsupported(
+                span,
+                "slicing this pointer",
+            );
             start = Place(cell: pl.cell, path: append(pl.path, 0));
             len = n
         }
@@ -618,7 +664,10 @@ slice :: fn(m: ^Machine, sl: tir.SliceExpr, span: source.Span) -> Flow!Value nee
             len = s.len
         }
         .ManyPtr(_) => {
-            .Ptr(pl) = (try m.eval(sl.base)) else return !m.unsupported(span, "slicing this pointer");
+            .Ptr(pl) = (try m.eval(sl.base)) else return !m.unsupported(
+                span,
+                "slicing this pointer",
+            );
             start = pl;
             unbounded = true
         }
@@ -698,9 +747,7 @@ stmt :: fn(m: ^Machine, st: tir.Stmt, defers: ^List(^Expr)) -> Flow!() needs Loa
         }
         .AssignTuple(places, value) => {
             pls := list(?Place);
-            for p in places {
-                if x? = p => pls.push(try m.place(x)) else pls.push(null)
-            }
+            for p in places { if x? = p => pls.push(try m.place(x)) else pls.push(null) }
             v := try m.eval(value);
             .Agg(a) = v else return !m.unsupported(value.span, "this assignment");
             for i, p in enumerate(pls.items) {
@@ -744,7 +791,8 @@ loop_ :: fn(m: ^Machine, x: tir.LoopExpr, e: ^Expr) -> Flow!Value needs Load {
         first = false;
         if not try m.conds(x.cond) { break }
         match m.block(x.body) {
-            !.Break(f, label, value) where f is frame and label is x.label => return value or unit_value(),
+            !.Break(f, label, value) where f is frame and label is x.label =>
+                return value or unit_value(),
             !.Continue(c) where c.frame is frame and c.label is x.label => {}
             !f => return !f,
             _ => {}
@@ -814,7 +862,12 @@ matches :: fn(m: ^Machine, p: ^tir.Pat, v: Value) -> Flow!bool needs Load => mat
 // Calls and effects
 // ---------------------------------------------------------------------------------
 
-call_expr :: fn(m: ^Machine, callee: tir.Callee, args: []Expr, e: ^Expr) -> Flow!Value needs Load => match callee {
+call_expr :: fn(
+    m: ^Machine,
+    callee: tir.Callee,
+    args: []Expr,
+    e: ^Expr,
+) -> Flow!Value needs Load => match callee {
     .Fn(f) => {
         vals := try m.args(args);
         m.call(f, vals, null, e.span)
@@ -843,17 +896,34 @@ args :: fn(m: ^Machine, args: []Expr) -> Flow![]Value needs Load {
 
 /// Calls function `f` with `args`. A function literal runs in the frame it was made in
 /// (`env`); a nested function called by name finds the frame of its parent.
-call :: fn(m: ^Machine, f: u32, args: []Value, env: ?^EvalFrame, span: source.Span) -> Flow!Value needs Load {
-    if m.depth >= MAX_DEPTH or sema.stack_position() < m.s.eval_stack_floor { return !m.trap(span, "stack overflow") }
+call :: fn(
+    m: ^Machine,
+    f: u32,
+    args: []Value,
+    env: ?^EvalFrame,
+    span: source.Span,
+) -> Flow!Value needs Load {
+    if m.depth >= MAX_DEPTH or sema.stack_position() < m.s.eval_stack_floor {
+        return !m.trap(span, "stack overflow")
+    }
     try m.tick(span);
     sig := &m.s.fns[f];
-    if sig.name in ("index_of_ptr", "align_offset") and m.s.l.modules[sig.module].name is "core/slice" {
+    if sig.name in ("index_of_ptr", "align_offset")
+        and m.s.l.modules[sig.module].name is "core/slice"
+    {
         return m.pointer_question(sig, args, span)
     }
     def := m.s.def_of(f);
     body := def.body or {
-        if def.kind is .Foreign { return !m.trap(span, str.format("foreign function `{}` cannot be called at compile time", sig.name)) }
-        if m.s.l.modules[sig.module].is_prelude { return !m.unsupported(span, "calls of core library functions at compile time") }
+        if def.kind is .Foreign {
+            return !m.trap(span, str.format(
+                "foreign function `{}` cannot be called at compile time",
+                sig.name,
+            ))
+        }
+        if m.s.l.modules[sig.module].is_prelude {
+            return !m.unsupported(span, "calls of core library functions at compile time")
+        }
         return !m.unsupported(span, "calls of functions whose bodies are not checked yet")
     };
     parent: ?^EvalFrame = env;
@@ -889,14 +959,24 @@ call :: fn(m: ^Machine, f: u32, args: []Value, env: ?^EvalFrame, span: source.Sp
 
 /// The functions of `core/slice` that compute with addresses, which the places of the
 /// evaluator do not have (§6.6): `s.index_of_ptr(p)` and `p.align_offset(align)`.
-pointer_question :: fn(m: ^Machine, sig: ^const sema.FnSig, args: []Value, span: source.Span) -> Flow!Value needs Load {
+pointer_question :: fn(
+    m: ^Machine,
+    sig: ^const sema.FnSig,
+    args: []Value,
+    span: source.Span,
+) -> Flow!Value needs Load {
     at :: fn(path: []const u64, i: usize) -> u64 => path.get(i) or 0;
     if sig.name is "align_offset" {
         .Ptr(p) = args[0] else return !m.unsupported(span, "this pointer");
         .Int(align) = args[1] else return !m.unsupported(span, "this alignment");
-        if align is 0 or align & (align - 1) is not 0 { return !m.trap(span, "assertion failed: align_offset needs a power of two") }
+        if align is 0 or align & (align - 1) is not 0 {
+            return !m.trap(span, "assertion failed: align_offset needs a power of two")
+        }
         // Every array counts as starting at a multiple of `align`.
-        .ManyPtr(_, elem) = m.s.tys.kind(sig.params[0].ty) else return !m.unsupported(span, "this pointer");
+        .ManyPtr(_, elem) = m.s.tys.kind(sig.params[0].ty) else return !m.unsupported(
+            span,
+            "this pointer",
+        );
         index := if p.path.len > 0 => p.path[p.path.len - 1] else 0;
         return .Int(u128(0 -% index *% m.s.layout(elem).size) & (align - 1))
     }
@@ -915,7 +995,13 @@ pointer_question :: fn(m: ^Machine, sig: ^const sema.FnSig, args: []Value, span:
 
 /// Performs operation `op` of effect `eref` with `args`: runs the clause of the
 /// innermost handler of the effect the code sees.
-perform :: fn(m: ^Machine, eref: types.EffectRef, op: u32, args: []Value, span: source.Span) -> Flow!Value needs Load {
+perform :: fn(
+    m: ^Machine,
+    eref: types.EffectRef,
+    op: u32,
+    args: []Value,
+    span: source.Span,
+) -> Flow!Value needs Load {
     i := m.top;
     while i > 0 {
         h := m.handlers[i - 1];
@@ -961,15 +1047,34 @@ with_ :: fn(m: ^Machine, w: tir.WithExpr, e: ^Expr) -> Flow!Value needs Load {
     for h in w.handlers {
         match h {
             .Literal(x) => {
-                .Handler(index, frame) = (try m.eval(x)) else return !m.unsupported(x.span, "this handler");
+                .Handler(index, frame) = (try m.eval(x)) else return !m.unsupported(
+                    x.span,
+                    "this handler",
+                );
                 lit := m.s.handlers[index];
-                vals.push(Installed(effect_: lit.effect_, clauses: lit.clauses, frame: frame, receiver: null, with_id: id, below: 0, base: m.top))
+                vals.push(Installed(
+                    effect_: lit.effect_,
+                    clauses: lit.clauses,
+                    frame: frame,
+                    receiver: null,
+                    with_id: id,
+                    below: 0,
+                    base: m.top,
+                ))
             }
             .Decl(decls, x) => {
                 v := try m.eval(x);
                 for d in decls {
                     info := m.s.handler_decls[d];
-                    vals.push(Installed(effect_: info.effect_, clauses: info.clauses, frame: null, receiver: v, with_id: id, below: 0, base: m.top))
+                    vals.push(Installed(
+                        effect_: info.effect_,
+                        clauses: info.clauses,
+                        frame: null,
+                        receiver: v,
+                        with_id: id,
+                        below: 0,
+                        base: m.top,
+                    ))
                 }
             }
         }

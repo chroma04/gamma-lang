@@ -18,7 +18,7 @@ pub ParseError :: enum {
 
 // The sign of the integer in `s` (which is not empty) and the index after it. A `-` is
 // an error for unsigned `T`.
-sign :: fn(T: type, s: string) -> ParseError! struct { neg: bool, at: usize } where Int(T) {
+sign :: fn(T: type, s: string) -> ParseError!struct { neg: bool, at: usize } where Int(T) {
     zero: T = 0;
     signed := (zero -% 1) < zero;
     if s[0] is '-' {
@@ -80,7 +80,13 @@ pub parse_int :: fn(T: type, s: string) -> ParseError!T where Int(T) {
     base: u32 = 10;
     if i + 1 < s.len and s[i] is '0' {
         c := ascii.to_lower(s[i + 1]);
-        if c is 'x' { base = 16 } else if c is 'o' { base = 8 } else if c is 'b' { base = 2 }
+        if c is 'x' {
+            base = 16
+        } else if c is 'o' {
+            base = 8
+        } else if c is 'b' {
+            base = 2
+        }
         if base is not 10 { i += 2 }
     }
     digits(T, s, i, sg.neg, base)

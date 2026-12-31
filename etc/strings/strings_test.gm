@@ -1,4 +1,8 @@
-conv :: fn(f: fn(s: string, out: ^List(u8)) needs Alloc, s: string, want: string) needs Alloc + Test {
+conv :: fn(
+    f: fn(s: string, out: ^List(u8)) needs Alloc,
+    s: string,
+    want: string,
+) needs Alloc + Test {
     out := list(u8);
     defer out.deinit();
     f(s, &out);
@@ -8,7 +12,10 @@ conv :: fn(f: fn(s: string, out: ^List(u8)) needs Alloc, s: string, want: string
 test "words" {
     ws := collect(words("parseHTTPResponse_v2 for-the  win2Go"));
     defer ws.deinit();
-    expect_eq(ws.items, [_]string("parse", "HTTP", "Response", "v2", "for", "the", "win2", "Go")[..])
+    expect_eq(
+        ws.items,
+        [_]string("parse", "HTTP", "Response", "v2", "for", "the", "win2", "Go")[..],
+    )
 }
 
 test "naming styles" {

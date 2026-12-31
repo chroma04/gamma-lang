@@ -179,7 +179,9 @@ view_number :: fn(ty: ^CTypes, key: string) -> u64 needs Alloc {
 /// Gives `t`'s view its name before its definition, so pointers can refer to it.
 reserve :: fn(ty: ^CTypes, t: Ty) -> ?View needs Alloc {
     n := ty.view_number(ty.show(t));
-    cty: string = if ty.is_aggregate(t) => str.format("struct gm_dv{}{}", n, ty.view_kind(t)) else str.format("enum gm_dv{}", n);
+    cty: string =
+        if ty.is_aggregate(t) => str.format("struct gm_dv{}{}", n, ty.view_kind(t))
+        else str.format("enum gm_dv{}", n);
     v := scalar(cty);
     ty.views.cache.put(t.id, v);
     v
@@ -241,8 +243,16 @@ define_view :: fn(ty: ^CTypes, t: Ty) needs Alloc {
         .Slice(_, elem) => {
             target := ty.target_view(elem);
             len := ty.cty(ty.usize_ty());
-            members.push(ViewMember(offset: offs[0], size: offs[1], decl: str.format("{} *ptr;", target)));
-            members.push(ViewMember(offset: offs[1], size: size - offs[1], decl: str.format("{} len;", len)))
+            members.push(ViewMember(
+                offset: offs[0],
+                size: offs[1],
+                decl: str.format("{} *ptr;", target),
+            ));
+            members.push(ViewMember(
+                offset: offs[1],
+                size: size - offs[1],
+                decl: str.format("{} len;", len),
+            ))
         }
         .Optional(inner) => {
             ty.push_member(&members, offs[0], inner, "value");
@@ -279,7 +289,11 @@ define_view :: fn(ty: ^CTypes, t: Ty) needs Alloc {
                 .Union(tag, variants) => {
                     tag_cty := ty.define_enum(t, cty);
                     if not ty.is_aggregate(t) { return }
-                    members.push(ViewMember(offset: offs[0], size: ty.size(tag), decl: str.format("{} tag;", tag_cty)));
+                    members.push(ViewMember(
+                        offset: offs[0],
+                        size: ty.size(tag),
+                        decl: str.format("{} tag;", tag_cty),
+                    ));
                     taken.put("tag", true);
                     names := list(string);
                     for vd in variants { names.push(vd.name) }
@@ -314,14 +328,29 @@ Arm :: struct {
 }
 
 /// Adds a member `name` of type `t` at `offset` (none if `t` has no bytes).
-push_member :: fn(ty: ^CTypes, members: ^List(ViewMember), offset: u64, t: Ty, name: string) needs Alloc {
+push_member :: fn(
+    ty: ^CTypes,
+    members: ^List(ViewMember),
+    offset: u64,
+    t: Ty,
+    name: string,
+) needs Alloc {
     v := ty.view(t) or return;
     ty.add_member_name(name);
-    members.push(ViewMember(offset: offset, size: ty.size(t), decl: str.format("{} {}{};", v.cty, name, v.dims)))
+    members.push(ViewMember(
+        offset: offset,
+        size: ty.size(t),
+        decl: str.format("{} {}{};", v.cty, name, v.dims),
+    ))
 }
 
 /// Adds an anonymous union of `arms` at `offset` (none if no arm has bytes).
-push_union :: fn(ty: ^CTypes, members: ^List(ViewMember), offset: u64, arms: []const Arm) needs Alloc {
+push_union :: fn(
+    ty: ^CTypes,
+    members: ^List(ViewMember),
+    offset: u64,
+    arms: []const Arm,
+) needs Alloc {
     decls := list(u8);
     size: u64 = 0;
     for arm in arms {
@@ -331,7 +360,11 @@ push_union :: fn(ty: ^CTypes, members: ^List(ViewMember), offset: u64, arms: []c
         size = size.max(ty.size(arm.ty))
     }
     if size > 0 {
-        members.push(ViewMember(offset: offset, size: size, decl: str.format("union __attribute__((packed)) {{{} }};", decls.items)))
+        members.push(ViewMember(
+            offset: offset,
+            size: size,
+            decl: str.format("union __attribute__((packed)) {{{} }};", decls.items),
+        ))
     }
 }
 
@@ -355,7 +388,12 @@ enum_info :: fn(ty: ^CTypes, t: Ty) -> ?EnumInfo needs Alloc {
     // Enumerators are `int`s: an 8-byte tag stays an integer.
     if size > 4 { return null }
     n: usize = 0;
-    while n < def.name.len and (def.name[n] in 'a'..='z' or def.name[n] in 'A'..='Z' or def.name[n] in '0'..='9' or def.name[n] is '_') { n += 1 }
+    while n < def.name.len
+        and (def.name[n] in 'a'..='z'
+            or def.name[n] in 'A'..='Z'
+            or def.name[n] in '0'..='9'
+            or def.name[n] is '_')
+    { n += 1 }
     base := def.name[0..n];
     if member_name(base) is null { return null }
     EnumInfo(base: base, size: size, signed: ty.is_signed_integer(tag))
@@ -380,7 +418,9 @@ define_enum :: fn(ty: ^CTypes, t: Ty, view: string) -> string needs Alloc {
     while true {
         clash := false;
         for v in variants {
-            if ty.views.enumerators.get(str.format("{}_{}", prefix, v.name)) is not null { clash = true }
+            if ty.views.enumerators.get(str.format("{}_{}", prefix, v.name)) is not null {
+                clash = true
+            }
         }
         if not clash { break }
         prefix = str.format("{}_{}", info.base, hash_text(ty.show(t), k));
@@ -403,7 +443,9 @@ define_enum :: fn(ty: ^CTypes, t: Ty, view: string) -> string needs Alloc {
     natural: u64 = 4;
     for s in [3]u64(1, 2, 4) {
         bits := 8 * s;
-        fits := if lo < 0 => lo >= -(i64(1) << (bits - 1)) and hi < (i64(1) << (bits - 1)) else hi < (i64(1) << bits);
+        fits :=
+            if lo < 0 => lo >= -(i64(1) << (bits - 1)) and hi < (i64(1) << (bits - 1))
+            else hi < (i64(1) << bits);
         if fits {
             natural = s;
             break
@@ -424,7 +466,9 @@ define_enum :: fn(ty: ^CTypes, t: Ty, view: string) -> string needs Alloc {
 
 /// `struct x` or `enum x` as the head of a packed definition.
 packed :: fn(cty: string) -> string needs Alloc {
-    if sp? = str.split_once(cty, " ") { return str.format("{} __attribute__((packed)) {}", sp.before, sp.after) }
+    if sp? = str.split_once(cty, " ") {
+        return str.format("{} __attribute__((packed)) {}", sp.before, sp.after)
+    }
     str.format("struct __attribute__((packed)) {}", cty)
 }
 

@@ -29,7 +29,10 @@ test "values" {
 }
 
 test "lookup outside the file" {
-    v := parse_with("X=${HOME}/x\n", fn(name: string) -> ?string => if name is "HOME" => "/home/me" else null)!;
+    v := parse_with(
+        "X=${HOME}/x\n",
+        fn(name: string) -> ?string => if name is "HOME" => "/home/me" else null,
+    )!;
     defer v.deinit();
     expect_eq(v.get("X")?, "/home/me/x")
 }
@@ -51,7 +54,12 @@ test "the Env handler falls back on the environment" {
 }
 
 test "running out of memory releases the variables" {
-    for text in [_]string("A=1\nB='two'\nC=\"x ${A}\ny\"\nD=$B-z\nE=5\n", "A=1\nB=\"open", "A=1\nB='open", "A=1\nB\n") {
+    for text in [_]string(
+        "A=1\nB='two'\nC=\"x ${A}\ny\"\nD=$B-z\nE=5\n",
+        "A=1\nB=\"open",
+        "A=1\nB='open",
+        "A=1\nB\n",
+    ) {
         n := testing.fail_each_allocation(fn() {
             v := parse(text) or return;
             v.deinit()

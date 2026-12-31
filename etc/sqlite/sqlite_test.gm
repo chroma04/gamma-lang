@@ -15,7 +15,7 @@ test "errors carry the code and message" {
     db.exec("INSERT INTO t (v) VALUES (?)", [_]Value(.Text("a")))!;
     if !e = db.exec("INSERT INTO t (v) VALUES (?)", [_]Value(.Text("a"))) {
         expect_eq(e.primary(), CONSTRAINT);
-        expect_eq(e.code, 2067)                           // SQLITE_CONSTRAINT_UNIQUE
+        expect_eq(e.code, 2067) // SQLITE_CONSTRAINT_UNIQUE
     } else {
         trap("expected a constraint error")
     }
@@ -25,7 +25,9 @@ test "errors carry the code and message" {
 test "several statements, comments and whitespace" {
     db := open(":memory:")!;
     defer db.close();
-    db.exec("CREATE TABLE a (x); -- one\n INSERT INTO a VALUES (1); INSERT INTO a VALUES (2);\n  ")!;
+    db.exec(
+        "CREATE TABLE a (x); -- one\n INSERT INTO a VALUES (1); INSERT INTO a VALUES (2);\n  ",
+    )!;
     expect_eq(db.query_int("SELECT sum(x) FROM a")!, 3);
     expect_eq(db.query_int("SELECT x FROM a WHERE x > 5")!, null);
     expect_eq(db.changes(), 1);
@@ -37,7 +39,9 @@ test "values round trip" {
     defer db.close();
     db.exec("CREATE TABLE v (a, b, c, d, e)")!;
     blob := [_]u8(0, 1, 2, 255);
-    db.exec("INSERT INTO v VALUES (?, ?, ?, ?, ?)", [_]Value(.Null, .Int(-7), .Float(2.5), .Text("héllo"), .Blob(blob[..])))!;
+    db.exec("INSERT INTO v VALUES (?, ?, ?, ?, ?)", [_]Value(
+        .Null, .Int(-7), .Float(2.5), .Text("héllo"), .Blob(blob[..]),
+    ))!;
     expect_eq(db.last_insert_rowid(), 1);
     s := db.prepare("SELECT * FROM v")!;
     defer s.finalize();
@@ -113,7 +117,7 @@ test "transactions" {
         return !.Abort
     });
     match bad {
-        !.Body(.Abort) => {},
+        !.Body(.Abort) => {}
         _ => trap("expected the body's error"),
     }
     expect(db.autocommit());

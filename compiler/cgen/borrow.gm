@@ -96,10 +96,19 @@ compute_steady :: fn(g: ^Gen) -> List([]bool) needs sema.Load {
     for i in 0..n {
         d := prog.func(i.to(u32));
         f := i.to(u32);
-        eligible := not debug_info and d.kind is .Named and d.parent is null and d.body is not null and not escaping[i];
+        eligible := not debug_info
+            and d.kind is .Named
+            and d.parent is null
+            and d.body is not null
+            and not escaping[i];
         row := list(bool);
         for p in d.params {
-            row.push(eligible and g.ty.by_ref(d.locals[p].ty) and p not in written[i] and captured.get((f, p)) is null)
+            row.push(
+                eligible
+                    and g.ty.by_ref(d.locals[p].ty)
+                    and p not in written[i]
+                    and captured.get((f, p)) is null,
+            )
         }
         steady.push(row.items)
     }
@@ -113,7 +122,10 @@ compute_steady :: fn(g: ^Gen) -> List([]bool) needs sema.Load {
         for c in calls {
             row := steady[c.callee];
             for k in 0..c.args.len {
-                if k < row.len and row[k] and not steady_arg(g, caller, &c.args[k], written[i], &captured) {
+                if k < row.len
+                    and row[k]
+                    and not steady_arg(g, caller, &c.args[k], written[i], &captured)
+                {
                     row[k] = false
                 }
             }
@@ -124,8 +136,19 @@ compute_steady :: fn(g: ^Gen) -> List([]bool) needs sema.Load {
 
 /// Whether argument `a` of a call in `caller` is a value that nothing can write while the
 /// callee runs.
-steady_arg :: fn(g: ^Gen, caller: u32, a: ^Expr, written: []const u32, captured: ^hash_map.HashMap((u32, u32), bool)) -> bool {
-    if a.kind in (.Aggregate(_), .Array(_), .Call(_), .Int(_), .Bool(_), .Float(_), .Str(_), .CStr(_), .Const(_)) { return true }
+steady_arg :: fn(
+    g: ^Gen,
+    caller: u32,
+    a: ^Expr,
+    written: []const u32,
+    captured: ^hash_map.HashMap((u32, u32), bool),
+) -> bool {
+    if a.kind in (
+        .Aggregate(_), .Array(_), .Call(_), .Int(_), .Bool(_), .Float(_), .Str(_), .CStr(_),
+        .Const(_),
+    ) {
+        return true
+    }
     // A by-address parameter of the caller is either its own copy or, when read in place,
     // a value that is steady itself (or the caller is pure, and so is the callee, which
     // then reads it in place regardless).
@@ -141,7 +164,9 @@ is_pure :: fn(g: ^Gen, f: u32) -> bool needs sema.Load {
     if m? = g.pure_memo.get(f) { return m is 3 }
     g.pure_memo.put(f, 1);
     def := g.prog.func(f);
-    r := (def.kind is .Named or def.kind is .Literal) and def.parent is null and def.effects.effects.len is 0;
+    r := (def.kind is .Named or def.kind is .Literal)
+        and def.parent is null
+        and def.effects.effects.len is 0;
     if r {
         r = false;
         if b? = def.body { r = g.pure_expr(b) }
@@ -155,7 +180,9 @@ for_each_assign_place :: fn(E: effects, b: ^tir.Block, f: fn(p: ^Expr) needs E) 
     for s in b.stmts {
         match s {
             .Assign(place, _) => f(place),
-            .AssignTuple(places, _) => for p in places { if x? = p { f(x) } }
+            .AssignTuple(places, _) => for p in places {
+                if x? = p { f(x) }
+            }
             _ => {}
         }
     }
@@ -164,15 +191,23 @@ for_each_assign_place :: fn(E: effects, b: ^tir.Block, f: fn(p: ^Expr) needs E) 
 pure_expr :: fn(g: ^Gen, e: ^Expr) -> bool needs sema.Load {
     ok := true;
     match e.kind {
-        .Block(b) => for_each_assign_place(b, fn(p: ^Expr) { ok = ok and g.prog.s.root_local(p) is not null }),
-        .Loop(l) => for_each_assign_place(l.body, fn(p: ^Expr) { ok = ok and g.prog.s.root_local(p) is not null }),
+        .Block(b) => for_each_assign_place(b, fn(p: ^Expr) {
+            ok = ok and g.prog.s.root_local(p) is not null
+        }),
+        .Loop(l) => for_each_assign_place(l.body, fn(p: ^Expr) {
+            ok = ok and g.prog.s.root_local(p) is not null
+        }),
         .Call(callee, _) => match callee {
             .Fn(h) => { ok = g.is_pure(h) }
             _ => { ok = false }
         }
-        .With(_) => .Closure(_) => .HandlerRef(_) => .Resume(_) => .Cancel(_) => .Write(_) => .WriteDeferred(_) => .SoaDeferred(_) => .Global(_) => .Upvar(_) => { ok = false }
+        .With(_) => .Closure(_) => .HandlerRef(_) => .Resume(_) => .Cancel(_) => .Write(_) =>
+            .WriteDeferred(_) => .SoaDeferred(_) => .Global(_) => .Upvar(_) => { ok = false }
         .Builtin(op, _) => match op {
-            .AtomicStore => .AtomicSwap => .AtomicCas => .AtomicRmw(_) => .VolatileStore => .Sys(_) => .Fiber => .HeapAlloc => .HeapFree => .HeapRemap => .HeapPart => .HeapPartEnd => .HeapPartsEnd => .AllocTag => .AllocCheck => .CopyElems => .Asm(_, _) => { ok = false }
+            .AtomicStore => .AtomicSwap => .AtomicCas => .AtomicRmw(_) => .VolatileStore =>
+                .Sys(_) => .Fiber => .HeapAlloc => .HeapFree => .HeapRemap => .HeapPart =>
+                .HeapPartEnd => .HeapPartsEnd => .AllocTag => .AllocCheck => .CopyElems =>
+                .Asm(_, _) => { ok = false }
             _ => {}
         }
         _ => {}

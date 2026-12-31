@@ -25,7 +25,10 @@ test "moves" {
         // mov eax, 5; mov rax, -1; movabs r9, 0x123456789abcdef0; xor eax, eax.
         encodes("\xb8\x05\0\0\0", fn(a) => a.mov_ri(RAX, 5));
         encodes("\x48\xc7\xc0\xff\xff\xff\xff", fn(a) => a.mov_ri(RAX, -1));
-        encodes("\x49\xb9\xf0\xde\xbc\x9a\x78\x56\x34\x12", fn(a) => a.mov_ri(9, 0x1234_5678_9abc_def0));
+        encodes(
+            "\x49\xb9\xf0\xde\xbc\x9a\x78\x56\x34\x12",
+            fn(a) => a.mov_ri(9, 0x1234_5678_9abc_def0),
+        );
         encodes("\x33\xc0", fn(a) => a.mov_ri(RAX, 0));
         // Not with `xor` where the flags are needed.
         encodes("\xb8\0\0\0\0", fn(a) => a.mov_ri(RAX, 0, keep_flags: true))
@@ -38,7 +41,10 @@ test "memory operands" {
         // mov r12, [rsp]; mov r8, [r13]; mov rax, [r12+rcx*8+0x80]; mov rax, [rip+…].
         encodes("\x4c\x8b\x24\x24", fn(a) => a.load_mem(.I64, 12, &Mem(base: RSP)));
         encodes("\x4d\x8b\x45\0", fn(a) => a.load_mem(.I64, 8, &Mem(base: 13)));
-        encodes("\x49\x8b\x84\xcc\x80\0\0\0", fn(a) => a.load_mem(.I64, RAX, &Mem(base: 12, index: RCX, scale: 8, disp: 0x80)));
+        encodes(
+            "\x49\x8b\x84\xcc\x80\0\0\0",
+            fn(a) => a.load_mem(.I64, RAX, &Mem(base: 12, index: RCX, scale: 8, disp: 0x80)),
+        );
         // sil needs a prefix that al does not.
         encodes("\x40\x88\x37", fn(a) => a.store_mem(.U8, RSI, &Mem(base: RDI)));
         encodes("\x88\x07", fn(a) => a.store_mem(.U8, RAX, &Mem(base: RDI)))
@@ -137,7 +143,10 @@ test "AArch64: constants" {
         encodes_a64([_]u32(0x929f_ffe3)[..], fn(a) => a.mov_imm(3, -65536));
         // orr x9, xzr, 0x00ff00ff00ff00ff; and one in three parts.
         encodes_a64([_]u32(0xb200_9fe9)[..], fn(a) => a.mov_imm(9, 0x00ff_00ff_00ff_00ff));
-        encodes_a64([_]u32(0xd28f_1201, 0xf2a6_8ac1, 0xf2c0_0241)[..], fn(a) => a.mov_imm(1, 0x12_3456_7890));
+        encodes_a64(
+            [_]u32(0xd28f_1201, 0xf2a6_8ac1, 0xf2c0_0241)[..],
+            fn(a) => a.mov_imm(1, 0x12_3456_7890),
+        );
         // fmov d2, 1.0; fmov s2, -0.5; 0.1 has no such form.
         assert(fmov_imm(f64(1).bits(u64), true) is 0x70);
         assert(fmov_imm(u64(f32(-0.5).bits(u32)), false) is 0xe0);
@@ -157,7 +166,9 @@ unmask :: fn(f: u32) -> u64 {
     }
     run := ~u64(0) >> (63 - (imms & (size - 1)));
     out: u64 = 0;
-    for k in 0..64 { if (run >> ((u64(k) + immr) % size)) & 1 is not 0 { out |= u64(1) << u64(k) } }
+    for k in 0..64 {
+        if (run >> ((u64(k) + immr) % size)) & 1 is not 0 { out |= u64(1) << u64(k) }
+    }
     out
 }
 
@@ -169,7 +180,9 @@ test "AArch64: every constant of logic instructions" {
         for ones in 1..size {
             for turn in 0..size {
                 v: u64 = 0;
-                for k in 0..64 { if (u64(k) + turn) % size < ones { v |= u64(1) << u64(k) } }
+                for k in 0..64 {
+                    if (u64(k) + turn) % size < ones { v |= u64(1) << u64(k) }
+                }
                 f := bitmask(v)?;
                 assert(unmask(f) is v);
                 n += 1
@@ -184,12 +197,27 @@ test "AArch64: every constant of logic instructions" {
 test "AArch64: memory operands" {
     in_arena(fn() => {
         // ldr x0, [x1, 8]; ldr x0, [sp, x2, lsl 3]; ldrb w0, [x1, 1]; ldursw x0, [x1, -4].
-        encodes_a64([_]u32(0xf940_0420)[..], fn(a) => a.mem_a64(true, .I64, 0, &Mem(base: 1, disp: 8)));
-        encodes_a64([_]u32(0xf862_7be0)[..], fn(a) => a.mem_a64(true, .I64, 0, &Mem(base: SP, index: 2, scale: 8)));
-        encodes_a64([_]u32(0x3940_0420)[..], fn(a) => a.mem_a64(true, .U8, 0, &Mem(base: 1, disp: 1)));
-        encodes_a64([_]u32(0xb89f_c020)[..], fn(a) => a.mem_a64(true, .S32, 0, &Mem(base: 1, disp: -4)));
+        encodes_a64(
+            [_]u32(0xf940_0420)[..],
+            fn(a) => a.mem_a64(true, .I64, 0, &Mem(base: 1, disp: 8)),
+        );
+        encodes_a64(
+            [_]u32(0xf862_7be0)[..],
+            fn(a) => a.mem_a64(true, .I64, 0, &Mem(base: SP, index: 2, scale: 8)),
+        );
+        encodes_a64(
+            [_]u32(0x3940_0420)[..],
+            fn(a) => a.mem_a64(true, .U8, 0, &Mem(base: 1, disp: 1)),
+        );
+        encodes_a64(
+            [_]u32(0xb89f_c020)[..],
+            fn(a) => a.mem_a64(true, .S32, 0, &Mem(base: 1, disp: -4)),
+        );
         // str d3, [x1, 16]; stp x29, x30, [sp, -32]!; ldp d8, d9, [sp, 16].
-        encodes_a64([_]u32(0xfd00_0823)[..], fn(a) => a.mem_a64(false, .F64, FLOAT0 + 3, &Mem(base: 1, disp: 16)));
+        encodes_a64(
+            [_]u32(0xfd00_0823)[..],
+            fn(a) => a.mem_a64(false, .F64, FLOAT0 + 3, &Mem(base: 1, disp: 16)),
+        );
         encodes_a64([_]u32(0xa9be_7bfd)[..], fn(a) => a.pair_a64(false, FP, LR, -32, 1));
         encodes_a64([_]u32(0x6d41_27e8)[..], fn(a) => a.pair_a64(true, FLOAT0 + 8, FLOAT0 + 9, 16))
     })
@@ -199,7 +227,9 @@ test "AArch64: memory operands" {
 wasm_has :: fn(f: ^Fn, op: u8, next: u8) -> bool needs Alloc {
     m := new_module(true);
     c := emit_wasm(&m, f);
-    for k in 1..c.bytes.len { if c.bytes[k - 1] is op and c.bytes[k] is next { return true } }
+    for k in 1..c.bytes.len {
+        if c.bytes[k - 1] is op and c.bytes[k] is next { return true }
+    }
     false
 }
 
@@ -208,7 +238,10 @@ test "WebAssembly: numbers of variable length" {
         out := list(u8);
         for x in [_]i64(0, 63, 64, -64, -65, 0x8000_0000) { put_sleb(&out, x) }
         put_uleb(&out, 300);
-        assert(out.items is [_]u8(0, 0x3f, 0xc0, 0, 0x40, 0xbf, 0x7f, 0x80, 0x80, 0x80, 0x80, 8, 0xac, 2)[..])
+        assert(
+            out.items
+                is [_]u8(0, 0x3f, 0xc0, 0, 0x40, 0xbf, 0x7f, 0x80, 0x80, 0x80, 0x80, 8, 0xac, 2)[..],
+        )
     })
 }
 

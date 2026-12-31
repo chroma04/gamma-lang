@@ -56,7 +56,9 @@ carry_with :: fn(z: ^Vectorizer, step: i64) -> bool needs Alloc {
             y.off +% mt_size(i.ty).to(i64) <= x.off or x.off +% mt_size(l.ty).to(i64) <= y.off
         };
         clear := true;
-        for j in 0..k { if f.ins[xs[j]].op is .Store and not apart(j, &a) { clear = false } }
+        for j in 0..k {
+            if f.ins[xs[j]].op is .Store and not apart(j, &a) { clear = false }
+        }
         // The place that the next round loads from.
         next := a;
         next.off = a.off +% a.coef *% step;
@@ -66,16 +68,28 @@ carry_with :: fn(z: ^Vectorizer, step: i64) -> bool needs Alloc {
             j -= 1;
             i := &f.ins[xs[j]];
             if i.op not in (.Load, .Store) { continue }
-            if y? = at[j] and y.coef is next.coef and y.off is next.off and i.ty is l.ty and j is not k and same_terms(&y, &next) {
+            if y? = at[j]
+                and y.coef is next.coef
+                and y.off is next.off
+                and i.ty is l.ty
+                and j is not k
+                and same_terms(&y, &next)
+            {
                 got = xs[j]
-            } else if i.op is .Store and not apart(j, &next) { clear = false }
+            } else if i.op is .Store and not apart(j, &next) {
+                clear = false
+            }
         }
         if not clear or got is NONE { continue }
         value := got;
         s := f.ins[got];
         if s.op is .Store {
             // As a load would have it.
-            value = if s.c is NONE => f.new_ins(Ins(op: .Iconst, imm: eval_ext(l.ty, i64(s.x.bits(i32))))) else if is_float_mt(l.ty) => s.c else f.new_ins(Ins(op: .Ext, ty: l.ty, a: s.c));
+            value =
+                if s.c is NONE =>
+                    f.new_ins(Ins(op: .Iconst, imm: eval_ext(l.ty, i64(s.x.bits(i32)))))
+                else if is_float_mt(l.ty) => s.c
+                else f.new_ins(Ins(op: .Ext, ty: l.ty, a: s.c));
             if s.c is NONE and is_float_mt(l.ty) { continue }
             if value is not s.c { f.blocks[z.head].ins.insert(f.blocks[z.head].ins.len - 1, value) }
         }

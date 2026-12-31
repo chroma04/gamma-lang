@@ -23,14 +23,15 @@
 // Indic_Conjunct_Break properties; each class is one combination of them.
 #allow("unused-declaration")
 CLASS_OTHER :: 0
+
 CLASS_CR :: 1
 CLASS_LF :: 2
 CLASS_CONTROL :: 3
-CLASS_EXTEND :: 4 // Extend, and not an Indic_Conjunct_Break extender
+CLASS_EXTEND :: 4      // Extend, and not an Indic_Conjunct_Break extender
 CLASS_EXTEND_INCB :: 5 // Extend, and Indic_Conjunct_Break=Extend
-CLASS_LINKER :: 6 // Extend, and Indic_Conjunct_Break=Linker
-CLASS_ZWJ :: 7 // also Indic_Conjunct_Break=Extend
-CLASS_RI :: 8 // Regional_Indicator
+CLASS_LINKER :: 6      // Extend, and Indic_Conjunct_Break=Linker
+CLASS_ZWJ :: 7         // also Indic_Conjunct_Break=Extend
+CLASS_RI :: 8          // Regional_Indicator
 CLASS_PREPEND :: 9
 CLASS_SPACING_MARK :: 10
 CLASS_L :: 11
@@ -39,7 +40,7 @@ CLASS_T :: 13
 CLASS_LV :: 14
 CLASS_LVT :: 15
 CLASS_PICTOGRAPHIC :: 16 // Extended_Pictographic
-CLASS_CONSONANT :: 17 // Indic_Conjunct_Break=Consonant
+CLASS_CONSONANT :: 17    // Indic_Conjunct_Break=Consonant
 
 // The grapheme class of `r`.
 class_of :: fn(r: rune) -> u8 {
@@ -194,8 +195,13 @@ pub graphemes :: fn(s: string) needs Yield(string) {
 /// superset of `ascii.is_space`; U+200B (zero width space) is not whitespace.
 pub is_space :: fn(r: rune) -> bool {
     if r < 0x100 { return r is 0x20 or (r >= 0x09 and r <= 0x0d) or r is 0x85 or r is 0xa0 }
-    r is 0x1680 or (r >= 0x2000 and r <= 0x200a) or r is 0x2028 or r is 0x2029
-        or r is 0x202f or r is 0x205f or r is 0x3000
+    r is 0x1680
+        or (r >= 0x2000 and r <= 0x200a)
+        or r is 0x2028
+        or r is 0x2029
+        or r is 0x202f
+        or r is 0x205f
+        or r is 0x3000
 }
 
 /// `s` without leading Unicode whitespace (`is_space`). Unlike `str.trim_start`, which
@@ -301,7 +307,8 @@ pub encode_rune :: fn(cp: u32, buf: []u8) -> ?string {
 /// U+10FFFF.
 pub append_rune :: fn(out: ^List(u8), cp: u32) needs Alloc {
     tmp: [4]u8 = ---;
-    enc := encode_rune(cp, tmp[..]) or trap("text: append_rune of a value that is not a scalar value");
+    enc := encode_rune(cp, tmp[..])
+        or trap("text: append_rune of a value that is not a scalar value");
     out.extend(enc)
 }
 
@@ -318,9 +325,7 @@ pub append_rune :: fn(out: ^List(u8), cp: u32) needs Alloc {
 /// subsequence counts as U+FFFD, one unit.
 pub utf16_len :: fn(s: string) -> usize {
     n: usize = 0;
-    for r in runes(s) {
-        n += if r >= 0x10000 => 2 else 1
-    }
+    for r in runes(s) { n += if r >= 0x10000 => 2 else 1 }
     n
 }
 
@@ -328,7 +333,10 @@ pub utf16_len :: fn(s: string) -> usize {
 /// become U+FFFD) at the start of `buf` and returns the code units written, a slice of
 /// `buf`. Traps if `buf.len` is less than `utf16_len(s)`.
 pub encode_utf16 :: fn(s: string, buf: []u16) -> []u16 {
-    assert(buf.len >= utf16_len(s), "text: encode_utf16 needs a buffer of at least utf16_len(s) units");
+    assert(
+        buf.len >= utf16_len(s),
+        "text: encode_utf16 needs a buffer of at least utf16_len(s) units",
+    );
     n: usize = 0;
     for r in runes(s) {
         if r >= 0x10000 {
@@ -366,7 +374,7 @@ pub append_utf16 :: fn(out: ^List(u16), s: string) needs Alloc {
 /// text :: import "std/text"
 ///
 /// test "UTF-16 to UTF-8" {
-///     units := [_]u16(0x48, 0xd83d, 0xde00);     // "H😀"
+///     units := [_]u16(0x48, 0xd83d, 0xde00); // "H😀"
 ///     out := list(u8);
 ///     defer out.deinit();
 ///     for r in text.decode_utf16(units[..]) { text.append_rune(&out, r) }

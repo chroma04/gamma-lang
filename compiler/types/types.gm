@@ -10,9 +10,7 @@ hash_map :: import "std/collections/hash_map"
 str :: import "std/str"
 
 /// A type, by its index in the `Types` table.
-pub Ty :: struct {
-    pub id: u32,
-}
+pub Ty :: struct { pub id: u32 }
 
 /// What kind of array an `Array` type is (§5.6).
 pub ArrayKind :: enum {
@@ -54,9 +52,7 @@ pub EffectRef :: struct {
 }
 
 /// A set of effects, sorted and without duplicates, so that equal sets are equal.
-pub EffectSet :: struct {
-    pub effects: []const EffectRef,
-}
+pub EffectSet :: struct { pub effects: []const EffectRef }
 
 /// The signature part of a function or function pointer type (§5.14).
 pub FnTy :: struct {
@@ -197,7 +193,8 @@ owned_kind :: fn(k: TyKind) -> TyKind needs Alloc => match k {
     _ => k,
 }
 
-owned_fn :: fn(f: FnTy) -> FnTy needs Alloc => FnTy(params: copied(f.params), ret: f.ret, effects: owned_effects(f.effects), win64: f.win64)
+owned_fn :: fn(f: FnTy) -> FnTy needs Alloc =>
+    FnTy(params: copied(f.params), ret: f.ret, effects: owned_effects(f.effects), win64: f.win64)
 
 owned_effects :: fn(e: EffectSet) -> EffectSet needs Alloc {
     refs := list(EffectRef);
@@ -265,7 +262,11 @@ arg_types :: fn(args: []const GenericArg, f: fn(t: Ty)) {
 }
 
 /// Rebuilds `k` by transforming each direct component type with `f`.
-pub map_kind :: fn(E: effects, k: TyKind, f: fn(x: Ty) -> Ty needs E) -> TyKind needs Alloc + E => match k {
+pub map_kind :: fn(
+    E: effects,
+    k: TyKind,
+    f: fn(x: Ty) -> Ty needs E,
+) -> TyKind needs Alloc + E => match k {
     .Ptr(c, x) => .Ptr(c, f(x)),
     .ManyPtr(c, x) => .ManyPtr(c, f(x)),
     .Slice(c, x) => .Slice(c, f(x)),
@@ -293,15 +294,21 @@ pub map_kind :: fn(E: effects, k: TyKind, f: fn(x: Ty) -> Ty needs E) -> TyKind 
     _ => k,
 }
 
-map_generic_args :: fn(E: effects, args: []const GenericArg, f: fn(x: Ty) -> Ty needs E) -> []const GenericArg needs Alloc + E {
+map_generic_args :: fn(
+    E: effects,
+    args: []const GenericArg,
+    f: fn(x: Ty) -> Ty needs E,
+) -> []const GenericArg needs Alloc + E {
     out := list(GenericArg);
-    for a in args {
-        if .Type(x) = a => out.push(.Type(f(x))) else out.push(a)
-    }
+    for a in args { if .Type(x) = a => out.push(.Type(f(x))) else out.push(a) }
     out.items
 }
 
-map_effect_set :: fn(E: effects, set: EffectSet, f: fn(x: Ty) -> Ty needs E) -> EffectSet needs Alloc + E {
+map_effect_set :: fn(
+    E: effects,
+    set: EffectSet,
+    f: fn(x: Ty) -> Ty needs E,
+) -> EffectSet needs Alloc + E {
     out := list(EffectRef);
     for e in set.effects { out.push(EffectRef(eff: e.eff, args: map_generic_args(e.args, f))) }
     effect_set(out.items)
@@ -310,7 +317,12 @@ map_effect_set :: fn(E: effects, set: EffectSet, f: fn(x: Ty) -> Ty needs E) -> 
 map_fn_ty :: fn(E: effects, sig: FnTy, f: fn(x: Ty) -> Ty needs E) -> FnTy needs Alloc + E {
     params := list(Ty);
     for p in sig.params { params.push(f(p)) }
-    FnTy(params: params.items, ret: f(sig.ret), effects: map_effect_set(sig.effects, f), win64: sig.win64)
+    FnTy(
+        params: params.items,
+        ret: f(sig.ret),
+        effects: map_effect_set(sig.effects, f),
+        win64: sig.win64,
+    )
 }
 
 /// Whether a type parameter occurs anywhere in `ty`.
@@ -371,23 +383,41 @@ pub computed_text :: fn(t: ^const Types, id: u32) -> string => t.computed_texts[
 // ---------------------------------------------------------------------------------
 
 pub int :: fn(t: ^Types, signed: bool, bits: u16) -> Ty needs Alloc => t.intern(.Int(signed, bits))
+
 pub u8_ty :: fn(t: ^Types) -> Ty needs Alloc => t.int(false, 8)
 pub usize_ty :: fn(t: ^Types) -> Ty needs Alloc => t.intern(.Usize)
 pub bool_ty :: fn(t: ^Types) -> Ty needs Alloc => t.intern(.Bool)
 pub never_ty :: fn(t: ^Types) -> Ty needs Alloc => t.intern(.Never)
 pub type_ty :: fn(t: ^Types) -> Ty needs Alloc => t.intern(.Type)
 pub error :: fn(t: ^Types) -> Ty needs Alloc => t.intern(.Error)
-pub unit :: fn(t: ^Types) -> Ty needs Alloc => t.intern(.Tuple(empty_slice(Ty), empty_slice(string)))
-pub tuple :: fn(t: ^Types, elems: []const Ty) -> Ty needs Alloc => t.intern(.Tuple(elems, empty_slice(string)))
-pub ptr :: fn(t: ^Types, is_const: bool, pointee: Ty) -> Ty needs Alloc => t.intern(.Ptr(is_const, pointee))
-pub many_ptr :: fn(t: ^Types, is_const: bool, elem: Ty) -> Ty needs Alloc => t.intern(.ManyPtr(is_const, elem))
-pub slice :: fn(t: ^Types, is_const: bool, elem: Ty) -> Ty needs Alloc => t.intern(.Slice(is_const, elem))
+
+pub unit :: fn(t: ^Types) -> Ty needs Alloc =>
+    t.intern(.Tuple(empty_slice(Ty), empty_slice(string)))
+
+pub tuple :: fn(t: ^Types, elems: []const Ty) -> Ty needs Alloc =>
+    t.intern(.Tuple(elems, empty_slice(string)))
+
+pub ptr :: fn(t: ^Types, is_const: bool, pointee: Ty) -> Ty needs Alloc =>
+    t.intern(.Ptr(is_const, pointee))
+
+pub many_ptr :: fn(t: ^Types, is_const: bool, elem: Ty) -> Ty needs Alloc =>
+    t.intern(.ManyPtr(is_const, elem))
+
+pub slice :: fn(t: ^Types, is_const: bool, elem: Ty) -> Ty needs Alloc =>
+    t.intern(.Slice(is_const, elem))
+
 /// `string`, that is `[]const u8`.
 pub string_ty :: fn(t: ^Types) -> Ty needs Alloc => t.slice(true, t.u8_ty())
-pub array :: fn(t: ^Types, len: u64, elem: Ty) -> Ty needs Alloc => t.intern(.Array(len, elem, .Plain))
+
+pub array :: fn(t: ^Types, len: u64, elem: Ty) -> Ty needs Alloc =>
+    t.intern(.Array(len, elem, .Plain))
+
 pub optional :: fn(t: ^Types, inner: Ty) -> Ty needs Alloc => t.intern(.Optional(inner))
 pub result :: fn(t: ^Types, err, ok: Ty) -> Ty needs Alloc => t.intern(.Result(err, ok))
-pub adt :: fn(t: ^Types, id: u32, args: []const GenericArg) -> Ty needs Alloc => t.intern(.Adt(id, args))
+
+pub adt :: fn(t: ^Types, id: u32, args: []const GenericArg) -> Ty needs Alloc =>
+    t.intern(.Adt(id, args))
+
 pub param :: fn(t: ^Types, id: u32) -> Ty needs Alloc => t.intern(.Param(id))
 
 /// The array length `lhs op rhs` (§16.5): a `usize` value when both operands are values
@@ -442,14 +472,17 @@ len_op_symbol :: fn(op: LenOp) -> string => match op {
 // ---------------------------------------------------------------------------------
 
 pub is_error :: fn(t: ^const Types, ty: Ty) -> bool => t.kind(ty) is .Error
+
 pub is_unit :: fn(t: ^const Types, ty: Ty) -> bool {
     .Tuple(elems, _) = t.kind(ty) else return false;
     elems.len is 0
 }
+
 pub is_integer :: fn(t: ^const Types, ty: Ty) -> bool => match t.kind(ty) {
     .Int(_) => .Usize => .Isize => true,
     _ => false,
 }
+
 pub is_signed_integer :: fn(t: ^const Types, ty: Ty) -> bool => match t.kind(ty) {
     .Int(s, _) => s,
     .Isize => true,
@@ -569,7 +602,10 @@ test "hash-consing" {
         t := types();
         expect_eq(t.string_ty(), t.slice(true, t.u8_ty()));
         expect(t.string_ty() is not t.slice(false, t.u8_ty()));
-        expect_eq(t.optional(t.ptr(false, t.int(true, 32))), t.optional(t.ptr(false, t.int(true, 32))));
+        expect_eq(
+            t.optional(t.ptr(false, t.int(true, 32))),
+            t.optional(t.ptr(false, t.int(true, 32))),
+        );
         expect(t.usize_ty() is not t.int(false, 64));
         x := t.fresh_adt("S");
         y := t.fresh_adt("S");

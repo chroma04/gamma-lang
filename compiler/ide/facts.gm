@@ -70,10 +70,13 @@ visit_fact :: fn(s: ^const sema.Sema, f: u32, e: ^tir.Expr, facts: ^Facts) needs
     if e.span is source.DUMMY { return }
     // An expression whose type could not be found has no type to show.
     hover := not s.tys.is_error(e.ty) and match e.kind {
-        .Block(_) => .If(_) => .Match(_) => .Loop(_) => .With(_) => .Coerce(_) => .Return(_) => .Break(_) => .Continue(_) => false,
+        .Block(_) => .If(_) => .Match(_) => .Loop(_) => .With(_) => .Coerce(_) => .Return(_) =>
+            .Break(_) => .Continue(_) => false,
         _ => true,
     };
-    if not facts.types.contains(e.span) { facts.types.put(e.span, TypeFact(ty: e.ty, hover: hover)) }
+    if not facts.types.contains(e.span) {
+        facts.types.put(e.span, TypeFact(ty: e.ty, hover: hover))
+    }
     all := facts.all_types.entry(e.span, list(Ty));
     if e.ty not in all.value { all.value.push(e.ty) }
     match e.kind {
@@ -91,7 +94,9 @@ visit_fact :: fn(s: ^const sema.Sema, f: u32, e: ^tir.Expr, facts: ^Facts) needs
         }
         .Call(callee, _) => {
             if .Fn(c) = callee {
-                if not facts.calls.contains(e.span) { facts.calls.put(e.span, sema.generic_of(s, c)) }
+                if not facts.calls.contains(e.span) {
+                    facts.calls.put(e.span, sema.generic_of(s, c))
+                }
             }
         }
         _ => {}
@@ -99,5 +104,7 @@ visit_fact :: fn(s: ^const sema.Sema, f: u32, e: ^tir.Expr, facts: ^Facts) needs
 }
 
 local_ref :: fn(from: Span, l: tir.LocalDecl, facts: ^Facts) needs Alloc {
-    if l.span is not source.DUMMY and not l.name.starts_with("<") { facts.refs.push(Ref(from: from, to: l.span)) }
+    if l.span is not source.DUMMY and not l.name.starts_with("<") {
+        facts.refs.push(Ref(from: from, to: l.span))
+    }
 }

@@ -21,10 +21,10 @@ The pattern is regular: `::` binds immutably and `:=` mutably, with the type fro
 
 ```gamma
 demo :: fn() needs Out {
-    greeting :: "hello";           // immutable, type string
-    count := 0;                    // mutable; the type is inferred from use
-    ratio: f32 = 0.5;              // mutable with an explicit type
-    LIMIT: usize : 4096;           // immutable with an explicit type
+    greeting :: "hello"; // immutable, type string
+    count := 0;          // mutable; the type is inferred from use
+    ratio: f32 = 0.5;    // mutable with an explicit type
+    LIMIT: usize : 4096; // immutable with an explicit type
     count += 1;
     print("{} {} {} {}\n", greeting, count, ratio, LIMIT)
 }
@@ -40,7 +40,7 @@ Function parameters are immutable bindings. If you want to modify a copy, say so
 
 ```gamma
 digits_in :: fn(n: u32) -> u32 {
-    m := n;              // a mutable copy
+    m := n; // a mutable copy
     count: u32 = 0;
     while m > 0 {
         m /= 10;
@@ -74,8 +74,8 @@ This removes a whole class of "which `x` did I mean?" bugs, and it is why you wi
 ```gamma
 ok :: fn(xs: []const i32, ys: []const i32) -> i32 {
     total := 0;
-    for x in xs { total += x }     // `x` goes out of scope with the loop
-    for x in ys { total += x }     // so this `x` is a new binding
+    for x in xs { total += x } // `x` goes out of scope with the loop
+    for x in ys { total += x } // so this `x` is a new binding
     total
 }
 ```
@@ -87,12 +87,15 @@ A local *may* reuse a name from outside the function: a top-level name, an impor
 The literal `---` means "some value, I don't care which". Like `null`, it takes its type from where it stands, and `T(---)` states the type where nothing else does:
 
 ```gamma
-Header :: struct { kind: u8, reserved: u32 }
+Header :: struct {
+    kind: u8,
+    reserved: u32,
+}
 
 demo :: fn() {
-    buf: [256]u8 = ---;                       // to be filled in later
+    buf: [256]u8 = ---; // to be filled in later
     h := Header(kind: 1, reserved: ---);
-    h.reserved = ---;                         // no longer matters
+    h.reserved = ---; // no longer matters
     scratch := u8(---);
     _ = buf;
     _ = h;
@@ -114,8 +117,8 @@ A function that returns a tuple is unpacked with several names on the left:
 divmod :: fn(n, d: u32) -> struct { q: u32, r: u32 } => (n / d, n % d)
 
 use_it :: fn() -> u32 {
-    (q, r) := divmod(17, 5);         // q is 3, r is 2
-    (_, rest) := divmod(100, 7);     // `_` discards one element
+    (q, r) := divmod(17, 5);     // q is 3, r is 2
+    (_, rest) := divmod(100, 7); // `_` discards one element
     q + r + rest
 }
 ```
@@ -130,10 +133,10 @@ Assignment can also be multiple, which makes a swap trivial: `(a, b) = (b, a)`. 
 
 ```gamma
 decimal :: 1_000_000
-hex     :: 0xFF
-octal   :: 0o755
-binary  :: 0b1010_0101
-typed   :: 200u8           // suffixes: u8, i16, u128, usize, isize, ...
+hex :: 0xFF
+octal :: 0o755
+binary :: 0b1010_0101
+typed :: 200u8 // suffixes: u8, i16, u128, usize, isize, ...
 ```
 
 There is no octal-by-accident: a decimal literal may not have a leading `0` (`017` is an error). Underscores may separate digits. An integer literal has an exact, unbounded mathematical value, and it only gets a type when it is used.
@@ -145,12 +148,12 @@ A character literal such as `'a'` is also an *integer literal* whose value is th
 Both sides of the `.` are required, which keeps `1..10` a range and `t.0` a field access:
 
 ```gamma
-pi    :: 3.14159
+pi :: 3.14159
 small :: 1.5e-3
-big   :: 2.5E10
-f32v  :: 1.5f32
-one   :: 1f32              // a float suffix makes a whole number a float
-hexf  :: 0x1p4             // 16.0: hexadecimal floats use a binary exponent `p`
+big :: 2.5E10
+f32v :: 1.5f32
+one :: 1f32   // a float suffix makes a whole number a float
+hexf :: 0x1p4 // 16.0: hexadecimal floats use a binary exponent `p`
 ```
 
 `1.` and `.5` are not float literals. In a hexadecimal literal `f` is a digit, so `0x1f32` is an integer.
@@ -158,13 +161,15 @@ hexf  :: 0x1p4             // 16.0: hexadecimal floats use a binary exponent `p`
 ### Strings
 
 ```gamma
-plain   :: "tab\there, quote \" and newline\n"
+plain :: "tab\there, quote \" and newline\n"
 unicode :: "caf\u{e9}"
-raw     :: `C:\dir\file`          // no escapes
-multi   ::
+raw :: `C:\dir\file` // no escapes
+
+multi ::
     \\first line
     \\second line               // this is text too
-cstr :: c"for C functions"     // a cstring, NUL-terminated
+
+cstr :: c"for C functions" // a cstring, NUL-terminated
 ```
 
 A `string` is a `[]const u8` slice of UTF-8 bytes in read-only static memory. A regular string literal is *not* NUL-terminated; a `c"..."` literal is. A raw string in backticks ends on its line. Longer text starts every line with `\\`: the spaces before `\\` are not part of the string, and every line, the last one included, ends in a newline. A `;`, `,` or `)` after such a string goes on the next line. Adjacent literals are never concatenated, so a missing comma in a list of strings is an error rather than a silent bug.
@@ -175,16 +180,16 @@ Untyped literals get their types by *inference over the whole function*, not fro
 
 ```gamma
 sum_to :: fn(xs: []const u32) -> u32 {
-    total := 0;               // becomes u32: it is returned as u32 and added to u32s
+    total := 0; // becomes u32: it is returned as u32 and added to u32s
     for x in xs { total += x }
     total
 }
 
 index_demo :: fn(items: []const u8) -> usize {
-    count := 0;               // usize: compared with items.len
+    count := 0; // usize: compared with items.len
     while count < items.len { count += 1 }
-    other := 0;               // nothing constrains it: falls back to i32
-    scale := 1.5;             // falls back to f64
+    other := 0;   // nothing constrains it: falls back to i32
+    scale := 1.5; // falls back to f64
     count + 0
 }
 ```
@@ -205,11 +210,11 @@ An immutable binding with no type annotation whose initializer is built only fro
 
 ```gamma
 PAGE :: 4096
-MASK :: PAGE - 1              // 4095
-PI   :: 3.14159265358979323846
-TAU  :: 2 * PI
+MASK :: PAGE - 1 // 4095
+PI :: 3.14159265358979323846
+TAU :: 2 * PI
 
-mask_demo :: fn(addr: u64) -> u64 => addr & MASK    // MASK is u64 here
+mask_demo :: fn(addr: u64) -> u64 => addr & MASK // MASK is u64 here
 ```
 
 `x: u8 = PAGE` is a compile error, because 4096 does not fit. Give the type when you want a fixed one: `MAX: usize : 4096`.
@@ -261,10 +266,10 @@ The same four flavors exist for `-`, `*` and `<<` (`-%`, `*|`, `<<?`, ...), and 
 ```gamma
 overflow_demo :: fn() needs Out {
     x: u8 = 250;
-    a := x +% 10;             // 4
-    b := x +| 10;             // 255
-    c := x +? 10;             // null, of type ?u8
-    d := x +? 10 or 255;    // 255: the fallback type is u8
+    a := x +% 10;        // 4
+    b := x +| 10;        // 255
+    c := x +? 10;        // null, of type ?u8
+    d := x +? 10 or 255; // 255: the fallback type is u8
     print("{} {} {} {}\n", a, b, c, d)
 }
 ```
@@ -307,7 +312,7 @@ Equality is the word `is`; its negation is `is not`. There is no `==` and no `!=
 ```gamma
 check :: fn(x: i32, name: string, v: f64) -> bool {
     if x is 0 { return true }
-    if name is "admin" { return true }       // compares contents, not addresses
+    if name is "admin" { return true } // compares contents, not addresses
     if v is not 1.5 { return false }
     x < 10 and name.len <= 5
 }
@@ -365,15 +370,11 @@ A statement that begins with `if`, `match`, `while`, `for`, `with`, `defer {`, o
 ```gamma
 continuation_demo :: fn(a, b, c: i32, delta: i32) -> i32 {
     total := a
-        + b                            // a line break is only whitespace
+        + b // a line break is only whitespace
         + c;
-    ok := a > 0 and
-        b > 0 and
-        c > 0;
-    step := delta
-        .abs()
-        .min(100);
-    if ok { return total + step }      // no `;` needed after the `}`
+    ok := a > 0 and b > 0 and c > 0;
+    step := delta.abs().min(100);
+    if ok { return total + step } // no `;` needed after the `}`
     total
 }
 ```

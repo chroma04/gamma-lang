@@ -23,7 +23,9 @@ find_loops :: fn(f: ^const Fn, dom: ^const Dom) -> List(Loop) needs Alloc {
         k -= 1;
         h := dom.rpo[k];
         l := Loop(head: h, blocks: list(u32), latches: list(u32));
-        for p in f.blocks[h].preds { if dom.num[p] is not NONE and dom.dominates(h, p) { l.latches.push(p) } }
+        for p in f.blocks[h].preds {
+            if dom.num[p] is not NONE and dom.dominates(h, p) { l.latches.push(p) }
+        }
         if l.latches.len is 0 { continue }
         me := out.len.to(u32);
         work := list(u32);
@@ -37,7 +39,13 @@ find_loops :: fn(f: ^const Fn, dom: ^const Dom) -> List(Loop) needs Alloc {
         seen[h] = me;
         l.blocks.push(h);
         for p in l.latches { add(p) }
-        while b? = work.pop() { if b is not h { for p in f.blocks[b].preds { if dom.num[p] is not NONE { add(p) } } } }
+        while b? = work.pop() {
+            if b is not h {
+                for p in f.blocks[b].preds {
+                    if dom.num[p] is not NONE { add(p) }
+                }
+            }
+        }
         out.push(l)
     }
     depth := make_fill(f.blocks.len, u32(0));
@@ -59,7 +67,9 @@ value_from :: fn(f: ^const Fn, b: u32, k: usize, v: u32, depth: u32 = 0) -> ?i64
     i := &f.ins[v];
     if i.op is .Iconst { return i.imm }
     here := false;
-    for x in f.blocks[b].ins { if x is v { here = true } }
+    for x in f.blocks[b].ins {
+        if x is v { here = true }
+    }
     if not here { return null }
     if i.op is .Phi { return const_of(f, f.pool[i.x + k.to(u32)]) }
     if i.op not in (.Cmp, .Xor, .And, .Or, .Add, .Ext) { return null }
@@ -81,7 +91,15 @@ way_from :: fn(f: ^const Fn, dom: ^const Dom, b: u32, k: usize) -> ?u32 {
     if t.op is .Br and f.ins[t.a].op is .Phi and f.pool[f.ins[t.a].x + k.to(u32)] is t.a {
         // The value that this jump went by the last time, if it is the only way there.
         p := f.blocks[b].preds[k];
-        for s in (t.x, t.n) { if f.blocks[s].preds.len is 1 and dom.num[p] is not NONE and dom.dominates(s, p) and f.blocks[b].ins.items.index_of(t.a) is not null { return s } }
+        for s in (t.x, t.n) {
+            if f.blocks[s].preds.len is 1
+                and dom.num[p] is not NONE
+                and dom.dominates(s, p)
+                and f.blocks[b].ins.items.index_of(t.a) is not null
+            {
+                return s
+            }
+        }
     }
     x := value_from(f, b, k, t.a) or return null;
     match t.op {
@@ -101,7 +119,10 @@ thread_jumps :: fn(f: ^Fn) -> bool needs Alloc {
     // (Most functions have no such jump.)
     some := false;
     for b in f.order {
-        if f.blocks[b].preds.len > 1 and has_phis(f, b) and terminator(f, b).op in (.Br, .BrCmp, .Switch) {
+        if f.blocks[b].preds.len > 1
+            and has_phis(f, b)
+            and terminator(f, b).op in (.Br, .BrCmp, .Switch)
+        {
             some = true;
             break
         }
@@ -113,7 +134,13 @@ thread_jumps :: fn(f: ^Fn) -> bool needs Alloc {
     loops := find_loops(f, &dom);
     for b in dom.rpo {
         xs := f.blocks[b].ins.items;
-        if f.blocks[b].cold or b is f.order[0] or f.blocks[b].preds.len < 2 or f.ins[xs[0]].op is not .Phi { continue }
+        if f.blocks[b].cold
+            or b is f.order[0]
+            or f.blocks[b].preds.len < 2
+            or f.ins[xs[0]].op is not .Phi
+        {
+            continue
+        }
         t := terminator(f, b);
         if t.op not in (.Br, .BrCmp, .Switch) { continue }
         n: usize = 0;
@@ -127,7 +154,9 @@ thread_jumps :: fn(f: ^Fn) -> bool needs Alloc {
         if not ok or n > THREAD_SIZE or c.is_touched([_]u32(b)[..]) { continue }
         // A block that was made here comes before it: `dom` does not know that one.
         fresh := false;
-        for p in f.blocks[b].preds { if usize(p) >= dom.num.len { fresh = true } }
+        for p in f.blocks[b].preds {
+            if usize(p) >= dom.num.len { fresh = true }
+        }
         if fresh { continue }
         // The ways in whose way out is known.
         from := list(u32);
@@ -139,7 +168,9 @@ thread_jumps :: fn(f: ^Fn) -> bool needs Alloc {
             if back { head = true }
             way := way_from(f, &dom, b, k);
             twice := false;
-            for j, q in enumerate(f.blocks[b].preds.items) { if q is p and j is not k { twice = true } }
+            for j, q in enumerate(f.blocks[b].preds.items) {
+                if q is p and j is not k { twice = true }
+            }
             if way is null or twice or p is b {
                 if back { back_all = false }
                 continue
@@ -155,13 +186,17 @@ thread_jumps :: fn(f: ^Fn) -> bool needs Alloc {
             inside: usize = 0;
             for l in loops {
                 if l.head is not b { continue }
-                for_each_target(f, t, fn(s: u32) { if l.blocks.items.index_of(s) is not null { inside += 1 } })
+                for_each_target(f, t, fn(s: u32) {
+                    if l.blocks.items.index_of(s) is not null { inside += 1 }
+                })
             }
             if inside > 1 { continue }
         }
         for s in distinct(to.items) {
             moved := list(u32);
-            for k in 0..from.len { if to[k] is s { moved.push(from[k]) } }
+            for k in 0..from.len {
+                if to[k] is s { moved.push(from[k]) }
+            }
             copy := c.clone_region([_]u32(b)[..], b, moved.items);
             decide(f, copy[0], s)
         }
@@ -174,7 +209,9 @@ thread_jumps :: fn(f: ^Fn) -> bool needs Alloc {
 /// The elements of `xs`, each once.
 distinct :: fn(xs: []const u32) -> []u32 needs Alloc {
     out := list(u32);
-    for x in xs { if out.items.index_of(x) is null { out.push(x) } }
+    for x in xs {
+        if out.items.index_of(x) is null { out.push(x) }
+    }
     out.items
 }
 
@@ -182,11 +219,15 @@ distinct :: fn(xs: []const u32) -> []u32 needs Alloc {
 decide :: fn(f: ^Fn, b: u32, to: u32) needs Alloc {
     t := terminator(f, b)^;
     gone := list(u32);
-    for_each_target(f, &t, fn(s: u32) needs Alloc { if s is not to { gone.push(s) } });
+    for_each_target(f, &t, fn(s: u32) needs Alloc {
+        if s is not to { gone.push(s) }
+    });
     for s in distinct(gone.items) { drop_pred(f, s, b) }
     // Two ways to the same block become one.
     n := 0;
-    for p in f.blocks[to].preds { if p is b { n += 1 } }
+    for p in f.blocks[to].preds {
+        if p is b { n += 1 }
+    }
     while n > 1 {
         drop_last(f, to, b);
         n -= 1
@@ -235,14 +276,21 @@ convert_branches :: fn(f: ^Fn) -> bool needs Alloc {
 /// How many operations the arm `x` of a branch does before it goes on to where the arms meet.
 /// `null` if it cannot be done always.
 arm_cost :: fn(f: ^const Fn, x: u32) -> ?usize {
-    if f.blocks[x].preds.len is not 1 or f.blocks[x].cold or terminator(f, x).op is not .Jmp { return null }
+    if f.blocks[x].preds.len is not 1 or f.blocks[x].cold or terminator(f, x).op is not .Jmp {
+        return null
+    }
     n: usize = 0;
     xs := f.blocks[x].ins.items;
     for v in xs[..xs.len - 1] {
         i := &f.ins[v];
         if i.op is .Line { continue }
-        if not is_pure(i.op) or is_float_val(i) or i.op in (.MulHiU, .MulHiS, .TlsAddr) { return null }
-        n += if i.op is .Mul and not (i.b is NONE and i.imm in (3, 5, 9)) => usize(2) else if is_remat(i) or i.op is .Copy => usize(0) else usize(1)
+        if not is_pure(i.op) or is_float_val(i) or i.op in (.MulHiU, .MulHiS, .TlsAddr) {
+            return null
+        }
+        n +=
+            if i.op is .Mul and not (i.b is NONE and i.imm in (3, 5, 9)) => usize(2)
+            else if is_remat(i) or i.op is .Copy => usize(0)
+            else usize(1)
     }
     n
 }
@@ -274,14 +322,20 @@ convert_branch :: fn(f: ^Fn, dom: ^const Dom, b: u32) -> bool needs Alloc {
         meet = t.x;
         from_y = t.n;
         cost = y?
-    } else { return false }
+    } else {
+        return false
+    }
     if cost > CONVERT_SIZE or meet is b or meet is from_x or meet is from_y { return false }
     ps := f.blocks[meet].preds.items;
     kx := ps.index_of(from_x) or return false;
     ky := ps.index_of(from_y) or return false;
     // Not where the next jump goes by a value that is known at the end of an arm (`thread_jumps`).
     next := terminator(f, meet);
-    if next.op in (.Br, .BrCmp, .Switch) and (way_from(f, dom, meet, kx) is not null or way_from(f, dom, meet, ky) is not null) { return false }
+    if next.op in (.Br, .BrCmp, .Switch)
+        and (way_from(f, dom, meet, kx) is not null or way_from(f, dom, meet, ky) is not null)
+    {
+        return false
+    }
     // One or two values may differ, integers.
     n: usize = 0;
     for v in f.blocks[meet].ins {

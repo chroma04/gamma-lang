@@ -20,6 +20,7 @@ H :: 10
 /// Neighbor offsets. Adding `W - 1` and taking the remainder is "minus one" on a torus
 /// without any signed arithmetic.
 DX :: [3]usize(W - 1, 0, 1)
+
 DY :: [3]usize(H - 1, 0, 1)
 
 @static_assert(W >= 3 and H >= 3, "the torus needs at least 3 rows and columns")
@@ -49,9 +50,7 @@ RULE :: rule_table("B3/S23")
 GLIDER :: ".#.\n..#\n###"
 BLINKER :: "###"
 
-Grid :: struct {
-    cells: [H][W]bool,
-}
+Grid :: struct { cells: [H][W]bool }
 
 empty :: fn() -> Grid => Grid(cells: [H][W]bool(..[W]bool(..false)))
 
@@ -144,7 +143,7 @@ main :: fn() -> u8 needs Out + Err + Fs + Alloc + Env {
 }
 
 test "rule table is Conway's" {
-    expect(RULE[0][3]);           // birth with three neighbors
+    expect(RULE[0][3]); // birth with three neighbors
     expect(not RULE[0][2]);
     expect(RULE[1][2] and RULE[1][3]);
     expect(not RULE[1][1] and not RULE[1][4])

@@ -13,15 +13,39 @@ str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
     out.push(kit.Test(name: "reports_each_rule_by_name", run: reports_each_rule_by_name));
-    out.push(kit.Test(name: "fix_applies_every_fix_and_keeps_the_program_working", run: fix_applies_every_fix));
-    out.push(kit.Test(name: "fix_declares_the_contracts_a_body_implies", run: fix_declares_contracts));
-    out.push(kit.Test(name: "collapsible_else_if_fix_keeps_multi_line_raw_strings", run: collapsible_else_if_fix_keeps_raw_strings));
-    out.push(kit.Test(name: "style_fixes_write_the_short_forms", run: style_fixes_write_the_short_forms));
-    out.push(kit.Test(name: "fix_leaves_out_fixes_that_break_the_program", run: fix_leaves_out_fixes_that_break_the_program));
+    out.push(kit.Test(
+        name: "fix_applies_every_fix_and_keeps_the_program_working",
+        run: fix_applies_every_fix,
+    ));
+    out.push(kit.Test(
+        name: "fix_declares_the_contracts_a_body_implies",
+        run: fix_declares_contracts,
+    ));
+    out.push(kit.Test(
+        name: "collapsible_else_if_fix_keeps_multi_line_raw_strings",
+        run: collapsible_else_if_fix_keeps_raw_strings,
+    ));
+    out.push(kit.Test(
+        name: "style_fixes_write_the_short_forms",
+        run: style_fixes_write_the_short_forms,
+    ));
+    out.push(kit.Test(
+        name: "fix_leaves_out_fixes_that_break_the_program",
+        run: fix_leaves_out_fixes_that_break_the_program,
+    ));
     out.push(kit.Test(name: "deny_fails_the_command", run: deny_fails_the_command));
-    out.push(kit.Test(name: "a_program_that_does_not_compile_gets_its_errors", run: a_program_that_does_not_compile_gets_its_errors));
-    out.push(kit.Test(name: "manifest_lint_table_sets_levels", run: manifest_lint_table_sets_levels));
-    out.push(kit.Test(name: "allow_attribute_silences_a_declaration", run: allow_attribute_silences_a_declaration));
+    out.push(kit.Test(
+        name: "a_program_that_does_not_compile_gets_its_errors",
+        run: a_program_that_does_not_compile_gets_its_errors,
+    ));
+    out.push(kit.Test(
+        name: "manifest_lint_table_sets_levels",
+        run: manifest_lint_table_sets_levels,
+    ));
+    out.push(kit.Test(
+        name: "allow_attribute_silences_a_declaration",
+        run: allow_attribute_silences_a_declaration,
+    ));
     out.push(kit.Test(name: "json_output_names_the_rule", run: json_output_names_the_rule));
     out.push(kit.Test(name: "rules_lists_every_rule", run: rules_lists_every_rule));
     // Every module of the standard library, every example program, and the compiler, this
@@ -38,7 +62,11 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
     }
     inputs.items.sort();
     for input in inputs {
-        out.push(kit.Test(name: str.format("library_and_examples_lint_clean/{}", input), run: library_and_examples_lint_clean, param: input))
+        out.push(kit.Test(
+            name: str.format("library_and_examples_lint_clean/{}", input),
+            run: library_and_examples_lint_clean,
+            param: input,
+        ))
     }
 }
 
@@ -61,7 +89,8 @@ modules :: fn(cfg: ^const kit.Config, rel: string, out: ^List(string)) needs All
 }
 
 /// Runs `gamma` with `args` in `dir`.
-run_in :: fn(t: ^kit.T, dir: string, args: []const string) -> kit.Fail!kit.Output needs kit.Run => t.run(t.gamma_in(dir, args))
+run_in :: fn(t: ^kit.T, dir: string, args: []const string) -> kit.Fail!kit.Output needs kit.Run =>
+    t.run(t.gamma_in(dir, args))
 
 /// A program with warnings of several rules, each with a fix.
 MESSY ::
@@ -95,8 +124,16 @@ reports_each_rule_by_name :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.write(kit.join(d, "main.gm"), MESSY);
     out := try run_in(t, d, [_]string("lint", "main.gm"));
     try t.check(out.success(), "warnings alone do not fail: {}", out.err);
-    for rule in [_]string("unused-import", "unused-variable", "bool-comparison", "collapsible-else-if", "double-negation") {
-        try t.check(str.contains(out.err, str.format("warning[{}]", rule)), "no {} in:\n{}", rule, out.err)
+    for rule in [_]string(
+        "unused-import", "unused-variable", "bool-comparison", "collapsible-else-if",
+        "double-negation",
+    ) {
+        try t.check(
+            str.contains(out.err, str.format("warning[{}]", rule)),
+            "no {} in:\n{}",
+            rule,
+            out.err,
+        )
     }
     try t.expect_contains("the summary", out.err, "gamma lint: 6 warnings")
 }
@@ -127,7 +164,12 @@ fix_declares_contracts :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.write(main_gm, src);
     quiet := try run_in(t, d, [_]string("lint", "main.gm"));
     try t.check(quiet.success() and quiet.err.len is 0, "off by default: {}", quiet.err);
-    out := try run_in(t, d, [_]string("lint", "--warn=missing-invalidates,missing-tied", "--fix", "main.gm"));
+    out := try run_in(t, d, [_]string(
+        "lint",
+        "--warn=missing-invalidates,missing-tied",
+        "--fix",
+        "main.gm",
+    ));
     try t.expect_contains("stderr", out.err, "gamma: applied 2 fixes in 1 file");
     want := "pub Stack :: struct { items: List(i32) }\n\n/// Adds `x` on top.\n#invalidates(s)\npub push_on :: fn(s: ^Stack, x: i32) needs Alloc { s.items.push(x) }\n\n/// The top element.\n#tied(s)\npub top_ptr :: fn(s: ^Stack) -> ^i32 => &s.items[s.items.len - 1]\n\nmain :: fn() needs Alloc {\n    s := Stack(items: list(i32));\n    defer s.items.deinit();\n    push_on(&s, 1);\n    top_ptr(&s)^ = 2\n}\n";
     try t.expect_text("the fixed program", want, try t.read(main_gm));
@@ -252,8 +294,16 @@ fix_leaves_out_fixes_that_break_the_program :: fn(t: ^kit.T) -> kit.Fail!() need
     try t.write(main_gm, src);
     out := try run_in(t, d, [_]string("lint", "--fix", "--warn=prefer-immutable", "main.gm"));
     try t.check(out.success(), "{}", out.err);
-    try t.expect_text("the program", str.replace_alloc(src, "unused := r", "_ = r"), try t.read(main_gm));
-    try t.expect_contains("stderr", out.err, "1 lint fix left the program failing to compile, so it was not applied");
+    try t.expect_text(
+        "the program",
+        str.replace_alloc(src, "unused := r", "_ = r"),
+        try t.read(main_gm),
+    );
+    try t.expect_contains(
+        "stderr",
+        out.err,
+        "1 lint fix left the program failing to compile, so it was not applied",
+    );
     try t.expect_contains("stderr", out.err, "applied 1 fix in 1 file");
     try t.expect_contains("stderr", out.err, "warning[prefer-immutable]")
 }
@@ -281,13 +331,20 @@ a_program_that_does_not_compile_gets_its_errors :: fn(t: ^kit.T) -> kit.Fail!() 
     try t.write(kit.join(d, "main.gm"), "main :: fn() {\n    unused := 5;\n    x: i32 = true\n}\n");
     out := try run_in(t, d, [_]string("lint", "main.gm"));
     try t.check(not out.success(), "a program that does not compile passed");
-    try t.check(str.contains(out.err, "error") and not str.contains(out.err, "warning["), "{}", out.err)
+    try t.check(
+        str.contains(out.err, "error") and not str.contains(out.err, "warning["),
+        "{}",
+        out.err,
+    )
 }
 
 manifest_lint_table_sets_levels :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     d := try t.scratch(t.name);
     manifest := kit.join(d, "gamma.toml");
-    try t.write(manifest, "[package]\nname = \"tidy\"\nversion = \"0.1.0\"\n\n[lint]\nunused-variable = \"allow\"\nbool-comparison = \"deny\"\n");
+    try t.write(
+        manifest,
+        "[package]\nname = \"tidy\"\nversion = \"0.1.0\"\n\n[lint]\nunused-variable = \"allow\"\nbool-comparison = \"deny\"\n",
+    );
     try t.write(kit.join(d, "main.gm"), MESSY);
     out := try run_in(t, d, [_]string("lint", "."));
     try t.check(not out.success(), "a rule at `deny` did not fail the command");
@@ -298,7 +355,10 @@ manifest_lint_table_sets_levels :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(warn.success(), "{}", warn.err);
     try t.expect_contains("stderr", warn.err, "warning[bool-comparison]");
 
-    try t.write(manifest, "[package]\nname = \"tidy\"\nversion = \"0.1.0\"\n\n[lint]\nunused-thing = \"allow\"\n");
+    try t.write(
+        manifest,
+        "[package]\nname = \"tidy\"\nversion = \"0.1.0\"\n\n[lint]\nunused-thing = \"allow\"\n",
+    );
     bad := try run_in(t, d, [_]string("lint", "."));
     try t.check(not bad.success() and str.contains(bad.err, "unused-thing"), "{}", bad.err)
 }
@@ -348,7 +408,11 @@ json_output_names_the_rule :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if c? = json.get(diag, "code") {
             if .String(_) = c { code_is_string = true }
         }
-        try t.check(member_is(diag, "severity", "warning") and code_is_string, "not a warning with a code:\n{}", out.err)
+        try t.check(
+            member_is(diag, "severity", "warning") and code_is_string,
+            "not a warning with a code:\n{}",
+            out.err,
+        )
     }
     found := false;
     for diag in diags {
@@ -372,11 +436,19 @@ rules_lists_every_rule :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     unused_variable_warns := false;
     for line in str.lines(out.out) {
         count += 1;
-        if str.strip_prefix(line, "prefer-immutable") is not null and str.contains(line, "allow") { prefer_immutable_allowed = true }
-        if str.strip_prefix(line, "unused-variable") is not null and str.contains(line, "warn") { unused_variable_warns = true }
+        if str.strip_prefix(line, "prefer-immutable") is not null and str.contains(line, "allow") {
+            prefer_immutable_allowed = true
+        }
+        if str.strip_prefix(line, "unused-variable") is not null and str.contains(line, "warn") {
+            unused_variable_warns = true
+        }
     }
     try t.check(count is rules.RULES.len, "{} rules listed, {} exist", count, rules.RULES.len);
-    try t.check(prefer_immutable_allowed, "prefer-immutable is not listed as allowed:\n{}", out.out);
+    try t.check(
+        prefer_immutable_allowed,
+        "prefer-immutable is not listed as allowed:\n{}",
+        out.out,
+    );
     try t.check(unused_variable_warns, "unused-variable is not listed as a warning:\n{}", out.out)
 }
 

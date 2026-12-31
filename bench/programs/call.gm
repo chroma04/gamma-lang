@@ -3,8 +3,6 @@ bump :: fn(n: i64) -> i64 => n + 1
 
 main :: fn() needs Out {
     s: i64 = 0;
-    for i in 0..200000 {
-        s = bump(i)
-    }
+    for i in 0..200000 { s = bump(i) }
     print("{}\n", s)
 }

@@ -61,7 +61,14 @@ Printer :: struct {
 print_ops :: fn(p: ^Fmt) -> List(u8) needs Alloc {
     borders := list(?Border);
     for _ in 0..usize(p.lists) + 1 { borders.push(null) }
-    w := Printer(ops: p.ops.items, groups: p.groups.items, out: list(u8), patches: list(Patch), tails: list(Tail), borders: borders.items);
+    w := Printer(
+        ops: p.ops.items,
+        groups: p.groups.items,
+        out: list(u8),
+        patches: list(Patch),
+        tails: list(Tail),
+        borders: borders.items,
+    );
     if p.src.starts_with(BOM) { w.out.extend(BOM) }
     for i in 0..w.ops.len { w.step(i) }
     if not w.empty { w.newline(false) }
@@ -83,7 +90,11 @@ step :: fn(w: ^Printer, i: usize) needs Alloc {
             w.text(o.text, false);
             w.ended = true
         }
-        .Line => .LineIf => if w.groups[arg].mode is .Broken { w.newline(o.blank) } else if o.space { w.space() }
+        .Line => .LineIf => if w.groups[arg].mode is .Broken {
+            w.newline(o.blank)
+        } else if o.space {
+            w.space()
+        }
         .Fill => {
             if w.groups[arg].mode is .Broken and (o.blank or not w.item_fits(i)) {
                 w.newline(o.blank)
@@ -150,7 +161,9 @@ newline :: fn(w: ^Printer, blank: bool) needs Alloc {
 /// A comment at the end of the line.
 comment :: fn(w: ^Printer, s: string) needs Alloc {
     if not w.empty and not w.ended {
-        if t? = w.tails.last() and (t.line + 1 is not w.line or t.indent is not w.indent) { w.align_tails() }
+        if t? = w.tails.last() and (t.line + 1 is not w.line or t.indent is not w.indent) {
+            w.align_tails()
+        }
         w.tails.push(Tail(at: w.out.len, column: w.column, line: w.line, indent: w.indent));
         w.space()
     }
@@ -205,12 +218,19 @@ edge :: fn(w: ^Printer, id: usize, blank, end: bool) needs Alloc {
     several := false;
     if b? = w.borders[id] {
         several = w.line > b.line;
-        if not b.blank and b.at > 0 and (several or b.several) { w.patches.push(Patch(at: b.at, text: .Line)) }
+        if not b.blank and b.at > 0 and (several or b.several) {
+            w.patches.push(Patch(at: b.at, text: .Line))
+        }
     }
     if end { return }
     first := w.borders[id] is null;
     if not first { w.newline(blank) }
-    w.borders[id] = Border(at: if first => 0 else w.out.len, line: w.line, blank: blank, several: several)
+    w.borders[id] = Border(
+        at: if first => 0 else w.out.len,
+        line: w.line,
+        blank: blank,
+        several: several,
+    )
 }
 
 /// The text with everything added that was decided after it was written.
@@ -277,7 +297,13 @@ fits :: fn(w: ^const Printer, g, from, column: usize, broken: usize) -> bool {
                 x := &w.groups[usize(o.arg)];
                 if x.mode is .Broken or x.forced or usize(o.arg) is broken { return true }
                 // A group after this one can break its line.
-                if i > end and x.mode is .Undecided and x.policy is not .Hug and o.kind is not .LineIf { return true }
+                if i > end
+                    and x.mode is .Undecided
+                    and x.policy is not .Hug
+                    and o.kind is not .LineIf
+                {
+                    return true
+                }
                 if o.space { used += 1 }
             }
             .Hard => .Edge => .EdgeEnd => .Comment => .Verbatim => return true,

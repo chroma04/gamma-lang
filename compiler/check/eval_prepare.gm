@@ -34,7 +34,10 @@ prepare :: fn(s: ^Sema, e: ^Expr) -> bool needs Load {
         if p? = param {
             .ValueParam(id) = p.kind else return false;
             // Generic bodies are checked once, so their parameters have no value yet.
-            s.error(p.span, str.format("`{}` is a compile-time parameter, whose value is not known here (§16.5)", s.tys.param_name(id)));
+            s.error(p.span, str.format(
+                "`{}` is a compile-time parameter, whose value is not known here (§16.5)",
+                s.tys.param_name(id),
+            ));
             return false
         }
         for c in consts {
@@ -82,7 +85,10 @@ ensure_body :: fn(s: ^Sema, f: u32, span: source.Span) -> bool needs Load {
     }
     if check_pending_clause(s, f) { return true }
     if s.checking.items.index_of(f) is not null {
-        s.error(span, str.format("this compile-time evaluation calls `{}`, which depends on it; the cycle cannot be evaluated", sig.name));
+        s.error(span, str.format(
+            "this compile-time evaluation calls `{}`, which depends on it; the cycle cannot be evaluated",
+            sig.name,
+        ));
         return false
     }
     def := s.defs[f];
@@ -90,6 +96,9 @@ ensure_body :: fn(s: ^Sema, f: u32, span: source.Span) -> bool needs Load {
     if def.kind is .Named and not def.nested { return true }
     // A nested function or literal of the function being checked gets its body when that
     // function is finished.
-    s.error(span, str.format("this compile-time evaluation calls `{}`, which is nested in the function being checked; it cannot run before that function is complete", sig.name));
+    s.error(span, str.format(
+        "this compile-time evaluation calls `{}`, which is nested in the function being checked; it cannot run before that function is complete",
+        sig.name,
+    ));
     false
 }

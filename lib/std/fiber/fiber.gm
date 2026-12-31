@@ -10,7 +10,7 @@
 //!
 //! worker :: fn(c: ^Counter) needs fiber.Sched {
 //!     c.ticks += 1;
-//!     fiber.Sched.yield_now();              // let the other tasks run
+//!     fiber.Sched.yield_now(); // let the other tasks run
 //!     c.ticks += 1
 //! }
 //!
@@ -23,10 +23,10 @@
 //!     b := Counter(ticks: 0);
 //!     s := fiber.scheduler();
 //!     defer s.deinit();
-//!     with &s on stacks[0..STACK] {         // the code under `with` needs a stack too
+//!     with &s on stacks[0..STACK] { // the code under `with` needs a stack too
 //!         fiber.spawn(worker, &a, stacks[STACK..2 * STACK]);
 //!         fiber.spawn(worker, &b, stacks[2 * STACK..]);
-//!         fiber.Sched.join()                // returns once both tasks have exited
+//!         fiber.Sched.join() // returns once both tasks have exited
 //!     }
 //!     expect_eq(a.ticks + b.ticks, 4)
 //! }
@@ -63,7 +63,7 @@
 //! Job :: struct { done: bool }
 //!
 //! napper :: fn(j: ^Job) needs fiber.Sched(Clock) + Clock {
-//!     fiber.sleep(time.ms(10));           // `E` comes from the caller's `Sched(Clock)`
+//!     fiber.sleep(time.ms(10)); // `E` comes from the caller's `Sched(Clock)`
 //!     j.done = true
 //! }
 //!
@@ -73,7 +73,7 @@
 //!     stacks := make(u8, 2 * STACK);
 //!     defer free(stacks);
 //!     job := Job(done: false);
-//!     s := fiber.scheduler(Clock);        // tasks that sleep need `Clock` in `E`
+//!     s := fiber.scheduler(Clock); // tasks that sleep need `Clock` in `E`
 //!     defer s.deinit();
 //!     with &s on stacks[0..STACK] {
 //!         fiber.spawn(napper, &job, stacks[STACK..]);
@@ -207,7 +207,8 @@ pub scheduler :: fn(E: effects) -> Scheduler(E) needs Alloc => Scheduler(E)(
     seq: 0,
     woken: null,
     joiner: null,
-    live: 0)
+    live: 0,
+)
 
 /// Frees the scheduler's queues. All tasks must have ended.
 #invalidates(s)
@@ -253,7 +254,9 @@ sleep_in :: fn(E: effects, s: ^Scheduler(E), deadline: Instant, k: cont(bool)) {
     }
     if fresh { s.seq += 1 }
     s.woken = null;
-    with trapping(s.sleepers.allocator()) { s.sleepers.push(Sleeper(deadline: deadline, seq: seq, k: k)) }
+    with trapping(s.sleepers.allocator()) {
+        s.sleepers.push(Sleeper(deadline: deadline, seq: seq, k: k))
+    }
     if s.credit is 0 { s.credit = s.ready.len() }
 }
 
@@ -330,7 +333,13 @@ entry :: fn(E: effects, p: rawptr) -> never needs Sched(E) + E {
 /// Starts a task calling `f(arg)` on `stack`, to run once the current task gives way. The
 /// task ends when `f` returns. A little of `stack` (up to 48 bytes) holds the task's
 /// start-up data, so the stack should be a bit larger than the task needs.
-pub spawn :: fn(T: type, E: effects, f: ^fn(arg: ^T) needs Sched(E) + E, arg: ^T, stack: []u8) needs Sched(E) {
+pub spawn :: fn(
+    T: type,
+    E: effects,
+    f: ^fn(arg: ^T) needs Sched(E) + E,
+    arg: ^T,
+    stack: []u8,
+) needs Sched(E) {
     off := stack.ptr.align_offset(16);
     start := stack[off..off + 32].ptr.cast(^Start(E));
     start^ = Start(E)(f: f.cast(^fn(arg: rawptr) needs Sched(E) + E), arg: arg.cast(rawptr));

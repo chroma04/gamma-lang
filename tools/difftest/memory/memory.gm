@@ -29,22 +29,32 @@ str :: import "std/str"
 
 /// Slice locals `s0`..`s2` (`[]i64`), then element pointers `e0`, `e1` (`^i64`).
 NS :: 3
+
 NE :: 2
 NV :: NS + NE
+
 /// Statements, and so anchors made by statements, are fewer than this.
 MAX_IDS :: 100
+
 /// Anchor bits of the memory owned by the list `l0`, and of the regions of the arenas.
 OWN_LIST :: u128(1) << 120
+
 OWN_ARENA :: [_]u128(1 << 121, 1 << 122)
+
 /// Anchor bits of the pointer stored in `r0.buf`, and of the memory owned by `r0`.
 STORED :: u128(1) << 123
+
 OWN_REC :: u128(1) << 124
+
 /// The anchors that a change of what places own takes away.
 OWNED :: OWN_LIST | OWN_ARENA[0] | OWN_ARENA[1] | STORED | OWN_REC
+
 /// The anchors that freeing a value with them does not kill: any block of the owner's.
 REGIONS :: OWNED & ~STORED
+
 /// More than the allocators installed one inside another.
 MAX_WITHS :: 5
+
 /// Loop counts the simulation runs with.
 COUNTS :: 3
 
@@ -168,7 +178,17 @@ Gen :: struct {
 new_stmt :: fn(g: ^Gen, kind: Kind) -> Stmt {
     id := g.ids;
     g.ids += 1;
-    Stmt(kind: kind, id: id, a: 0, b: 0, k: 0, neg: false, decl: false, body: empty_slice(Stmt), els: empty_slice(Stmt))
+    Stmt(
+        kind: kind,
+        id: id,
+        a: 0,
+        b: 0,
+        k: 0,
+        neg: false,
+        decl: false,
+        body: empty_slice(Stmt),
+        els: empty_slice(Stmt),
+    )
 }
 
 slice_local :: fn(g: ^Gen) -> usize => g.rng.below(NS)
@@ -180,7 +200,11 @@ other :: fn(g: ^Gen, x: usize) -> usize {
     NS + (x - NS + 1 + g.rng.below(NE - 1)) % NE
 }
 
-LEAVES :: [_]Kind(.Make, .CopyS, .SliceS, .ElemS, .ElemL, .CopyE, .Free, .ReadS, .WriteS, .LenS, .ReadE, .WriteE, .Push, .Deinit, .Touch, .Head, .LoadR, .StoreR, .SetR, .FreeR, .ReadR, .ViewR, .Renew, .Stop)
+LEAVES :: [_]Kind(
+    .Make, .CopyS, .SliceS, .ElemS, .ElemL, .CopyE, .Free, .ReadS, .WriteS, .LenS, .ReadE, .WriteE,
+    .Push, .Deinit, .Touch, .Head, .LoadR, .StoreR, .SetR, .FreeR, .ReadR, .ViewR, .Renew, .Stop,
+)
+
 LEAF_WEIGHTS :: [_]usize(12, 7, 5, 8, 6, 4, 12, 10, 5, 3, 8, 4, 6, 5, 2, 4, 7, 5, 2, 4, 2, 6, 5, 9)
 
 /// A statement without a body. In the body of a `with` it is one that allocation under
@@ -397,7 +421,8 @@ print_stmt :: fn(p: ^Printer, s: ^const Stmt, level: usize) needs Alloc {
             p.out.write("{}}}\n", ind)
         }
         .With => {
-            if s.a is HEAP => p.out.write("{}with h0 {{\n", ind) else p.out.write("{}with a{}.allocator() {{\n", ind, s.a);
+            if s.a is HEAP => p.out.write("{}with h0 {{\n", ind)
+            else p.out.write("{}with a{}.allocator() {{\n", ind, s.a);
             p.print_block(s.body, level + 1);
             p.out.write("{}}}\n", ind)
         }
@@ -426,7 +451,13 @@ cuts :: fn(body: []const Stmt, id: usize, keep: []const bool) -> bool {
 }
 
 /// The function `name`, after `prefix` (whose lines count).
-print_function :: fn(prefix: string, name: string, body: []const Stmt, keep: []const bool, ids: usize) -> struct { text: string, lines: []u32 } needs Alloc {
+print_function :: fn(
+    prefix: string,
+    name: string,
+    body: []const Stmt,
+    keep: []const bool,
+    ids: usize,
+) -> struct { text: string, lines: []u32 } needs Alloc {
     p := Printer(out: list(u8), keep: keep, lines: make_fill(ids, u32(0)));
     p.out.extend(prefix);
     p.out.write("{} :: fn(c0: bool, c1: bool, n: usize) needs Alloc + Out {{\n", name);
@@ -497,7 +528,9 @@ weaken :: fn(st: Abs, body: []const Stmt, keep: []const bool) -> Abs {
 assigned :: fn(st: ^Abs, body: []const Stmt, keep: []const bool) {
     for s in body {
         if not keep[s.id] { continue }
-        if s.kind in (.Make, .CopyS, .SliceS, .ElemS, .ElemL, .CopyE, .Head, .LoadR, .ViewR) { st.assign(s.a, 0) }
+        if s.kind in (.Make, .CopyS, .SliceS, .ElemS, .ElemL, .CopyE, .Head, .LoadR, .ViewR) {
+            st.assign(s.a, 0)
+        }
         assigned(st, s.body, keep);
         assigned(st, s.els, keep)
     }
@@ -509,7 +542,8 @@ use :: fn(m: ^Model, st: ^const Abs, x: usize, id: usize) {
 
 /// The anchors a local gets from the value of `x` assigned at statement `id`: those of
 /// `x`, or, if it has none, the value is its own anchor.
-anchors_of :: fn(st: ^const Abs, x: usize, id: usize) -> u128 => if st.anchors[x] is 0 => token(id) else st.anchors[x]
+anchors_of :: fn(st: ^const Abs, x: usize, id: usize) -> u128 =>
+    if st.anchors[x] is 0 => token(id) else st.anchors[x]
 
 assign :: fn(st: ^Abs, x: usize, anchors: u128) {
     st.anchors[x] = anchors;
@@ -522,11 +556,7 @@ model_block :: fn(m: ^Model, body: []const Stmt, entry: Abs, withs: usize) -> Ab
     for i in 0..body.len {
         s := &body[i];
         if not m.keep[s.id] { continue }
-        if s.kind is .Defer {
-            defers.push(i)
-        } else {
-            st = m.model_stmt(s, st, withs)
-        }
+        if s.kind is .Defer { defers.push(i) } else { st = m.model_stmt(s, st, withs) }
     }
     // Deferred frees run at the end of the block, the last registered first.
     for j in 0..defers.len {
@@ -625,7 +655,12 @@ Block :: struct {
 
 /// Where a statement goes on: after it, or, because a clause ran, after the `Exit` with
 /// this id, or with the next iteration or after the end of the loop with this id.
-Flow :: enum { Next, Left(usize), Continue(usize), Break(usize) }
+Flow :: enum {
+    Next,
+    Left(usize),
+    Continue(usize),
+    Break(usize),
+}
 
 Sim :: struct {
     vals: [NV]Val,
@@ -773,7 +808,9 @@ sim_stmt :: fn(s: ^Sim, st: ^const Stmt, from: usize) -> Flow needs Alloc {
             }
         }
         .Defer => {}
-        .If => return if s.c[st.a] is not st.neg => s.sim_block(st.body, from) else s.sim_block(st.els, from),
+        .If =>
+            return if s.c[st.a] is not st.neg => s.sim_block(st.body, from)
+                else s.sim_block(st.els, from),
         .For => {
             for _ in 0..s.n {
                 flow := s.sim_block(st.body, from);
@@ -795,7 +832,13 @@ sim_stmt :: fn(s: ^Sim, st: ^const Stmt, from: usize) -> Flow needs Alloc {
 
 /// Runs the statements `keep` selects for every value of the parameters, counting into
 /// `runs`, `dead` and `bad_free`.
-simulate :: fn(body: []const Stmt, keep: []const bool, runs: []u32, dead: []u32, bad_free: []bool) needs Alloc {
+simulate :: fn(
+    body: []const Stmt,
+    keep: []const bool,
+    runs: []u32,
+    dead: []u32,
+    bad_free: []bool,
+) needs Alloc {
     runs.fill(0);
     dead.fill(0);
     bad_free.fill(false);
@@ -910,7 +953,10 @@ pub generate :: fn(seed: u64) -> Case needs Alloc {
         if not rejected { break }
     }
     run := print_function("", "mem_fn", body, keep, ids);
-    call := str.format("mem_fn({}, {}, {})", g.rng.chance(50), g.rng.chance(50), g.rng.below(COUNTS));
+    call := str.format(
+        "mem_fn({}, {}, {})",
+        g.rng.chance(50), g.rng.chance(50), g.rng.below(COUNTS),
+    );
     Case(
         oracle: oracle.text,
         lines: oracle.lines,
@@ -929,7 +975,9 @@ pub generate :: fn(seed: u64) -> Case needs Alloc {
 pub verdict :: fn(c: ^const Case, reported: []const u32) -> ?string needs Alloc {
     out := list(u8);
     for line in reported {
-        if line not in c.lines { out.write("line {}: an error where no statement uses a local\n", line) }
+        if line not in c.lines {
+            out.write("line {}: an error where no statement uses a local\n", line)
+        }
     }
     for id in 0..c.lines.len {
         line := c.lines[id];
@@ -937,12 +985,28 @@ pub verdict :: fn(c: ^const Case, reported: []const u32) -> ?string needs Alloc 
         rep := line in reported;
         exp := c.expected[id];
         live := c.runs[id] - c.dead[id];
-        if rep and not exp { out.write("line {}: rejected, but the rules of §15.6 do not reject it\n", line) }
-        if exp and not rep { out.write("line {}: not rejected, but the rules of §15.6 reject it\n", line) }
-        if rep and live > 0 { out.write("line {}: rejected, but {} of its {} runs use live memory\n", line, live, c.runs[id]) }
-        if exp and live > 0 and not rep { out.write("line {}: the rules of §15.6 reject it, but {} of its {} runs use live memory\n", line, live, c.runs[id]) }
+        if rep and not exp {
+            out.write("line {}: rejected, but the rules of §15.6 do not reject it\n", line)
+        }
+        if exp and not rep {
+            out.write("line {}: not rejected, but the rules of §15.6 reject it\n", line)
+        }
+        if rep and live > 0 {
+            out.write(
+                "line {}: rejected, but {} of its {} runs use live memory\n",
+                line, live, c.runs[id],
+            )
+        }
+        if exp and live > 0 and not rep {
+            out.write(
+                "line {}: the rules of §15.6 reject it, but {} of its {} runs use live memory\n",
+                line, live, c.runs[id],
+            )
+        }
     }
-    if c.rejects_good { out.extend("the rules of §15.6 reject a correct function: this one without the statements that use ended memory\n") }
+    if c.rejects_good {
+        out.extend("the rules of §15.6 reject a correct function: this one without the statements that use ended memory\n")
+    }
     if out.len is 0 { return null }
     string(out.items)
 }

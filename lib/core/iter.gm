@@ -140,11 +140,7 @@ pub runes :: fn(s: string) needs Yield(rune) {
             hi = 0xbf;
             k += 1
         }
-        if k > n {
-            yield(c)
-        } else {
-            yield(0xfffd)
-        }
+        if k > n { yield(c) } else { yield(0xfffd) }
         i += k
     }
 }

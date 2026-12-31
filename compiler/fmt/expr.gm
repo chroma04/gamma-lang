@@ -69,7 +69,9 @@ expr :: fn(p: ^Fmt) -> Shape needs Alloc {
         shape = .Chain;
         braces := p.kind(1) is .Punct(.LBrace) and not p.no_brace;
         // The braces of `a or { … }` and `a or e => { … }` stay on the line of `a`.
-        captures := not p.no_brace and p.kind(2) is .Punct(.FatArrow) and p.kind(3) is .Punct(.LBrace);
+        captures := not p.no_brace
+            and p.kind(2) is .Punct(.FatArrow)
+            and p.kind(3) is .Punct(.LBrace);
         if not braces and not captures {
             p.line(g);
             breaks = true
@@ -79,7 +81,10 @@ expr :: fn(p: ^Fmt) -> Shape needs Alloc {
             if p.arms_ahead() { p.arms() } else { p.block() }
             continue
         }
-        if not p.no_brace and p.kind(1) is .Punct(.FatArrow) and p.kind() in (.Ident(_), .Underscore) {
+        if not p.no_brace
+            and p.kind(1) is .Punct(.FatArrow)
+            and p.kind() in (.Ident(_), .Underscore)
+        {
             p.tok();
             p.tok();
             _ = p.arrow_body(false);
@@ -100,12 +105,15 @@ pattern_ahead :: fn(p: ^const Fmt, n: usize) -> bool {
     begin := i;
     while i < p.infos.len {
         match p.toks[i].kind {
-            .Ident("where") where i > begin and p.toks[i - 1].kind is not .Punct(.Dot) => return true,
+            .Ident("where") where i > begin and p.toks[i - 1].kind is not .Punct(.Dot) =>
+                return true,
             .Ident(_) => .Underscore => .Int(_) => .Float(_) => .Str(_) => {}
             .Keyword(k) => if k not in (.True, .False, .Null) { return false }
             .Punct(.FatArrow) => return i > begin,
             .Punct(.LParen) => { i = usize(p.mate[i]) }
-            .Punct(x) => if x not in (.Dot, .DotDot, .DotDotEq, .Minus, .Question, .Bang) { return false }
+            .Punct(x) => if x not in (.Dot, .DotDot, .DotDotEq, .Minus, .Question, .Bang) {
+                return false
+            }
             _ => return false,
         }
         i += 1
@@ -242,8 +250,11 @@ success_type_ahead :: fn(p: ^const Fmt) -> bool {
         if after is .Punct(.Dot) and p.kind(4) is .Punct(.ColonColon) { return false }
         return name not in ("needs", "where", "on") or after is .Punct(.Dot)
     }
-    type_follows(p.toks, p.cur + 1) or next in (.Punct(.LParen), .Keyword(.Fn), .Keyword(.Struct), .Keyword(.Enum), .Keyword(.Union)) or
-        (next is .Punct(.Caret) and p.kind(2) is .Keyword(.Fn))
+    type_follows(p.toks, p.cur + 1)
+        or next in (
+            .Punct(.LParen), .Keyword(.Fn), .Keyword(.Struct), .Keyword(.Enum), .Keyword(.Union),
+        )
+        or (next is .Punct(.Caret) and p.kind(2) is .Keyword(.Fn))
 }
 
 /// An operand and its postfix operators. The calls of a chain of three or more methods go
@@ -272,7 +283,10 @@ postfix :: fn(p: ^Fmt, array: bool) -> Shape needs Alloc {
                 named = false
             }
             .Punct(.Dot) => {
-                p.tight(p.infos[p.cur].tb or p.toks[p.cur - 1].kind is not .Int(_), p.infos[p.cur].ta);
+                p.tight(
+                    p.infos[p.cur].tb or p.toks[p.cur - 1].kind is not .Int(_),
+                    p.infos[p.cur].ta,
+                );
                 if p.kind(2) is .Punct(.LParen) {
                     calls += 1;
                     if not named {
@@ -314,7 +328,9 @@ postfix :: fn(p: ^Fmt, array: bool) -> Shape needs Alloc {
 primary :: fn(p: ^Fmt) -> Shape needs Alloc {
     match p.kind() {
         .Ident(name) => {
-            if p.kind(1) is .Punct(.Colon) and p.kind(2) in (.Keyword(.For), .Keyword(.While), .Keyword(.With)) {
+            if p.kind(1) is .Punct(.Colon)
+                and p.kind(2) in (.Keyword(.For), .Keyword(.While), .Keyword(.With))
+            {
                 p.tok();
                 p.tok();
                 return p.primary()
@@ -355,8 +371,16 @@ primary :: fn(p: ^Fmt) -> Shape needs Alloc {
             .Break => {
                 p.tok();
                 // A label.
-                if p.kind() is .Ident(_) and not ends_expr(p.kind(1)) and binding_power(p.kind(1)) is 0 and
-                    p.kind(1) not in (.Punct(.Dot), .Punct(.LParen), .Punct(.LBracket), .Punct(.Question), .Punct(.Caret), .Punct(.Bang)) { p.tok() }
+                if p.kind() is .Ident(_)
+                    and not ends_expr(p.kind(1))
+                    and binding_power(p.kind(1)) is 0
+                    and p.kind(1) not in (
+                        .Punct(.Dot), .Punct(.LParen), .Punct(.LBracket), .Punct(.Question),
+                        .Punct(.Caret), .Punct(.Bang),
+                    )
+                {
+                    p.tok()
+                }
                 if not ends_expr(p.kind()) { return p.elem() }
             }
             .Continue => {
@@ -438,7 +462,10 @@ bracketed :: fn(p: ^Fmt, o: ListStyle, write: fn() -> Shape needs Alloc) -> u32 
     names := true;
     fill := o.fill;
     // The arguments after a format string fill the lines too.
-    format := p.kind() is .Str(_) and not o.members and not o.fill and not is_line_string(p.infos[p.cur].text);
+    format := p.kind() is .Str(_)
+        and not o.members
+        and not o.fill
+        and not is_line_string(p.infos[p.cur].text);
     before := p.breaks;
     lines := list(usize);
     defer lines.deinit();
@@ -503,7 +530,8 @@ bracketed :: fn(p: ^Fmt, o: ListStyle, write: fn() -> Shape needs Alloc) -> u32 
 
 /// Whether what began at the token `first` is a form that ends at the `}` written last, after
 /// which a separator may be left out.
-ends_at_brace :: fn(p: ^const Fmt, first: usize) -> bool => p.prev is "}" and block_like(p.toks, p.body_start(first))
+ends_at_brace :: fn(p: ^const Fmt, first: usize) -> bool =>
+    p.prev is "}" and block_like(p.toks, p.body_start(first))
 
 /// The first token of the body of an arm or a clause that begins at `first`: what follows its
 /// last `=>` outside brackets, or `first`.
@@ -513,7 +541,9 @@ body_start :: fn(p: ^const Fmt, first: usize) -> usize {
 
 /// Whether the token `i` begins a form that ends at its `}`.
 block_like :: fn(toks: []const Token, i: usize) -> bool => match kind_at(toks, i) {
-    .Keyword(k) => k in (.If, .Match, .While, .For, .With, .When) or (k in (.Defer, .Errdefer) and is_punct(kind_at(toks, i + 1), .LBrace)),
+    .Keyword(k) =>
+        k in (.If, .Match, .While, .For, .With, .When)
+            or (k in (.Defer, .Errdefer) and is_punct(kind_at(toks, i + 1), .LBrace)),
     .Punct(.LBrace) => true,
     .Ident(_) => is_punct(kind_at(toks, i + 1), .Colon) and is_label_colon(toks, i + 1),
     _ => false,
@@ -547,10 +577,15 @@ grid_rows :: fn(p: ^Fmt, g: u32, end: usize, write: fn() -> Shape needs Alloc) n
         p.push(Op(kind: .Pad));
         _ = write();
         if p.cur is first { p.tok() }
-        if p.breaks is not breaks { p.fail(p.infos[first].lo, "an item of a `// fmt: grid` list must fit on one line") }
+        if p.breaks is not breaks {
+            p.fail(p.infos[first].lo, "an item of a `// fmt: grid` list must fit on one line")
+        }
         for i in groups..p.groups.len { p.groups[i].policy = .Hug }
         last := p.infos[p.cur - 1];
-        numbers = numbers and p.toks[p.cur - 1].kind in (.Int(_), .Float(_)) and last.text[0] is not '\'' and p.cur - first <= 2;
+        numbers = numbers
+            and p.toks[p.cur - 1].kind in (.Int(_), .Float(_))
+            and last.text[0] is not '\''
+            and p.cur - first <= 2;
         width := p.width_from(before);
         _ = p.drop(.Comma);
         p.sep(",");
@@ -600,9 +635,15 @@ argument :: fn(p: ^Fmt) -> Shape needs Alloc {
 /// `(e)`, a tuple or the list of a tuple type.
 parens :: fn(p: ^Fmt) -> Shape needs Alloc {
     end := usize(p.mate[p.cur]);
-    several := p.has_comma(end) or (p.kind(1) is .Ident(_) and p.kind(2) is .Punct(.Colon) and not is_label_colon(p.toks, p.cur + 2));
+    several := p.has_comma(end)
+        or (p.kind(1) is .Ident(_)
+            and p.kind(2) is .Punct(.Colon)
+            and not is_label_colon(p.toks, p.cur + 2));
     if several or p.cur + 1 is end {
-        _ = p.bracketed(ListStyle(fill: true, tuple: true), fn() -> Shape needs Alloc => p.argument());
+        _ = p.bracketed(
+            ListStyle(fill: true, tuple: true),
+            fn() -> Shape needs Alloc => p.argument(),
+        );
         return .Call
     }
     old := (p.no_brace, p.no_and);

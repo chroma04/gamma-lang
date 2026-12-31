@@ -328,7 +328,8 @@ pub FieldPat :: struct {
 }
 
 /// A new pattern in the arena.
-pub mk_pat :: fn(ty: Ty, kind: PatKind, span: source.Span) -> ^Pat needs Alloc => new(Pat(ty: ty, kind: kind, span: span))
+pub mk_pat :: fn(ty: Ty, kind: PatKind, span: source.Span) -> ^Pat needs Alloc =>
+    new(Pat(ty: ty, kind: kind, span: span))
 
 pub Callee :: enum {
     /// A direct call to a known function, by its index.
@@ -568,15 +569,7 @@ pub Builtin :: enum {
 }
 
 /// The operation of an atomic read-modify-write (§19.6).
-pub RmwOp :: enum {
-    Add,
-    Sub,
-    And,
-    Or,
-    Xor,
-    Max,
-    Min,
-}
+pub RmwOp :: enum { Add, Sub, And, Or, Xor, Max, Min }
 
 /// A placeholder of a format template (§21.6.1).
 pub FmtSpec :: struct {
@@ -598,10 +591,26 @@ pub FmtKind :: enum { Display, Hex, HexUpper, Oct, Bin, Exp, Quote, Dec }
 /// each element of an array or slice of integers (§21.6.1).
 pub is_integer_kind :: fn(k: FmtKind) -> bool => k in (.Dec, .Hex, .HexUpper, .Oct, .Bin)
 
-pub default_spec :: fn() -> FmtSpec => FmtSpec(fill: ' ', align: .Auto, plus: false, alt: false, zero: false, width: 0, precision: null, kind: .Display)
+pub default_spec :: fn() -> FmtSpec => FmtSpec(
+    fill: ' ',
+    align: .Auto,
+    plus: false,
+    alt: false,
+    zero: false,
+    width: 0,
+    precision: null,
+    kind: .Display,
+)
 
 pub is_default_spec :: fn(s: ^const FmtSpec) -> bool =>
-    s.fill is ' ' and s.align is .Auto and not s.plus and not s.alt and not s.zero and s.width is 0 and s.precision is null and s.kind is .Display
+    s.fill is ' '
+        and s.align is .Auto
+        and not s.plus
+        and not s.alt
+        and not s.zero
+        and s.width is 0
+        and s.precision is null
+        and s.kind is .Display
 
 /// A local variable or parameter of a function.
 pub LocalDecl :: struct {
@@ -637,7 +646,8 @@ pub FnDef :: struct {
 // ---------------------------------------------------------------------------------
 
 /// A new expression in the arena.
-pub mk :: fn(ty: Ty, kind: ExprKind, span: source.Span) -> ^Expr needs Alloc => new(Expr(ty: ty, kind: kind, span: span))
+pub mk :: fn(ty: Ty, kind: ExprKind, span: source.Span) -> ^Expr needs Alloc =>
+    new(Expr(ty: ty, kind: kind, span: span))
 
 /// The untyped float constant `r`.
 pub untyped_float :: fn(r: ratio.Rat) -> ExprKind needs Alloc => .UntypedFloat(new(r))
@@ -646,7 +656,8 @@ pub untyped_float :: fn(r: ratio.Rat) -> ExprKind needs Alloc => .UntypedFloat(n
 /// conditions.
 pub for_each_child :: fn(e: ^Expr, f: fn(c: ^Expr)) {
     match e.kind {
-        .Deref(a) => .AddrOf(a) => .AddrOfTemp(a) => .StaticTemp(a) => .MakeErr(a) => .ArrayFill(a) => .Trap(a) => .SliceLen(a) => .SlicePtr(a) => f(a),
+        .Deref(a) => .AddrOf(a) => .AddrOfTemp(a) => .StaticTemp(a) => .MakeErr(a) =>
+            .ArrayFill(a) => .Trap(a) => .SliceLen(a) => .SlicePtr(a) => f(a),
         .Slice(sl) => {
             f(sl.base);
             if x? = sl.lo { f(x) }

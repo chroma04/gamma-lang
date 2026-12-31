@@ -17,15 +17,36 @@ process :: import "std/process"
 str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
-    out.push(kit.Test(name: "firmware_runs_against_a_harness", run: firmware_runs_against_a_harness));
+    out.push(kit.Test(
+        name: "firmware_runs_against_a_harness",
+        run: firmware_runs_against_a_harness,
+    ));
     out.push(kit.Test(name: "trap_calls_the_hook", run: trap_calls_the_hook));
-    out.push(kit.Test(name: "firmware_runs_on_32_bit_machines", run: firmware_runs_on_32_bit_machines));
-    out.push(kit.Test(name: "fibers_and_atomics_run_on_machines", run: fibers_and_atomics_run_on_machines));
-    out.push(kit.Test(name: "trap_without_a_hook_executes_the_trap_instruction", run: trap_without_a_hook));
+    out.push(kit.Test(
+        name: "firmware_runs_on_32_bit_machines",
+        run: firmware_runs_on_32_bit_machines,
+    ));
+    out.push(kit.Test(
+        name: "fibers_and_atomics_run_on_machines",
+        run: fibers_and_atomics_run_on_machines,
+    ));
+    out.push(kit.Test(
+        name: "trap_without_a_hook_executes_the_trap_instruction",
+        run: trap_without_a_hook,
+    ));
     out.push(kit.Test(name: "freestanding_rules_are_checked", run: freestanding_rules_are_checked));
-    out.push(kit.Test(name: "freestanding_programs_are_built_not_run", run: freestanding_programs_are_built_not_run));
-    out.push(kit.Test(name: "fibers_work_on_freestanding_targets", run: fibers_work_on_freestanding_targets));
-    out.push(kit.Test(name: "safe_mode_on_freestanding_targets", run: safe_mode_on_freestanding_targets))
+    out.push(kit.Test(
+        name: "freestanding_programs_are_built_not_run",
+        run: freestanding_programs_are_built_not_run,
+    ));
+    out.push(kit.Test(
+        name: "fibers_work_on_freestanding_targets",
+        run: fibers_work_on_freestanding_targets,
+    ));
+    out.push(kit.Test(
+        name: "safe_mode_on_freestanding_targets",
+        run: safe_mode_on_freestanding_targets,
+    ))
 }
 
 FIRMWARE :: "tests/freestanding/firmware.gm"
@@ -34,7 +55,11 @@ FIRMWARE :: "tests/freestanding/firmware.gm"
 FIRMWARE_OUTPUT :: "hello from firmware with 3.14 and ff\nlist: [0, 3, 6, 9, 12]\nsquares sum: 30\nwide: -30000000000000000000000 -4285714285714285714285 -5\nu128: 11342745564031282115445820247725607048 575987746\nfloat: -3e22 -15000000000000000000000 1.1342746e37\nused: true\n"
 
 /// The trap of `gm_crash(9)`, as the firmware's hook reports it.
-trap_report :: fn() -> string needs Alloc => str.format("TRAP: index 9 out of bounds for length 4 (line 53, col 12, file name of {} bytes)\n", FIRMWARE.len)
+trap_report :: fn() -> string needs Alloc => str.format(
+    "TRAP: index 9 out of bounds for length 4 (line 53, col 12, file name of {} bytes)\n",
+    FIRMWARE.len,
+)
+
 HARNESS :: "tests/freestanding/harness.c"
 
 /// The bare-metal target triple for the host's architecture, if the test supports it.
@@ -103,9 +128,15 @@ undefined_symbols :: fn(t: ^kit.T, obj: string) -> kit.Fail![]string needs kit.R
 /// C compiler's support library (libgcc or compiler-rt, all named `__…`: 128-bit division, and
 /// on 32-bit machines 64-bit division and floating point), and the symbols `declared`, which the
 /// program declares foreign.
-assert_needs_only :: fn(t: ^kit.T, obj: string, declared: []const string) -> kit.Fail!() needs kit.Run {
+assert_needs_only :: fn(
+    t: ^kit.T,
+    obj: string,
+    declared: []const string,
+) -> kit.Fail!() needs kit.Run {
     for sym in try undefined_symbols(t, obj) {
-        ok := sym in ("memcpy", "memmove", "memset", "memcmp") or sym.starts_with("__") or sym in declared;
+        ok := sym in ("memcpy", "memmove", "memset", "memcmp")
+            or sym.starts_with("__")
+            or sym in declared;
         try t.check(ok, "the object needs `{}`, which a freestanding program may not", sym)
     }
 }
@@ -132,12 +163,23 @@ link :: fn(t: ^kit.T, exe, harness, obj: string) -> kit.Fail!() needs kit.Run {
 /// library, then links it with the harness and returns the executable.
 build_firmware :: fn(t: ^kit.T, s: Setup, mode: string) -> kit.Fail!string needs kit.Run {
     obj := kit.join(s.dir, str.format("firmware-{}.o", mode));
-    c := gamma(t, [_]string("build", str.format("--target={}", s.triple), str.format("--mode={}", mode), FIRMWARE, "-o", obj));
+    c := gamma(t, [_]string(
+        "build",
+        str.format("--target={}", s.triple),
+        str.format("--mode={}", mode),
+        FIRMWARE,
+        "-o",
+        obj,
+    ));
     _ = try t.run_ok(c);
     // Only the entry points are defined, and only memory functions and what the program declares
     // foreign are undefined.
     defined := try global_symbols(t, obj);
-    try t.check(defined.len is 2 and defined[0] is "gm_crash" and defined[1] is "gm_entry", "the object defines other symbols: {}", str.join(defined, " "));
+    try t.check(
+        defined.len is 2 and defined[0] is "gm_crash" and defined[1] is "gm_entry",
+        "the object defines other symbols: {}",
+        str.join(defined, " "),
+    );
     try assert_needs_only(t, obj, [_]string("uart_putc", "harness_trap"));
     exe := kit.join(s.dir, str.format("firmware-{}", mode));
     try link(t, exe, t.repo(HARNESS), obj);
@@ -171,12 +213,24 @@ trap_calls_the_hook :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 trap_without_a_hook :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     s := try setup(t, "trap_without_a_hook");
     src := kit.join(s.dir, "nohook.gm");
-    try t.write(src, "#export(\"crash\")\ncrash :: fn(i: usize) -> u8 {\n    xs := [4]u8(1, 2, 3, 4);\n    return xs[i]\n}\n");
+    try t.write(
+        src,
+        "#export(\"crash\")\ncrash :: fn(i: usize) -> u8 {\n    xs := [4]u8(1, 2, 3, 4);\n    return xs[i]\n}\n",
+    );
     obj := kit.join(s.dir, "nohook.o");
-    _ = try t.run_ok(gamma(t, [_]string("build", str.format("--target={}", s.triple), src, "-o", obj)));
+    _ = try t.run_ok(gamma(t, [_]string(
+        "build",
+        str.format("--target={}", s.triple),
+        src,
+        "-o",
+        obj,
+    )));
     try assert_needs_only(t, obj, empty_slice(string));
     harness := kit.join(s.dir, "nohook.c");
-    try t.write(harness, "extern unsigned char crash(unsigned long); int main(void) { return crash(7); }\n");
+    try t.write(
+        harness,
+        "extern unsigned char crash(unsigned long); int main(void) { return crash(7); }\n",
+    );
     exe := kit.join(s.dir, "nohook");
     try link(t, exe, harness, obj);
     run := try t.run(kit.command(exe));
@@ -191,7 +245,11 @@ Checked :: struct {
 }
 
 /// Checks `source` for the freestanding target and returns the diagnostics (empty if it passes).
-check_freestanding :: fn(t: ^kit.T, s: Setup, name, source: string) -> kit.Fail!Checked needs kit.Run {
+check_freestanding :: fn(
+    t: ^kit.T,
+    s: Setup,
+    name, source: string,
+) -> kit.Fail!Checked needs kit.Run {
     src := kit.join(s.dir, name);
     try t.write(src, source);
     out := try t.run(gamma(t, [_]string("check", str.format("--target={}", s.triple), src)));
@@ -207,7 +265,10 @@ freestanding_rules_are_checked :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     r := try check_freestanding(t, s, "ok.gm", str.format("{}{}", hook, export));
     try t.check(r.ok, "{}", r.err);
     // A hook with an empty effect set is also fine.
-    r = try check_freestanding(t, s, "pure_hook.gm", str.format("#trap_hook\nh :: fn(msg: string, loc: SourceLocation) -> never {{ while true {{}} }}\n{}", export));
+    r = try check_freestanding(t, s, "pure_hook.gm", str.format(
+        "#trap_hook\nh :: fn(msg: string, loc: SourceLocation) -> never {{ while true {{}} }}\n{}",
+        export,
+    ));
     try t.check(r.ok, "{}", r.err);
 
     // No `main`.
@@ -217,18 +278,22 @@ freestanding_rules_are_checked :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
     // The default handlers do not exist.
     for name in ("heap_allocator", "system_io", "system_output") {
-        r = try check_freestanding(t, s, "default.gm", str.format("#export(\"e\")\ne :: fn() needs Sys {{ a := {}() }}\n", name));
+        r = try check_freestanding(t, s, "default.gm", str.format(
+            "#export(\"e\")\ne :: fn() needs Sys {{ a := {}() }}\n",
+            name,
+        ));
         try t.check(not r.ok, "`{}` passed", name);
-        try t.expect_contains("the error", r.err, str.format("`{}` does not exist on a freestanding target (§3.7.1)", name))
+        try t.expect_contains("the error", r.err, str.format(
+            "`{}` does not exist on a freestanding target (§3.7.1)",
+            name,
+        ))
     }
 
     // A second hook.
-    r = try check_freestanding(
-        t,
-        s,
-        "two.gm",
-        str.format("{}#trap_hook\nh2 :: fn(msg: string, loc: SourceLocation) -> never needs Sys {{ while true {{}} }}\n{}", hook, export),
-    );
+    r = try check_freestanding(t, s, "two.gm", str.format(
+        "{}#trap_hook\nh2 :: fn(msg: string, loc: SourceLocation) -> never needs Sys {{ while true {{}} }}\n{}",
+        hook, export,
+    ));
     try t.check(not r.ok, "two hooks passed");
     try t.expect_contains("the error", r.err, "at most one `#trap_hook`");
 
@@ -240,9 +305,17 @@ freestanding_rules_are_checked :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         "fn(msg: u32, loc: SourceLocation) -> never",
     );
     for sig in sigs {
-        r = try check_freestanding(t, s, "sig.gm", str.format("#trap_hook\nh :: {} {{ while true {{}} }}\n{}", sig, export));
+        r = try check_freestanding(t, s, "sig.gm", str.format(
+            "#trap_hook\nh :: {} {{ while true {{}} }}\n{}",
+            sig, export,
+        ));
         try t.check(not r.ok, "{} passed", sig);
-        try t.check(str.contains(r.err, "a `#trap_hook` function must have the type"), "{}: {}", sig, r.err)
+        try t.check(
+            str.contains(r.err, "a `#trap_hook` function must have the type"),
+            "{}: {}",
+            sig,
+            r.err,
+        )
     }
 
     // On something that is not a function.
@@ -255,7 +328,11 @@ freestanding_rules_are_checked :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.write(src, str.format("{}main :: fn() {{ }}\n", hook));
     out := try t.run(gamma(t, [_]string("check", src)));
     try t.check(not out.success(), "a hosted program with a hook passed");
-    try t.expect_contains("the error", out.err, "`#trap_hook` applies only on a freestanding target")
+    try t.expect_contains(
+        "the error",
+        out.err,
+        "`#trap_hook` applies only on a freestanding target",
+    )
 }
 
 freestanding_programs_are_built_not_run :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -264,12 +341,23 @@ freestanding_programs_are_built_not_run :: fn(t: ^kit.T) -> kit.Fail!() needs ki
     for cmd in ("run", "test", "bench") {
         out := try t.run(gamma(t, [_]string(cmd, target_flag, FIRMWARE)));
         try t.check(not out.success(), "{} succeeded", cmd);
-        try t.check(str.contains(out.err, "freestanding target") and str.contains(out.err, "gamma build"), "{}: {}", cmd, out.err)
+        try t.check(
+            str.contains(out.err, "freestanding target") and str.contains(out.err, "gamma build"),
+            "{}: {}",
+            cmd,
+            out.err,
+        )
     }
     // Building a program with nothing exported has no entry points.
     src := kit.join(s.dir, "empty.gm");
     try t.write(src, "f :: fn() { }\n");
-    out := try t.run(gamma(t, [_]string("build", target_flag, src, "-o", kit.join(s.dir, "empty.o"))));
+    out := try t.run(gamma(t, [_]string(
+        "build",
+        target_flag,
+        src,
+        "-o",
+        kit.join(s.dir, "empty.o"),
+    )));
     try t.check(not out.success(), "a build with nothing exported succeeded");
     try t.expect_contains("the error", out.err, "exports no function")
 }
@@ -279,10 +367,19 @@ fibers_work_on_freestanding_targets :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Ru
     src := kit.join(s.dir, "fibers.gm");
     try t.write(src, try t.read(t.repo("tests/freestanding/fibers.gm")));
     obj := kit.join(s.dir, "fibers.o");
-    _ = try t.run_ok(gamma(t, [_]string("build", str.format("--target={}", s.triple), src, "-o", obj)));
+    _ = try t.run_ok(gamma(t, [_]string(
+        "build",
+        str.format("--target={}", s.triple),
+        src,
+        "-o",
+        obj,
+    )));
     try assert_needs_only(t, obj, [_]string("put"));
     harness := kit.join(s.dir, "fibers_main.c");
-    try t.write(harness, "#include <stdio.h>\nvoid put(int x) { printf(\"%d\\n\", x); }\nextern int run_fibers(void);\nint main(void) { printf(\"total %d\\n\", run_fibers()); return 0; }\n");
+    try t.write(
+        harness,
+        "#include <stdio.h>\nvoid put(int x) { printf(\"%d\\n\", x); }\nextern int run_fibers(void);\nint main(void) { printf(\"total %d\\n\", run_fibers()); return 0; }\n",
+    );
     exe := kit.join(s.dir, "fibers");
     try link(t, exe, harness, obj);
     run := try t.run_ok(kit.command(exe));
@@ -292,7 +389,13 @@ fibers_work_on_freestanding_targets :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Ru
     probe := [_]string("clang", "--target=mips64-unknown-none-elf", "-E", "-x", "c", "-");
     ran := process.output(probe[..], process.SpawnOptions(stdin: .Null)) or return;
     if process.success(ran.status) {
-        out := try t.run(gamma(t, [_]string("build", "--target=mips64-unknown-none-elf", src, "-o", kit.join(s.dir, "mips.o"))));
+        out := try t.run(gamma(t, [_]string(
+            "build",
+            "--target=mips64-unknown-none-elf",
+            src,
+            "-o",
+            kit.join(s.dir, "mips.o"),
+        )));
         try t.check(not out.success(), "fibers built for mips64");
         try t.expect_contains("the error", out.err, "fibers (`with … on`) need a context switch")
     }
@@ -303,10 +406,20 @@ fibers_work_on_freestanding_targets :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Ru
 safe_mode_on_freestanding_targets :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     s := try setup(t, "safe_mode_on_freestanding_targets");
     obj := kit.join(s.dir, "safe.o");
-    _ = try t.run_ok(gamma(t, [_]string("build", str.format("--target={}", s.triple), "--mode=safe", "tests/freestanding/safe.gm", "-o", obj)));
+    _ = try t.run_ok(gamma(t, [_]string(
+        "build",
+        str.format("--target={}", s.triple),
+        "--mode=safe",
+        "tests/freestanding/safe.gm",
+        "-o",
+        obj,
+    )));
     try assert_needs_only(t, obj, [_]string("put", "stop"));
     harness := kit.join(s.dir, "safe_main.c");
-    try t.write(harness, "#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\nvoid put(const char *s, size_t n) { printf(\"%.*s\\n\", 34, s); (void)n; }\n_Noreturn void stop(void) { exit(3); }\nextern uint64_t tick(uint64_t);\nextern uint64_t run_fiber(uint64_t, _Bool);\nextern uint8_t reuse(void);\nint main(void) {\n    for (uint64_t i = 0; i < 200000; i++) if (tick(i) != i) return 1;\n    for (uint64_t i = 0; i < 20000; i++) if (run_fiber(i, 0) != 3 * i) return 2;\n    printf(\"%d\\n\", reuse());\n    run_fiber(1, 1);\n    return 0;\n}\n");
+    try t.write(
+        harness,
+        "#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\nvoid put(const char *s, size_t n) { printf(\"%.*s\\n\", 34, s); (void)n; }\n_Noreturn void stop(void) { exit(3); }\nextern uint64_t tick(uint64_t);\nextern uint64_t run_fiber(uint64_t, _Bool);\nextern uint8_t reuse(void);\nint main(void) {\n    for (uint64_t i = 0; i < 200000; i++) if (tick(i) != i) return 1;\n    for (uint64_t i = 0; i < 20000; i++) if (run_fiber(i, 0) != 3 * i) return 2;\n    printf(\"%d\\n\", reuse());\n    run_fiber(1, 1);\n    return 0;\n}\n",
+    );
     exe := kit.join(s.dir, "safe");
     try link(t, exe, harness, obj);
     out := try t.run(kit.command(exe));
@@ -332,9 +445,20 @@ Machine :: struct {
 
 /// The MPS2-AN386 board. The program writes through semihosting, whose output goes to standard
 /// output only when it has a character device of its own.
-QEMU_ARM :: [_]string("qemu-system-arm", "-M", "mps2-an386", "-nographic", "-monitor", "none", "-serial", "none", "-chardev", "stdio,id=out", "-semihosting-config", "enable=on,chardev=out")
-QEMU_RISCV32 :: [_]string("qemu-system-riscv32", "-M", "virt", "-bios", "none", "-nographic", "-monitor", "none", "-serial", "stdio")
-QEMU_RISCV64 :: [_]string("qemu-system-riscv64", "-M", "virt", "-bios", "none", "-nographic", "-monitor", "none", "-serial", "stdio")
+QEMU_ARM :: [_]string(
+    "qemu-system-arm", "-M", "mps2-an386", "-nographic", "-monitor", "none", "-serial", "none",
+    "-chardev", "stdio,id=out", "-semihosting-config", "enable=on,chardev=out",
+)
+
+QEMU_RISCV32 :: [_]string(
+    "qemu-system-riscv32", "-M", "virt", "-bios", "none", "-nographic", "-monitor", "none",
+    "-serial", "stdio",
+)
+
+QEMU_RISCV64 :: [_]string(
+    "qemu-system-riscv64", "-M", "virt", "-bios", "none", "-nographic", "-monitor", "none",
+    "-serial", "stdio",
+)
 
 /// The machines that the firmware runs on.
 MACHINES :: [_]Machine(
@@ -398,12 +522,30 @@ libgcc_of :: fn(t: ^kit.T, m: Machine) -> kit.Fail!string needs kit.Run {
 
 /// Links the firmware object `obj` for `m` with the startup code (`-DCRASH` in `defines` runs
 /// the crash test) and the support library `libgcc` into `elf`.
-link_bare :: fn(t: ^kit.T, m: Machine, libgcc, obj, elf: string, defines: []const string) -> kit.Fail!() needs kit.Run {
+link_bare :: fn(
+    t: ^kit.T,
+    m: Machine,
+    libgcc, obj, elf: string,
+    defines: []const string,
+) -> kit.Fail!() needs kit.Run {
     c := kit.command("clang");
     c.arg(str.format("--target={}", m.triple));
     for flag in str.fields(m.cflags) { c.arg(flag) }
     c.args(defines);
-    c.args([_]string("-ffreestanding", "-fno-builtin", "-O1", "-nostdlib", "-fuse-ld=lld", "-T", t.repo(str.format("tests/freestanding/bare/{}", m.script)), t.repo("tests/freestanding/bare/bare.c"), obj, libgcc, "-o", elf));
+    c.args([_]string(
+        "-ffreestanding",
+        "-fno-builtin",
+        "-O1",
+        "-nostdlib",
+        "-fuse-ld=lld",
+        "-T",
+        t.repo(str.format("tests/freestanding/bare/{}", m.script)),
+        t.repo("tests/freestanding/bare/bare.c"),
+        obj,
+        libgcc,
+        "-o",
+        elf,
+    ));
     _ = try t.run_ok(c)
 }
 
@@ -430,7 +572,14 @@ firmware_runs_on_32_bit_machines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         libgcc := try libgcc_of(t, m);
         for mode in ("debug", "checked", "safe", "fast") {
             obj := kit.join(dir, str.format("{}-{}.o", m.triple, mode));
-            _ = try t.run_ok(gamma(t, [_]string("build", str.format("--target={}", m.triple), str.format("--mode={}", mode), FIRMWARE, "-o", obj)));
+            _ = try t.run_ok(gamma(t, [_]string(
+                "build",
+                str.format("--target={}", m.triple),
+                str.format("--mode={}", mode),
+                FIRMWARE,
+                "-o",
+                obj,
+            )));
             try assert_needs_only(t, obj, [_]string("uart_putc", "harness_trap"));
             elf := kit.join(dir, str.format("{}-{}.elf", m.triple, mode));
             try link_bare(t, m, libgcc, obj, elf, empty_slice(string));
@@ -444,7 +593,11 @@ firmware_runs_on_32_bit_machines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
             try link_bare(t, m, libgcc, obj, crash, [_]string("-DCRASH"));
             trapped := try run_bare(t, m, crash);
             try t.check(trapped.code() is 3, "{} crash: {} {}", what, trapped.status, trapped.out);
-            try t.expect_text(str.format("{} crash", what), str.format("in range: 3\nout of range: {}", trap_report()), trapped.out)
+            try t.expect_text(
+                str.format("{} crash", what),
+                str.format("in range: 3\nout of range: {}", trap_report()),
+                trapped.out,
+            )
         }
         ran += 1
     }
@@ -468,12 +621,21 @@ fibers_and_atomics_run_on_machines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run
         for mode in ("debug", "safe", "fast") {
             what := str.format("{} {} {}", m.triple, m.cflags, mode);
             obj := kit.join(dir, str.format("{}-{}.o", i, mode));
-            c := gamma(t, [_]string("build", str.format("--target={}", m.triple), str.format("--mode={}", mode), "tests/freestanding/machine.gm", "-o", obj));
+            c := gamma(t, [_]string(
+                "build",
+                str.format("--target={}", m.triple),
+                str.format("--mode={}", mode),
+                "tests/freestanding/machine.gm",
+                "-o",
+                obj,
+            ));
             // (The stacks of its fibers may hold pointers anywhere, so Safe mode needs as much room for shadows.)
             c.env.push(str.format("CFLAGS={} -DGM_SAFE_SHADOW_WORDS=24576", m.cflags));
             _ = try t.run_ok(c);
             // (An `__atomic_…` routine would be missing: a bare-metal toolchain has none.)
-            for sym in try undefined_symbols(t, obj) { try t.check(not sym.starts_with("__atomic"), "{}: the object needs `{}`", what, sym) }
+            for sym in try undefined_symbols(t, obj) {
+                try t.check(not sym.starts_with("__atomic"), "{}: the object needs `{}`", what, sym)
+            }
             elf := kit.join(dir, str.format("{}-{}.elf", i, mode));
             try link_bare(t, m, libgcc, obj, elf, [_]string("-DMACHINE"));
             out := try run_bare(t, m, elf);

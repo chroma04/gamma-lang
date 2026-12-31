@@ -39,7 +39,10 @@ header_of :: fn(line: string) -> ?string needs Alloc {
     if not t.starts_with("[") or t.starts_with("[[") { return null }
     end := str.find(t, "]") or return null;
     inner := load.trim_ascii(t[1..end]);
-    if inner.len >= 2 and (inner[0] is '"' or inner[0] is '\'') and inner[inner.len - 1] is inner[0] {
+    if inner.len >= 2
+        and (inner[0] is '"' or inner[0] is '\'')
+        and inner[inner.len - 1] is inner[0]
+    {
         return inner[1..inner.len - 1]
     }
     inner
@@ -61,7 +64,9 @@ key_of :: fn(line: string) -> ?string needs Alloc {
     t := load.trim_ascii(line);
     eq := str.find(t, "=") or return null;
     k := load.trim_ascii(t[0..eq]);
-    if k.len >= 2 and (k[0] is '"' or k[0] is '\'') and k[k.len - 1] is k[0] { return k[1..k.len - 1] }
+    if k.len >= 2 and (k[0] is '"' or k[0] is '\'') and k[k.len - 1] is k[0] {
+        return k[1..k.len - 1]
+    }
     // A dotted key `name.rest` belongs to the table `name`.
     if k.len > 0 and k[0] is not '"' and k[0] is not '\'' {
         if dot? = str.find(k, ".") { return load.trim_ascii(k[0..dot]) }
@@ -100,7 +105,10 @@ entry_lines :: fn(lines: []const string, at: usize) -> usize {
 
 /// The range of lines `[header + 1, end)` of the table `[name]`, with the index of its
 /// header.
-table_range :: fn(lines: []const string, name: string) -> ?struct { header: usize, end: usize } needs Alloc {
+table_range :: fn(
+    lines: []const string,
+    name: string,
+) -> ?struct { header: usize, end: usize } needs Alloc {
     for i, l in enumerate(lines) {
         if h? = header_of(l) {
             if h is name {
@@ -136,12 +144,19 @@ inline_value :: fn(dep: NewDep, native: bool) -> string needs Alloc {
 
 /// `text` with the dependency `name` added to `[dependencies]`, which is created if missing;
 /// `native`: allowed to run C code.
-add_dependency :: fn(original: string, name: string, dep: NewDep, native: bool = false) -> string!string needs Alloc {
+add_dependency :: fn(
+    original: string,
+    name: string,
+    dep: NewDep,
+    native: bool = false,
+) -> string!string needs Alloc {
     text := normalize_newlines(original);
     doc := load.parse_toml(text) or e => { return !str.format("gamma.toml: {}", e.message) };
     if d? = load.find(doc, "dependencies") {
         t := toml.as_table(d.value) or return !"`dependencies` in gamma.toml is not a table";
-        if load.find(t, name) is not null { return !str.format("dependency `{}` already exists in gamma.toml", name) }
+        if load.find(t, name) is not null {
+            return !str.format("dependency `{}` already exists in gamma.toml", name)
+        }
     }
     entry := str.format("{} = {}\n", name, inline_value(dep, native));
     lines := split_lines(text);
@@ -196,7 +211,9 @@ remove_dependency :: fn(original: string, name: string) -> string!string needs A
                 if k is name {
                     // The entry goes, and the comments right above it.
                     found = true;
-                    while keep.len > r.header + 1 and is_blank_or_comment(keep[keep.len - 1]) { _ = keep.pop() }
+                    while keep.len > r.header + 1 and is_blank_or_comment(keep[keep.len - 1]) {
+                        _ = keep.pop()
+                    }
                     i += n;
                     continue
                 }
@@ -231,7 +248,12 @@ test "an added dependency keeps the comments" {
     defer ar.deinit();
     with ar.allocator() {
         text := "# my app\n[package]\nname = \"app\" # the name\n\n[dependencies]\n# json is needed\njson = { path = \"../json\" }\n";
-        out := add_dependency(text, "http", NewDep.Git(url: "https://h/x", reference: (key: "version", value: "^1.2.3"), subdir: null)) or return;
+        out := add_dependency(text, "http", NewDep.Git(
+            url: "https://h/x",
+            reference: (key: "version", value: "^1.2.3"),
+            subdir: null,
+        ))
+            or return;
         expect(out.starts_with("# my app\n[package]\nname = \"app\" # the name\n"));
         expect(str.contains(out, "# json is needed\njson = { path = \"../json\" }\n"));
         expect(out.ends_with("http = { git = \"https://h/x\", version = \"^1.2.3\" }\n"));
@@ -246,13 +268,21 @@ test "the table is created" {
     with ar.allocator() {
         out := add_dependency("[package]\nname = \"app\"\n", "u", NewDep.Path("../u")) or return;
         expect_eq(out, "[package]\nname = \"app\"\n\n[dependencies]\nu = { path = \"../u\" }\n");
-        out = add_dependency("", "u", NewDep.Git(url: "https://h/x", reference: null, subdir: null)) or return;
+        out = add_dependency("", "u", NewDep.Git(url: "https://h/x", reference: null, subdir: null))
+            or return;
         expect(str.contains(out, "[dependencies]\nu = { git = \"https://h/x\" }"));
         // A table that only has subtables gets its own entries first.
         out = add_dependency("[dependencies.z]\npath = \"z\"\n", "u", NewDep.Path("u")) or return;
         expect_eq(out, "[dependencies]\nu = { path = \"u\" }\n[dependencies.z]\npath = \"z\"\n");
-        out = add_dependency("[package]\nname = \"o\"\n[dependencies.z]\npath = \"z\"\n", "u", NewDep.Path("u")) or return;
-        expect_eq(out, "[package]\nname = \"o\"\n\n[dependencies]\nu = { path = \"u\" }\n[dependencies.z]\npath = \"z\"\n")
+        out = add_dependency(
+            "[package]\nname = \"o\"\n[dependencies.z]\npath = \"z\"\n",
+            "u", NewDep.Path("u"),
+        )
+            or return;
+        expect_eq(
+            out,
+            "[package]\nname = \"o\"\n\n[dependencies]\nu = { path = \"u\" }\n[dependencies.z]\npath = \"z\"\n",
+        )
     }
 }
 
@@ -261,14 +291,27 @@ test "duplicates are refused and entries removed" {
     defer ar.deinit();
     with ar.allocator() {
         text := "[dependencies]\na = { path = \"a\" }\nb = { path = \"b\" }\n";
-        expect(str.contains(add_dependency(text, "a", NewDep.Path("x")) or e => e, "already exists"));
+        expect(str.contains(
+            add_dependency(text, "a", NewDep.Path("x")) or e => e,
+            "already exists",
+        ));
         expect_eq(remove_dependency(text, "a") or "", "[dependencies]\nb = { path = \"b\" }\n");
         expect(remove_dependency(text, "zz") is !_);
         expect(remove_dependency("[package]\nname = \"x\"\n", "a") is !_);
         // Comments above an entry go with it; dotted keys and subtables too.
-        expect_eq(remove_dependency("[dependencies]\n# the a library\na = { path = \"a\" }\nb = 1\n", "a") or "", "[dependencies]\nb = 1\n");
-        expect_eq(remove_dependency("[dependencies]\nz.path = \"z\"\nb = 1\n", "z") or "", "[dependencies]\nb = 1\n");
-        expect_eq(remove_dependency("[package]\n\n[dependencies.z]\npath = \"z\"\n", "z") or "", "[package]\n")
+        expect_eq(
+            remove_dependency("[dependencies]\n# the a library\na = { path = \"a\" }\nb = 1\n", "a")
+                or "",
+            "[dependencies]\nb = 1\n",
+        );
+        expect_eq(
+            remove_dependency("[dependencies]\nz.path = \"z\"\nb = 1\n", "z") or "",
+            "[dependencies]\nb = 1\n",
+        );
+        expect_eq(
+            remove_dependency("[package]\n\n[dependencies.z]\npath = \"z\"\n", "z") or "",
+            "[package]\n",
+        )
     }
 }
 
@@ -276,7 +319,11 @@ test "line ends are normalized" {
     ar := arena.new();
     defer ar.deinit();
     with ar.allocator() {
-        out := add_dependency("[package]\r\nname = \"o\"\r\n\r\n[dependencies]\r\n", "w", NewDep.Path("../w")) or return;
+        out := add_dependency(
+            "[package]\r\nname = \"o\"\r\n\r\n[dependencies]\r\n",
+            "w", NewDep.Path("../w"),
+        )
+            or return;
         expect_eq(out, "[package]\nname = \"o\"\n\n[dependencies]\nw = { path = \"../w\" }\n")
     }
 }

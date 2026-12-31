@@ -2,10 +2,12 @@
 // `#vec [N]T` (§5.6.3).
 
 /// `#simd [N]T`: a vector of `len` lanes.
-pub simd :: fn(t: ^Types, len: u64, elem: Ty) -> Ty needs Alloc => t.intern(.Array(len, elem, .Simd))
+pub simd :: fn(t: ^Types, len: u64, elem: Ty) -> Ty needs Alloc =>
+    t.intern(.Array(len, elem, .Simd))
 
 /// `#vec [N]T`: a math vector of `len` elements.
-pub math_vec :: fn(t: ^Types, len: u64, elem: Ty) -> Ty needs Alloc => t.intern(.Array(len, elem, .Math))
+pub math_vec :: fn(t: ^Types, len: u64, elem: Ty) -> Ty needs Alloc =>
+    t.intern(.Array(len, elem, .Math))
 
 pub is_float :: fn(t: ^const Types, ty: Ty) -> bool => t.kind(ty) is .Float(_)
 pub is_bool :: fn(t: ^const Types, ty: Ty) -> bool => t.kind(ty) is .Bool

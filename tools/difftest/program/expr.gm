@@ -242,7 +242,9 @@ int_leaf :: fn(g: ^Gen, t: It) -> string needs Alloc {
             match v.ty {
                 .Pt => {
                     for f in 0..3 {
-                        if g.p_fields[f] is t { c.push(Cand(src: null, text: format("{}.{}", v.name, FIELDS[f]))) }
+                        if g.p_fields[f] is t {
+                            c.push(Cand(src: null, text: format("{}.{}", v.name, FIELDS[f])))
+                        }
                     }
                 }
                 .Arr(et, n) where et is t => {
@@ -313,7 +315,9 @@ int_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
         48..=57 => {
             a := g.int_expr(t, d1);
             amount := g.int_expr(U8, d1);
-            masked := if g.rng.chance(g.trap_bias.min(10)) => amount else format("({} % {}u8)", amount, t.bits);
+            masked :=
+                if g.rng.chance(g.trap_bias.min(10)) => amount
+                else format("({} % {}u8)", amount, t.bits);
             match g.rng.below(5) {
                 0 => format("({} >> {})", a, masked),
                 1 where g.rng.chance(g.trap_bias) => format("({} << {})", a, masked),
@@ -365,9 +369,7 @@ int_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
             b := g.int_expr(t, d1);
             format("(if {} {{ {} }} else {{ {} }})", c, a, b)
         }
-        81..=84 => {
-            g.call(.Int(t), d1) or g.int_leaf(t)
-        }
+        81..=84 => { g.call(.Int(t), d1) or g.int_leaf(t) }
         85 => 86 => {
             arrs := g.arr_vars(t);
             if arrs.len is 0 { return g.int_leaf(t) }
@@ -407,7 +409,10 @@ int_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
             b := g.conv(g.sh_rect[0], t, w);
             b2 := g.conv(g.sh_rect[1], t, h);
             e := g.int_expr(t, d1);
-            format("(match {} {{ .Circle({}) => {}, .Rect({}, {}) => ({} +% {}), .Empty => {} }})", s, c, a, w, h, b, b2, e)
+            format(
+                "(match {} {{ .Circle({}) => {}, .Rect({}, {}) => ({} +% {}), .Empty => {} }})",
+                s, c, a, w, h, b, b2, e,
+            )
         }
         _ => {
             r := g.res_expr(t, d1);
@@ -507,9 +512,7 @@ bool_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
                 format("({} {} {})", a, op, b)
             }
         }
-        _ => {
-            g.call(.Bool, d1) or g.bool_expr(0)
-        }
+        _ => { g.call(.Bool, d1) or g.bool_expr(0) }
     }
 }
 
@@ -650,7 +653,8 @@ flt_expr :: fn(g: ^Gen, bits: u32, d: u32) -> string needs Alloc {
             t := g.any_int();
             e := g.int_expr(t, d1);
             exact := t.bits <= if bits is 32 => u32(16) else u32(32);
-            if exact and g.rng.chance(60) => format("{}({})", fname, e) else format("{}.to({})", e, fname)
+            if exact and g.rng.chance(60) => format("{}({})", fname, e)
+            else format("{}.to({})", e, fname)
         }
         71..=78 => {
             other: u32 = if bits is 32 => 64 else 32;
@@ -663,9 +667,7 @@ flt_expr :: fn(g: ^Gen, bits: u32, d: u32) -> string needs Alloc {
             b := g.flt_expr(bits, d1);
             format("(if {} {{ {} }} else {{ {} }})", c, a, b)
         }
-        87..=92 => {
-            g.call(ty, d1) or g.flt_lit(bits)
-        }
+        87..=92 => { g.call(ty, d1) or g.flt_lit(bits) }
         _ => g.flt_lit(bits),
     }
 }

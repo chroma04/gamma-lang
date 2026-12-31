@@ -92,7 +92,12 @@ run :: fn(top: usize) -> IoError!() needs In + Alloc + Out {
 // Reads `--top N`; returns null after reporting a problem on standard error.
 parse_args :: fn() -> ?usize needs Env + Err {
     top: usize = 10;
-    opts := [_]cli.Opt(cli.Opt(short: 't', long: "top", value: "N", help: "how many words to show"));
+    opts := [_]cli.Opt(cli.Opt(
+        short: 't',
+        long: "top",
+        value: "N",
+        help: "how many words to show",
+    ));
     for a in cli.parse(Env.args()[1..], opts[..]) {
         match a {
             .Opt(o) => {

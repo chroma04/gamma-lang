@@ -14,7 +14,10 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             msg := try m.eval(&args[1]);
             if ok { return unit_value() }
             text := m.string_of(msg) or return !m.unsupported(span, "this assertion message");
-            return !m.trap(span, if text is "assertion failed" => text else str.format("assertion failed: {}", text))
+            return !m.trap(
+                span,
+                if text is "assertion failed" => text else str.format("assertion failed: {}", text),
+            )
         }
         _ => {}
     }
@@ -49,12 +52,15 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
         }
         .Trunc => .Round => .Floor => .Ceil => match x {
             .Int(bits) => {
-                if .Float(_) = tys.kind(e.ty) { return .Float(try m.round_float(m.big_float(m.big_of(bits, at)), e.ty)) }
+                if .Float(_) = tys.kind(e.ty) {
+                    return .Float(try m.round_float(m.big_float(m.big_of(bits, at)), e.ty))
+                }
                 .Int(m.wrap(bits, e.ty))
             }
             .Float(f) => {
                 if .Float(_) = tys.kind(e.ty) { return .Float(try m.round_float(f, e.ty)) }
-                i := m.float_to_int(f, e.ty, op) or return !m.trap(span, "float to integer conversion out of range");
+                i := m.float_to_int(f, e.ty, op)
+                    or return !m.trap(span, "float to integer conversion out of range");
                 .Int(m.wrap(bigint.bits128(i), e.ty))
             }
             _ => !m.unsupported(span, "this conversion"),
@@ -63,7 +69,9 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             .Int(bits) => {
                 v := m.big_of(bits, at);
                 r := m.int_range(e.ty);
-                if v.cmp(r.lo) < 0 or v.cmp(r.hi) > 0 { return !m.trap(span, "integer conversion out of range") }
+                if v.cmp(r.lo) < 0 or v.cmp(r.hi) > 0 {
+                    return !m.trap(span, "integer conversion out of range")
+                }
                 .Int(m.wrap(bigint.bits128(v), e.ty))
             }
             _ => !m.unsupported(span, "this conversion"),
@@ -162,7 +170,9 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             r := m.int_range(t);
             fits := exact.cmp(r.lo) >= 0 and exact.cmp(r.hi) <= 0;
             match flavor {
-                .Opt => return if fits => Value.Some(new(Value.Int(m.wrap(bigint.bits128(exact), t)))) else Value.Null,
+                .Opt =>
+                    return if fits => Value.Some(new(Value.Int(m.wrap(bigint.bits128(exact), t))))
+                        else Value.Null,
                 .Checked => if not fits {
                     text := m.big_of(base, at).to_decimal();
                     return !m.trap(span, str.format("integer overflow in `pow` ({}^{})", text, n))
@@ -218,7 +228,9 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
                 pl := try m.place(&args[0]);
                 return .Some(new(Value.Ptr(Place(cell: pl.cell, path: append(pl.path, k)))))
             }
-            v := if pl? = start { m.load(offset(pl, k)) } else {
+            v := if pl? = start {
+                m.load(offset(pl, k))
+            } else {
                 .Agg(a) = x else return !m.unsupported(span, "this builtin");
                 a.elems[k.wrap(usize)]
             };
@@ -236,7 +248,10 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
         }
         // A pointer cast keeps the address: the place is the same (§6.6).
         .Cast => x,
-        .Addr => !m.no_address(span, "a pointer has no address at compile time; `s.index_of_ptr(p)` and `p.align_offset(align)` work there (§17.1)"),
+        .Addr => !m.no_address(
+            span,
+            "a pointer has no address at compile time; `s.index_of_ptr(p)` and `p.align_offset(align)` work there (§17.1)",
+        ),
         .ToPtr => {
             .Int(bits) = x else return !m.unsupported(span, "this builtin");
             if bits is 0 { return .Null }
@@ -244,7 +259,10 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             // read through it would need one.
             path := list(u64);
             path.push(0);
-            .Some(new(Value.Ptr(Place(cell: new(Cell(v: unit_value(), is_static: true)), path: path.items))))
+            .Some(new(Value.Ptr(Place(
+                cell: new(Cell(v: unit_value(), is_static: true)),
+                path: path.items,
+            ))))
         }
         .Bits => m.reinterpret(x, at, e.ty, span),
         .Sqrt => {
@@ -277,8 +295,15 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
                     return .Int(u128(c))
                 }
                 .Bswap => {
-                    if n % 8 is not 0 { return !m.trap(span, str.format("bswap requires a whole number of bytes, not {} bits", n)) }
-                    for i in 0..n / 8 { r |= ((v >> u128(i * 8)) & 0xff) << u128((n / 8 - 1 - i) * 8) }
+                    if n % 8 is not 0 {
+                        return !m.trap(span, str.format(
+                            "bswap requires a whole number of bytes, not {} bits",
+                            n,
+                        ))
+                    }
+                    for i in 0..n / 8 {
+                        r |= ((v >> u128(i * 8)) & 0xff) << u128((n / 8 - 1 - i) * 8)
+                    }
                 }
                 .Bitreverse => for i in 0..n {
                     if bit(i) { r |= u128(1) << u128(n - 1 - i) }
@@ -287,7 +312,9 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
                     .Int(amount_bits) = vals[1] else return !m.unsupported(span, "this builtin");
                     amount := m.big_of(amount_bits, args[1].ty);
                     k: u32 = 0;
-                    if not amount.is_negative() { k = (amount.rem(bigint.from_u64(u64(n))).to_u64() or 0).wrap(u32) }
+                    if not amount.is_negative() {
+                        k = (amount.rem(bigint.from_u64(u64(n))).to_u64() or 0).wrap(u32)
+                    }
                     if op is .Rotr { k = (n - k) % n }
                     // Bit i moves to bit (i + k) mod n.
                     for i in 0..n {

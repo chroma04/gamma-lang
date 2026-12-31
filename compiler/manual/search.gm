@@ -43,7 +43,9 @@ SYNONYMS :: [_]string(
 )
 
 /// Words dropped from a query of several words: they match nearly every line.
-STOPWORDS :: [_]string("a", "an", "the", "of", "to", "how", "do", "does", "what", "with", "my", "can", "i")
+STOPWORDS :: [_]string(
+    "a", "an", "the", "of", "to", "how", "do", "does", "what", "with", "my", "can", "i",
+)
 
 /// How many lines a word search prints.
 SHOWN_LINES: usize : 20
@@ -62,7 +64,8 @@ is_word_query :: fn(query: string) -> bool {
     true
 }
 
-is_word_char :: fn(c: u8) -> bool => c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c is '_' or c >= 0x80
+is_word_char :: fn(c: u8) -> bool =>
+    c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c is '_' or c >= 0x80
 
 lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' => c - 'A' + 'a' else c
 
@@ -146,7 +149,12 @@ Hit :: struct {
 
 /// Searches `text` for `query` and writes what it finds to `out`. Returns how many lines it
 /// printed.
-search :: fn(out: ^List(u8), text: string, secs: []const Section, query: string) -> usize needs Alloc {
+search :: fn(
+    out: ^List(u8),
+    text: string,
+    secs: []const Section,
+    query: string,
+) -> usize needs Alloc {
     if not is_word_query(query) { return search_phrase(out, text, secs, query) }
     ts := terms(query);
     n := ts.len.min(MAX_TERMS);
@@ -198,7 +206,12 @@ search :: fn(out: ^List(u8), text: string, secs: []const Section, query: string)
     }
     words := list(string);
     for t in ts[0..n] { words.push(t.word) }
-    if complete is 0 { out.write("No line contains all of: {}. The closest lines:\n\n", str.join(words.items, ", ")) }
+    if complete is 0 {
+        out.write("No line contains all of: {}. The closest lines:\n\n", str.join(
+            words.items,
+            ", ",
+        ))
+    }
     // Complete matches come first in the order; without any, the closest lines.
     candidates := if complete > 0 => complete else hits.len;
     shown := hits[0..candidates.min(SHOWN_LINES)];
@@ -213,7 +226,11 @@ search :: fn(out: ^List(u8), text: string, secs: []const Section, query: string)
         out.write("  {}\n", excerpt(h.line, h.at, 0))
     }
     if complete > shown.len {
-        out.write("\n{} more lines contain all of: {}; add words to narrow the search.\n", complete - shown.len, str.join(words.items, ", "))
+        out.write(
+            "\n{} more lines contain all of: {}; add words to narrow the search.\n",
+            complete - shown.len,
+            str.join(words.items, ", "),
+        )
     }
     shown.len
 }
@@ -241,7 +258,11 @@ count_lines :: fn(text: string) -> usize {
 
 /// Writes `hits`, which are in the order of the text, each under the innermost section it
 /// belongs to.
-print_in_order :: fn(out: ^List(u8), secs: []const Section, hits: []const Hit) -> usize needs Alloc {
+print_in_order :: fn(
+    out: ^List(u8),
+    secs: []const Section,
+    hits: []const Hit,
+) -> usize needs Alloc {
     current: ?usize = null;
     for n, h in enumerate(hits) {
         if i? = innermost(secs, h.pos) {
@@ -258,13 +279,20 @@ print_in_order :: fn(out: ^List(u8), secs: []const Section, hits: []const Hit) -
 
 /// The lines of `text` that contain `phrase` in any case, each under the innermost section
 /// it belongs to, which is written once before its lines. Returns how many lines matched.
-search_phrase :: fn(out: ^List(u8), text: string, secs: []const Section, phrase: string) -> usize needs Alloc {
+search_phrase :: fn(
+    out: ^List(u8),
+    text: string,
+    secs: []const Section,
+    phrase: string,
+) -> usize needs Alloc {
     hits := list(Hit);
     pos: usize = 0;
     while pos < text.len {
         eol := line_end(text, pos);
         line := text[pos..eol];
-        if at? = str.find_ignore_case(line, phrase) { hits.push(Hit(pos: pos, line: line, count: 1, score: 0, at: at)) }
+        if at? = str.find_ignore_case(line, phrase) {
+            hits.push(Hit(pos: pos, line: line, count: 1, score: 0, at: at))
+        }
         pos = eol + 1
     }
     print_in_order(out, secs, hits.items)

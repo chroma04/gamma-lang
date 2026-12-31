@@ -2,14 +2,28 @@
 // formatted output.
 
 /// Performs operation `op` of effect `eff`.
-perform :: fn(b: ^Body, span: source.Span, eff: ^const EffectRef, op: u32, vals: []const Val, tys: []const Ty, ret: Ty) -> Val needs sema.Load {
+perform :: fn(
+    b: ^Body,
+    span: source.Span,
+    eff: ^const EffectRef,
+    op: u32,
+    vals: []const Val,
+    tys: []const Ty,
+    ret: Ty,
+) -> Val needs sema.Load {
     g := b.g;
     (n, known) := b.handler_of(eff);
     if k? = known {
         if g.prog.is_ctl(eff.eff, op) { return b.ctl_perform(n, op, vals, tys, ret) }
         if v? = b.direct_perform(&k, op, vals, tys, ret) { return v }
     }
-    b.trap_imm(.Eq, n, 0, str.format("no handler installed for effect `{}`", g.s.tys.effect_name(eff.eff)), span);
+    b.trap_imm(
+        .Eq,
+        n,
+        0,
+        str.format("no handler installed for effect `{}`", g.s.tys.effect_name(eff.eff)),
+        span,
+    );
     if g.prog.is_ctl(eff.eff, op) { return b.ctl_perform(n, op, vals, tys, ret) }
     amb := g.prog.ambient;
     native := amb.out is eff.eff or amb.err is eff.eff or amb.env is eff.eff;
@@ -24,7 +38,14 @@ perform :: fn(b: ^Body, span: source.Span, eff: ^const EffectRef, op: u32, vals:
         b.start(other)
     }
     code := b.get_usize(b.get_usize(n, b.g.at.node_clauses), u64(op) * b.g.at.word);
-    to := Target(sym: NONE, ptr: code, hidden: true, env: b.get_usize(n, b.g.at.node_env), cx: b.get_usize(n, b.g.at.node_hctx), inst: n);
+    to := Target(
+        sym: NONE,
+        ptr: code,
+        hidden: true,
+        env: b.get_usize(n, b.g.at.node_env),
+        cx: b.get_usize(n, b.g.at.node_hctx),
+        inst: n,
+    );
     v := b.invoke(to, vals, tys, ret);
     if not native {
         b.goto(done);
@@ -41,7 +62,14 @@ perform :: fn(b: ^Body, span: source.Span, eff: ^const EffectRef, op: u32, vals:
 
 /// Calls the clause for operation `op` of the known handler `k`; `null` if its types are not
 /// those of the operation.
-direct_perform :: fn(b: ^Body, k: ^const KnownHandler, op: u32, vals: []const Val, tys: []const Ty, ret: Ty) -> ?Val needs sema.Load {
+direct_perform :: fn(
+    b: ^Body,
+    k: ^const KnownHandler,
+    op: u32,
+    vals: []const Val,
+    tys: []const Ty,
+    ret: Ty,
+) -> ?Val needs sema.Load {
     g := b.g;
     clauses := lir.spec_clauses(g.prog, k.hid, k.is_decl);
     if usize(op) >= clauses.len { return null }
@@ -50,10 +78,18 @@ direct_perform :: fn(b: ^Body, k: ^const KnownHandler, op: u32, vals: []const Va
     // A clause of a declaration starts with `self`.
     first: usize = if k.is_decl => 1 else 0;
     if def.params.len is not tys.len + first or def.ret is not ret { return null }
-    for i in 0..tys.len { if def.locals[def.params[i + first]].ty is not tys[i] { return null } }
-    field :: fn(v: u32, off: u64) -> u32 needs Alloc => if v is NONE => b.get_usize(k.node, off) else v;
+    for i in 0..tys.len {
+        if def.locals[def.params[i + first]].ty is not tys[i] { return null }
+    }
+    field :: fn(v: u32, off: u64) -> u32 needs Alloc =>
+        if v is NONE => b.get_usize(k.node, off) else v;
     env := field(k.env, b.g.at.node_env);
-    to := Target(sym: g.clone_sym(c, k.outer or NONE), hidden: true, cx: field(k.hctx, b.g.at.node_hctx), inst: k.node);
+    to := Target(
+        sym: g.clone_sym(c, k.outer or NONE),
+        hidden: true,
+        cx: field(k.hctx, b.g.at.node_hctx),
+        inst: k.node,
+    );
     vs := list(Val);
     ts := list(Ty);
     if k.is_decl {
@@ -71,7 +107,13 @@ direct_perform :: fn(b: ^Body, k: ^const KnownHandler, op: u32, vals: []const Va
 }
 
 /// The runtime's handlers of the ambient `Out`, `Err` and `Env` (§12.9).
-native_op :: fn(b: ^Body, eff: ^const EffectRef, op: u32, vals: []const Val, ret: Ty) -> Val needs sema.Load {
+native_op :: fn(
+    b: ^Body,
+    eff: ^const EffectRef,
+    op: u32,
+    vals: []const Val,
+    ret: Ty,
+) -> Val needs sema.Load {
     g := b.g;
     amb := g.prog.ambient;
     if amb.env is eff.eff {
@@ -105,7 +147,9 @@ native_op :: fn(b: ^Body, eff: ^const EffectRef, op: u32, vals: []const Val, ret
 /// The program's arguments, a slice of strings.
 env_args :: fn(b: ^Body) -> Val needs Alloc {
     n := b.slot_bytes(8, 8);
-    p := if b.g.opts.safe => b.call_ptr_rt("gm_args", [_]u32(n)[..]) else b.call_rt("gm_args", .I64, [_]u32(n)[..]);
+    p :=
+        if b.g.opts.safe => b.call_ptr_rt("gm_args", [_]u32(n)[..])
+        else b.call_rt("gm_args", .I64, [_]u32(n)[..]);
     b.make_slice(p, b.get_usize(n))
 }
 
@@ -117,7 +161,14 @@ env_var :: fn(b: ^Body, ret: Ty, name: Val) -> Val needs Alloc {
         // The runtime gives a pointer with its capability, then the length.
         ev := b.slot_bytes(24, 8);
         ok := b.call_rt("gm_env_var", .I64, [_]u32(p, n, ev, b.offset(ev, 16))[..]);
-        return b.optional(ret, b.op_imm(.And, ok, 0xff), fn() -> Val needs Alloc => b.make_slice(b.pointer(b.get_usize(ev), b.get_mem(.I64, ev, 8)), b.get_usize(ev, 16)))
+        return b.optional(
+            ret,
+            b.op_imm(.And, ok, 0xff),
+            fn() -> Val needs Alloc => b.make_slice(
+                b.pointer(b.get_usize(ev), b.get_mem(.I64, ev, 8)),
+                b.get_usize(ev, 16),
+            ),
+        )
     }
     ev := b.slot_bytes(2 * b.g.at.word, 8);
     ok := b.call_rt("gm_env_var", .I64, [_]u32(p, n, ev, b.offset(ev, b.g.at.word))[..]);
@@ -155,7 +206,14 @@ terminal :: fn(b: ^Body, ret: Ty, fd: i64) -> Val needs Alloc {
 /// Performs `ctl` operation `op` through node `n` (§14.2): the arguments go into a request on
 /// this fiber's stack, and a function made for this place calls the clause with them, on the
 /// stack of the `with`.
-ctl_perform :: fn(b: ^Body, n: u32, op: u32, vals: []const Val, tys: []const Ty, ret: Ty) -> Val needs sema.Load {
+ctl_perform :: fn(
+    b: ^Body,
+    n: u32,
+    op: u32,
+    vals: []const Val,
+    tys: []const Ty,
+    ret: Ty,
+) -> Val needs sema.Load {
     g := b.g;
     offs := list(u64);
     size: u64 = 8;
@@ -170,9 +228,19 @@ ctl_perform :: fn(b: ^Body, n: u32, op: u32, vals: []const Val, tys: []const Ty,
     thunk := g.m.add_sym(Sym(name: "ctl clause", kind: .Code));
     req := b.slot_bytes(size, al);
     b.set_usize(req, n);
-    for k in 0..vals.len { b.store_at(tys[k], b.in_flight(tys[k], b.offset(req, offs[k])), vals[k]) }
+    for k in 0..vals.len {
+        b.store_at(tys[k], b.in_flight(tys[k], b.offset(req, offs[k])), vals[k])
+    }
     res := if g.rep_of(ret) is .Unit => NONE else b.temp_slot(ret);
-    b.do_rt("gm_ctl_perform", [_]u32(b.get_usize(n, b.g.at.node_fw), b.sym_addr(thunk), req, if res is NONE => b.int(0) else res)[..]);
+    b.do_rt(
+        "gm_ctl_perform",
+        [_]u32(
+            b.get_usize(n, b.g.at.node_fw),
+            b.sym_addr(thunk),
+            req,
+            if res is NONE => b.int(0) else res,
+        )[..],
+    );
     b.check_unwind();
     // `thunk(req, k)`: the continuation is a struct of two words.
     c := new_body(g, thunk);
@@ -182,7 +250,9 @@ ctl_perform :: fn(b: ^Body, n: u32, op: u32, vals: []const Val, tys: []const Ty,
     k1 := if g.opts.pairs_in_memory() => NONE else c.param(g.ptr_mt());
     kt := g.s.tys.intern(.Cont(ret));
     k := c.temp_slot(kt);
-    if k1 is NONE { c.copy_mem(k, k0, 2 * g.at.word) } else {
+    if k1 is NONE {
+        c.copy_mem(k, k0, 2 * g.at.word)
+    } else {
         c.set_usize(k, k0);
         c.set_usize(k, k1, 8)
     }
@@ -197,7 +267,19 @@ ctl_perform :: fn(b: ^Body, n: u32, op: u32, vals: []const Val, tys: []const Ty,
     ts.push(kt);
     code := c.get_usize(c.get_usize(node, b.g.at.node_clauses), u64(op) * b.g.at.word);
     // A clause of a `ctl` operation does not finish normally, but returns with an exit.
-    _ = c.invoke(Target(sym: NONE, ptr: code, hidden: true, env: c.get_usize(node, b.g.at.node_env), cx: c.get_usize(node, b.g.at.node_hctx), inst: node), vs.items, ts.items, g.s.tys.unit());
+    _ = c.invoke(
+        Target(
+            sym: NONE,
+            ptr: code,
+            hidden: true,
+            env: c.get_usize(node, b.g.at.node_env),
+            cx: c.get_usize(node, b.g.at.node_hctx),
+            inst: node,
+        ),
+        vs.items,
+        ts.items,
+        g.s.tys.unit(),
+    );
     c.end(Ins(op: .Ret, ty: .None));
     g.add_fn(&c.f);
     if res is NONE => .Unit else b.value_at(ret, res)
@@ -307,11 +389,33 @@ install :: fn(b: ^Body, h: ^const lir.Handler) needs sema.Load {
     match h^ {
         .Lit(id) => {
             outer := b.clause_spec(id, false);
-            node(NODE_LIT, g.handler_sym(id, outer or NONE), KnownHandler(node: NONE, hid: id, is_decl: false, outer: outer, env: b.frame_addr, hctx: w.outer))
+            node(
+                NODE_LIT,
+                g.handler_sym(id, outer or NONE),
+                KnownHandler(
+                    node: NONE,
+                    hid: id,
+                    is_decl: false,
+                    outer: outer,
+                    env: b.frame_addr,
+                    hctx: w.outer,
+                ),
+            )
         }
         .Value(id, v) => {
             .At(a) = b.val(v) else return;
-            node(NODE_LIT, g.handler_sym(id, NONE), KnownHandler(node: NONE, hid: id, is_decl: false, outer: null, env: b.get_usize(a), hctx: b.get_usize(a, b.g.at.word)))
+            node(
+                NODE_LIT,
+                g.handler_sym(id, NONE),
+                KnownHandler(
+                    node: NONE,
+                    hid: id,
+                    is_decl: false,
+                    outer: null,
+                    env: b.get_usize(a),
+                    hctx: b.get_usize(a, b.g.at.word),
+                ),
+            )
         }
         .Decl(decls, v) => {
             t := b.type_of(v);
@@ -322,7 +426,11 @@ install :: fn(b: ^Body, h: ^const lir.Handler) needs sema.Load {
             cur := w.cur;
             for d in decls {
                 outer: ?u32 = if cur is b.cx => b.clause_spec(d, true) else null;
-                node(NODE_DECL, g.decl_sym(d, outer or NONE), KnownHandler(node: NONE, hid: d, is_decl: true, outer: outer, env: s, hctx: cur))
+                node(
+                    NODE_DECL,
+                    g.decl_sym(d, outer or NONE),
+                    KnownHandler(node: NONE, hid: d, is_decl: true, outer: outer, env: s, hctx: cur),
+                )
             }
         }
     }
@@ -349,14 +457,29 @@ with_result :: fn(b: ^Body, label: u32) -> u32 needs Alloc {
 
 /// The local that holds the value of the `with` whose end is block `l`, if it has one.
 result_local :: fn(b: ^const Body, l: u32) -> ?u32 {
-    for x in b.lf?.loops { if x.brk is l { return x.result } }
+    for x in b.lf?.loops {
+        if x.brk is l { return x.result }
+    }
     null
 }
 
 /// `with …` without a stack: the handlers are nodes in this function's frame while the body
 /// runs. A clause that leaves the `with` with a value writes it to the frame.
-with_inst :: fn(b: ^Body, at: usize, l: u32, tl: u32, install_: []const lir.Inst, body: []const lir.Inst) needs sema.Load {
-    b.installing.push(Installing(label: tl, outer: b.cx, cur: b.cx, fw: b.int(0), known: list(KnownHandler)));
+with_inst :: fn(
+    b: ^Body,
+    at: usize,
+    l: u32,
+    tl: u32,
+    install_: []const lir.Inst,
+    body: []const lir.Inst,
+) needs sema.Load {
+    b.installing.push(Installing(
+        label: tl,
+        outer: b.cx,
+        cur: b.cx,
+        fw: b.int(0),
+        known: list(KnownHandler),
+    ));
     b.insts(install_);
     ins := b.installing.pop()?;
     saved := b.cx;
@@ -397,7 +520,9 @@ with_inst :: fn(b: ^Body, at: usize, l: u32, tl: u32, install_: []const lir.Inst
 
 /// Copies the value that a clause left in the frame to the local of the `with`.
 with_value :: fn(b: ^Body, l: u32, tl: u32) needs Alloc {
-    if x? = b.result_local(l) { b.copy_mem(b.local_addr(x), b.with_result(tl), b.g.size_of(b.lf?.locals[x].ty)) }
+    if x? = b.result_local(l) {
+        b.copy_mem(b.local_addr(x), b.with_result(tl), b.g.size_of(b.lf?.locals[x].ty))
+    }
 }
 
 /// What the driver of a fiber runs again for: an operation was performed.
@@ -405,7 +530,14 @@ EVENT_PERFORM: i64 : 1
 
 /// A new fiber of the `with` at `w` that starts with `start` on the stack `on`, with `size` bytes
 /// for its argument.
-fiber_new :: fn(b: ^Body, span: source.Span, w: u32, on: Val, start: u32, size: u64) -> u32 needs Alloc {
+fiber_new :: fn(
+    b: ^Body,
+    span: source.Span,
+    w: u32,
+    on: Val,
+    start: u32,
+    size: u64,
+) -> u32 needs Alloc {
     (p, n) := b.slice_parts(on);
     xs := list(u32);
     xs.push(w);
@@ -417,11 +549,26 @@ fiber_new :: fn(b: ^Body, span: source.Span, w: u32, on: Val, start: u32, size: 
 
 /// `with … on` the stack `on`: the body runs on a fiber, in a function of its own, and the
 /// clauses of its `ctl` operations run here.
-with_on :: fn(b: ^Body, span: source.Span, at: usize, l: u32, tl: u32, install_: []const lir.Inst, on: lir.Value, body: []const lir.Inst) needs sema.Load {
+with_on :: fn(
+    b: ^Body,
+    span: source.Span,
+    at: usize,
+    l: u32,
+    tl: u32,
+    install_: []const lir.Inst,
+    on: lir.Value,
+    body: []const lir.Inst,
+) needs sema.Load {
     stack := b.val(on);
     w := b.slot_bytes(b.g.at.with_size, 8);
     b.zero_mem(w, b.g.at.with_size);
-    b.installing.push(Installing(label: tl, outer: b.cx, cur: b.cx, fw: w, known: list(KnownHandler)));
+    b.installing.push(Installing(
+        label: tl,
+        outer: b.cx,
+        cur: b.cx,
+        fw: w,
+        known: list(KnownHandler),
+    ));
     b.insts(install_);
     ins := b.installing.pop()?;
     f := b.outline_body(at, l, body);
@@ -455,12 +602,27 @@ with_on :: fn(b: ^Body, span: source.Span, at: usize, l: u32, tl: u32, install_:
     b.goto(top);
     b.start(not_resume);
     // A clause's exit crosses the `with` unless it is a `break` to it (§14.4).
-    here := b.op2(.And, b.cmp_imm(.Eq, b.unw(.S32, b.g.at.unw_kind), EXIT_BREAK), b.op2(.And, b.cmp(.Eq, b.unw(b.g.ptr_mt(), b.g.at.unw_frame), b.frame_addr), b.cmp_imm(.Eq, b.unw(.U32, b.g.at.unw_label), i64(tl))));
+    here := b.op2(
+        .And,
+        b.cmp_imm(.Eq, b.unw(.S32, b.g.at.unw_kind), EXIT_BREAK),
+        b.op2(
+            .And,
+            b.cmp(.Eq, b.unw(b.g.ptr_mt(), b.g.at.unw_frame), b.frame_addr),
+            b.cmp_imm(.Eq, b.unw(.U32, b.g.at.unw_label), i64(tl)),
+        ),
+    );
     end_with(b.op_imm(.Xor, here, 1));
     b.goto(out);
     b.start(other);
     fail := b.fresh();
-    b.when_false(b.op2(.And, b.cmp(.Eq, b.get_usize(w, b.g.at.with_event_fiber), fb), b.cmp_imm(.Eq, b.unw(.S32, b.g.at.unw_kind), 0)), fail);
+    b.when_false(
+        b.op2(
+            .And,
+            b.cmp(.Eq, b.get_usize(w, b.g.at.with_event_fiber), fb),
+            b.cmp_imm(.Eq, b.unw(.S32, b.g.at.unw_kind), 0),
+        ),
+        fail,
+    );
     end_with(b.int(0));
     b.goto(b.labels[l]);
     b.start(fail);
@@ -468,7 +630,13 @@ with_on :: fn(b: ^Body, span: source.Span, at: usize, l: u32, tl: u32, install_:
     end_with(b.int(1));
     b.goto(out);
     b.start(out);
-    b.trap_imm(.Eq, b.unw(.S32, b.g.at.unw_kind), 0, "internal error: a `ctl` clause finished normally", span);
+    b.trap_imm(
+        .Eq,
+        b.unw(.S32, b.g.at.unw_kind),
+        0,
+        "internal error: a `ctl` clause finished normally",
+        span,
+    );
     b.scopes.push(new_scope(.With(tl, left), at));
     b.goto(b.ladder());
     s := b.scopes.pop()?;
@@ -538,7 +706,12 @@ outline_body :: fn(b: ^Body, at: usize, l: u32, body: []const lir.Inst) -> u32 n
 }
 
 /// `@fiber(f, a, stack)` (§14.6), of type `t`: a new fiber of the clause's `with`.
-new_fiber :: fn(b: ^Body, span: source.Span, t: Ty, args: []const lir.Value) -> Val needs sema.Load {
+new_fiber :: fn(
+    b: ^Body,
+    span: source.Span,
+    t: Ty,
+    args: []const lir.Value,
+) -> Val needs sema.Load {
     g := b.g;
     .FnPtr(sig) = g.kind_of(b.type_of(args[0])) else {
         b.give_up(span, "`@fiber` with this function");
@@ -552,14 +725,27 @@ new_fiber :: fn(b: ^Body, span: source.Span, t: Ty, args: []const lir.Value) -> 
     c.returns(.Nothing, true);
     fb0 := c.param(g.ptr_mt());
     c.span = span;
-    v := if g.rep_of(at) is .Unit => Val.Unit else c.value_at(at, c.in_flight(at, c.get_usize(fb0, b.g.at.fiber_arg)));
+    v :=
+        if g.rep_of(at) is .Unit => Val.Unit
+        else c.value_at(at, c.in_flight(at, c.get_usize(fb0, b.g.at.fiber_arg)));
     vals := [_]Val(v);
     tys := [_]Ty(at);
     hidden := not lir.within_sys(g.prog, &sig.effects);
     code := c.get_usize(fb0, b.g.at.fiber_fn);
     cx := c.get_usize(fb0, g.at.fiber_cx);
     unit := g.s.tys.unit();
-    if g.opts.safe { _ = c.call_checked(c.pointer(code, c.get_mem(.I64, fb0, b.g.at.fiber_fn + 8)), cx, hidden, vals[..], tys[..], sig.ret) } else { _ = c.call_ptr(code, c.int(0), cx, hidden, vals[..], tys[..], unit) }
+    if g.opts.safe {
+        _ = c.call_checked(
+            c.pointer(code, c.get_mem(.I64, fb0, b.g.at.fiber_fn + 8)),
+            cx,
+            hidden,
+            vals[..],
+            tys[..],
+            sig.ret,
+        )
+    } else {
+        _ = c.call_ptr(code, c.int(0), cx, hidden, vals[..], tys[..], unit)
+    }
     c.end(Ins(op: .Ret, ty: .None));
     g.add_fn(&c.f);
     fw := b.get_usize(b.inst, b.g.at.node_fw);
@@ -583,15 +769,35 @@ exit_inst :: fn(b: ^Body, kind: lir.Exit, v: ?lir.Value) needs sema.Load {
         .Break(.Label(levels, label)) => {
             if x? = v {
                 f := lir.ancestor(g.s, b.fid, levels) or b.fid;
-                if r? = g.frame_of(f).withs.get(label) { b.store_at(b.type_of(x), b.in_flight(r.1, b.offset(b.frame_up(levels), r.0)), b.val(x)) }
+                if r? = g.frame_of(f).withs.get(label) {
+                    b.store_at(
+                        b.type_of(x),
+                        b.in_flight(r.1, b.offset(b.frame_up(levels), r.0)),
+                        b.val(x),
+                    )
+                }
             }
-            if levels is 0 => b.exit_here(EXIT_BREAK, label, NONE) else b.exit_to(EXIT_BREAK, b.frame_up(levels), b.int(i64(label)), NONE)
+            if levels is 0 => b.exit_here(EXIT_BREAK, label, NONE)
+            else b.exit_to(EXIT_BREAK, b.frame_up(levels), b.int(i64(label)), NONE)
         }
         .Break(.InstallingWith) => {
-            if x? = v { b.store_at(b.type_of(x), b.in_flight(b.type_of(x), b.get_usize(b.inst, b.g.at.node_result)), b.val(x)) }
-            b.exit_to(EXIT_BREAK, b.get_usize(b.inst, b.g.at.node_frame), b.get_mem(.U32, b.inst, b.g.at.node_label), NONE)
+            if x? = v {
+                b.store_at(
+                    b.type_of(x),
+                    b.in_flight(b.type_of(x), b.get_usize(b.inst, b.g.at.node_result)),
+                    b.val(x),
+                )
+            }
+            b.exit_to(
+                EXIT_BREAK,
+                b.get_usize(b.inst, b.g.at.node_frame),
+                b.get_mem(.U32, b.inst, b.g.at.node_label),
+                NONE,
+            )
         }
-        .Continue(.Label(levels, label)) => if levels is 0 => b.exit_here(EXIT_CONTINUE, label, NONE) else b.exit_to(EXIT_CONTINUE, b.frame_up(levels), b.int(i64(label)), NONE),
+        .Continue(.Label(levels, label)) =>
+            if levels is 0 => b.exit_here(EXIT_CONTINUE, label, NONE)
+            else b.exit_to(EXIT_CONTINUE, b.frame_up(levels), b.int(i64(label)), NONE),
         // In a clause, `continue` ends the clause.
         .Continue(.InstallingWith) => b.exit_here(EXIT_RETURN, 0, NONE),
         .Return(levels) => {
@@ -602,12 +808,17 @@ exit_inst :: fn(b: ^Body, kind: lir.Exit, v: ?lir.Value) needs sema.Load {
                 t := b.type_of(x);
                 if g.kind_of(t) is not .Never {
                     y := b.val(x);
-                    at := if levels is 0 => b.ret_addr() else b.in_flight(ret, b.offset(b.frame_up(levels), g.frame_of(f).ret));
+                    at :=
+                        if levels is 0 => b.ret_addr()
+                        else b.in_flight(ret, b.offset(b.frame_up(levels), g.frame_of(f).ret));
                     b.store_at(t, at, y);
-                    if g.kind_of(ret) is .Result(_) and y is .At(_) { is_err = b.is_error(ret, b.scalar_at(y)) }
+                    if g.kind_of(ret) is .Result(_) and y is .At(_) {
+                        is_err = b.is_error(ret, b.scalar_at(y))
+                    }
                 }
             }
-            if levels is 0 => b.exit_here(EXIT_RETURN, 0, is_err) else b.exit_to(EXIT_RETURN, b.frame_up(levels), b.int(0), is_err)
+            if levels is 0 => b.exit_here(EXIT_RETURN, 0, is_err)
+            else b.exit_to(EXIT_RETURN, b.frame_up(levels), b.int(0), is_err)
         }
     }
 }
@@ -621,7 +832,15 @@ scalar_at :: fn(b: ^Body, v: Val) -> u32 needs Alloc => if .At(a) = v => a else 
 
 /// Writes a template to `sink` (§21.6.1), a piece at a time, by functions of the runtime
 /// (`runtime/rt_native.c`) that return whether an exit is in progress.
-write :: fn(b: ^Body, span: source.Span, sink: lir.Sink, pieces: []const []const u8, specs: []const tir.FmtSpec, args: []const lir.Value, table: ?lir.Value) needs sema.Load {
+write :: fn(
+    b: ^Body,
+    span: source.Span,
+    sink: lir.Sink,
+    pieces: []const []const u8,
+    specs: []const tir.FmtSpec,
+    args: []const lir.Value,
+    table: ?lir.Value,
+) needs sema.Load {
     g := b.g;
     // The arguments that come first in each call.
     head := list(u32);
@@ -654,7 +873,9 @@ write :: fn(b: ^Body, span: source.Span, sink: lir.Sink, pieces: []const []const
     };
     // In a Safe build, how many capabilities come after a value of type `t`.
     caps :: fn(t: Ty) -> u64 needs Alloc => if g.has_caps(t) => g.dist_of(t) / g.at.word else 0;
-    text :: fn(p, n: u32) needs sema.Load => if g.opts.safe => go("text", [_]u32(b.bare(p), b.cap_of(p), n)[..]) else go("text", [_]u32(p, n)[..]);
+    text :: fn(p, n: u32) needs sema.Load =>
+        if g.opts.safe => go("text", [_]u32(b.bare(p), b.cap_of(p), n)[..])
+        else go("text", [_]u32(p, n)[..]);
     if tb? = table {
         n := u64(args.len);
         ptrs := b.slot_bytes((n * g.at.word).max(8), 8);
@@ -671,7 +892,9 @@ write :: fn(b: ^Body, span: source.Span, sink: lir.Sink, pieces: []const []const
     }
     str_ty := g.s.tys.string_ty();
     for k, piece in enumerate(pieces) {
-        if piece.len > 0 { text(b.static_ptr(g.m.text(piece), u64(piece.len) + 1), b.int(piece.len.to(i64))) }
+        if piece.len > 0 {
+            text(b.static_ptr(g.m.text(piece), u64(piece.len) + 1), b.int(piece.len.to(i64)))
+        }
         if k >= args.len { continue }
         t := b.type_of(args[k]);
         custom := k < specs.len and not tir.is_default_spec(&specs[k]);
@@ -682,7 +905,11 @@ write :: fn(b: ^Body, span: source.Span, sink: lir.Sink, pieces: []const []const
             continue
         }
         xs := list(u32);
-        xs.extend([_]u32(b.sym_addr(g.desc(t)), b.addr_of(t, v), if custom => b.sym_addr(g.spec_sym(&specs[k])) else b.int(0))[..]);
+        xs.extend([_]u32(
+            b.sym_addr(g.desc(t)),
+            b.addr_of(t, v),
+            if custom => b.sym_addr(g.spec_sym(&specs[k])) else b.int(0),
+        )[..]);
         if g.opts.safe { xs.push(b.count(caps(t))) }
         go("value", xs.items)
     }
@@ -700,7 +927,9 @@ sink_site :: fn(g: ^Gen, eff: ^const EffectRef, op: u32, span: source.Span) -> u
     put_int(&d.bytes, u64(l.line), 4);
     put_int(&d.bytes, u64(l.col), 4);
     put_int(&d.bytes, 0, 4);
-    d.put_ptr(g.m.text(str.format("no handler installed for effect `{}`", g.s.tys.effect_name(eff.eff))));
+    d.put_ptr(g.m.text(str.format("no handler installed for effect `{}`", g.s.tys.effect_name(
+        eff.eff,
+    ))));
     d.put_ptr(l.file);
     g.shared(d)
 }
@@ -735,7 +964,16 @@ spec_sym :: fn(g: ^Gen, s: ^const tir.FmtSpec) -> u32 needs Alloc {
         .Dec => 7,
     };
     d := new_data(4, true);
-    d.bytes.extend([_]u8(s.fill, align, if s.plus => 1 else 0, if s.alt => 1 else 0, if s.zero => 1 else 0, kind, 0, 0)[..]);
+    d.bytes.extend([_]u8(
+        s.fill,
+        align,
+        if s.plus => 1 else 0,
+        if s.alt => 1 else 0,
+        if s.zero => 1 else 0,
+        kind,
+        0,
+        0,
+    )[..]);
     put_int(&d.bytes, u64(s.width), 4);
     put_int(&d.bytes, if p? = s.precision => u64(p) else 0xffff_ffff, 4);
     g.shared(d)

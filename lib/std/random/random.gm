@@ -9,10 +9,10 @@
 //!
 //! test "a seeded generator repeats itself" {
 //!     r := random.seeded(42);
-//!     first := with &r { random.range(u8(1), 7) };        // 1 to 6
+//!     first := with &r { random.range(u8(1), 7) }; // 1 to 6
 //!     expect(first in 1..7);
 //!     again := random.seeded(42);
-//!     expect_eq(with &again { random.range(u8(1), 7) }, first);   // the same on every run
+//!     expect_eq(with &again { random.range(u8(1), 7) }, first); // the same on every run
 //!     heads := with &r { random.chance(0.5) };
 //!     expect(heads or not heads)
 //! }
@@ -28,9 +28,7 @@ math :: import "std/math"
 // ---------------------------------------------------------------------------------
 
 /// The state of a xoshiro256** generator. It is never all zero.
-pub Rng :: struct {
-    s: [4]u64,
-}
+pub Rng :: struct { s: [4]u64 }
 
 // One step of splitmix64: advances `state` and returns the next output.
 splitmix :: fn(state: ^u64) -> u64 {
@@ -173,7 +171,7 @@ pub chance :: fn(p: f64) -> bool needs Rand => float() < p
 
 /// A normally distributed `f64` with the given mean and standard deviation (Box-Muller).
 pub normal :: fn(mean, stddev: f64) -> f64 needs Rand {
-    r1 := 1.0 - float();                 // in (0, 1], so the logarithm is finite
+    r1 := 1.0 - float(); // in (0, 1], so the logarithm is finite
     r2 := float();
     z := math.sqrt(-2.0 * math.log(r1)) * math.cos(math.tau * r2);
     mean + stddev * z

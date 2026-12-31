@@ -31,15 +31,15 @@ ERR_NOTEMPTY :: 39
 ERR_ADDRINUSE :: 98
 
 MemNode :: struct {
-    used: bool,              // the slot holds a node
-    linked: bool,            // reachable by path
+    used: bool,   // the slot holds a node
+    linked: bool, // reachable by path
     is_dir: bool,
-    parent: usize,           // the root is its own parent
-    opens: usize,            // open handles
+    parent: usize, // the root is its own parent
+    opens: usize,  // open handles
     modified: i64,
-    mode: u32,               // the permission bits
+    mode: u32, // the permission bits
     name: List(u8),
-    data: List(u8),          // the contents of a file
+    data: List(u8), // the contents of a file
 }
 
 MemOpen :: struct {
@@ -52,12 +52,12 @@ MemOpen :: struct {
 MemDir :: struct {
     open: bool,
     node: usize,
-    next: usize,             // the next node slot to look at
+    next: usize, // the next node slot to look at
 }
 
 MemFs :: struct {
     alloc: Allocator,
-    nodes: List(MemNode),    // node 0 is the root
+    nodes: List(MemNode), // node 0 is the root
     files: List(MemOpen),
     dirs: List(MemDir),
 }
@@ -89,8 +89,17 @@ mem_fs_free :: fn(m: ^MemFs) {
 new_node :: fn(m: ^MemFs, is_dir: bool, parent: usize, name: string, now: i64) -> IoError!usize {
     a := m.alloc;
     node := with trapping(a) {
-        MemNode(used: true, linked: true, is_dir: is_dir, parent: parent, opens: 0, modified: now,
-                mode: if is_dir { 0o755 } else { 0o644 }, name: list(u8), data: list(u8))
+        MemNode(
+            used: true,
+            linked: true,
+            is_dir: is_dir,
+            parent: parent,
+            opens: 0,
+            modified: now,
+            mode: if is_dir { 0o755 } else { 0o644 },
+            name: list(u8),
+            data: list(u8),
+        )
     };
     if not fill_name(&node.name, name) { return !.NoSpace }
     i: usize = 0;
@@ -109,9 +118,7 @@ new_node :: fn(m: ^MemFs, is_dir: bool, parent: usize, name: string, now: i64) -
             node.data.deinit();
             return !.NoSpace
         }
-    }) {
-        m.nodes.push(node)
-    }
+    }) { m.nodes.push(node) }
     i
 }
 
@@ -123,9 +130,7 @@ fill_name :: fn(l: ^List(u8), name: string) -> bool {
             l.deinit();
             return false
         }
-    }) {
-        l.extend(name)
-    }
+    }) { l.extend(name) }
     true
 }
 
@@ -247,13 +252,18 @@ mem_open :: fn(m: ^MemFs, path: string, o: OpenOptions, now: i64) -> IoError!Fil
         node.data.clear();
         node.modified = now
     }
-    h := MemOpen(open: true, node: id, pos: 0, can_read: o.read or not wr, can_write: wr, append: o.append);
+    h := MemOpen(
+        open: true,
+        node: id,
+        pos: 0,
+        can_read: o.read or not wr,
+        can_write: wr,
+        append: o.append,
+    );
     with (handler Alloc {
         current() => m.alloc,
         exhausted(_, _) => return !.NoSpace,
-    }) {
-        m.files.push(h)
-    }
+    }) { m.files.push(h) }
     node.opens += 1;
     File(handle: m.files.items.len.to(i64))
 }
@@ -479,9 +489,7 @@ mem_open_dir :: fn(m: ^MemFs, path: string) -> IoError!Dir {
     with (handler Alloc {
         current() => m.alloc,
         exhausted(_, _) => return !.NoSpace,
-    }) {
-        m.dirs.push(MemDir(open: true, node: id, next: 1))
-    }
+    }) { m.dirs.push(MemDir(open: true, node: id, next: 1)) }
     m.nodes.items[id].opens += 1;
     Dir(handle: m.dirs.items.len.to(i64))
 }

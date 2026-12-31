@@ -68,9 +68,7 @@ pub ParseError :: enum {
 }
 
 /// Why decoding failed: a `%` at this offset not followed by two hexadecimal digits.
-pub DecodeError :: enum {
-    BadPercent(usize),
-}
+pub DecodeError :: enum { BadPercent(usize) }
 
 is_alpha :: ascii.is_alpha
 
@@ -90,7 +88,9 @@ check :: fn(text: string, from, to: usize, also: string) -> ParseError!() {
         if forbidden(c) or c in also or c is '[' or c is ']' { return !.BadChar(i) }
         if c is '%' {
             if i + 2 >= to { return !.BadPercent(i) }
-            if hex_value(text[i + 1]) is null or hex_value(text[i + 2]) is null { return !.BadPercent(i) }
+            if hex_value(text[i + 1]) is null or hex_value(text[i + 2]) is null {
+                return !.BadPercent(i)
+            }
             i += 3;
             continue
         }
@@ -125,7 +125,9 @@ authority :: fn(u: ^Url, text: string, from, to: usize) -> ParseError!() {
         if close >= to { return !.BadHost(start) }
         for i in start + 1..close {
             c := text[i];
-            if not (is_alpha(c) or is_digit(c) or c is ':' or c is '.' or c is '%') { return !.BadChar(i) }
+            if not (is_alpha(c) or is_digit(c) or c is ':' or c is '.' or c is '%') {
+                return !.BadChar(i)
+            }
         }
         u.host = text[start + 1..close];
         host_end = close + 1;
@@ -159,7 +161,9 @@ pub parse :: fn(text: string) -> ParseError!Url {
         if colon is 0 or not is_alpha(text[0]) { return !.BadScheme(0) }
         for i in 1..colon {
             c := text[i];
-            if not (is_alpha(c) or is_digit(c) or c is '+' or c is '-' or c is '.') { return !.BadScheme(i) }
+            if not (is_alpha(c) or is_digit(c) or c is '+' or c is '-' or c is '.') {
+                return !.BadScheme(i)
+            }
         }
         u.scheme = text[0..colon];
         pos = colon + 1

@@ -5,7 +5,13 @@
 /// Compiles the C sources of the packages (`extras`) for a build of `exe` and returns what
 /// the build links: each object from the cache (see `package_object`), or, without one,
 /// compiled next to `exe` for this build alone (`remove_objects` removes those).
-package_link :: fn(extras: ^const pkg.Extras, tc: ^const Toolchain, exe: string, debug, debug_info: bool, target: load.Target) -> string!Link needs Alloc + Clock + Env + Fs + Proc + Rand {
+package_link :: fn(
+    extras: ^const pkg.Extras,
+    tc: ^const Toolchain,
+    exe: string,
+    debug, debug_info: bool,
+    target: load.Target,
+) -> string!Link needs Alloc + Clock + Env + Fs + Proc + Rand {
     link := no_link();
     link.libs = extras.libs.items;
     link.lib_dirs = extras.lib_dirs.items;
@@ -34,12 +40,25 @@ package_link :: fn(extras: ^const pkg.Extras, tc: ^const Toolchain, exe: string,
 /// compiler and the flags; next to it, `obj-<key>.deps` lists every file the compilation
 /// read (the headers too, from the compiler's `-MD` output) with a hash of its text, and the
 /// object is used only while they all still have that text.
-package_object :: fn(tc: ^const Toolchain, flags: []const string, src: ^const pkg.CSource, compiler: ?string) -> ?string needs Alloc + Clock + Env + Fs + Proc + Rand {
+package_object :: fn(
+    tc: ^const Toolchain,
+    flags: []const string,
+    src: ^const pkg.CSource,
+    compiler: ?string,
+) -> ?string needs Alloc + Clock + Env + Fs + Proc + Rand {
     base := pkg.cache_dir() or return null;
     version := compiler or return null;
     text := fs.read_all(src.path) or return null;
     dir := load.join(base, "native");
-    key := cache_key([7]string("package", src.path, string(text), str.join(tc.cc, "\0"), str.join(tc.cflags, "\0"), str.join(flags, "\0"), version)[..]);
+    key := cache_key([7]string(
+        "package",
+        src.path,
+        string(text),
+        str.join(tc.cc, "\0"),
+        str.join(tc.cflags, "\0"),
+        str.join(flags, "\0"),
+        version,
+    )[..]);
     stem := str.format("obj-{}", key);
     obj := load.join(dir, str.format("{}.o", stem));
     deps := load.join(dir, str.format("{}.deps", stem));

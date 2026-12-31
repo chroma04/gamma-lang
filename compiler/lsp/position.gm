@@ -24,7 +24,7 @@ width :: fn(e: Encoding, lead: u8) -> usize {
     n := char_len(lead);
     match e {
         .Utf8 => n,
-        .Utf16 => if n is 4 => 2 else 1
+        .Utf16 => if n is 4 => 2 else 1,
     }
 }
 
@@ -36,9 +36,7 @@ is_char_boundary :: fn(text: string, i: usize) -> bool {
 
 /// The start of each line of a text; shared, so that a text scanned once serves every
 /// lookup of a request.
-pub LineStarts :: struct {
-    pub starts: []usize,
-}
+pub LineStarts :: struct { pub starts: []usize }
 
 line_starts :: fn(text: string) -> LineStarts needs Alloc {
     starts := list(usize);
@@ -54,10 +52,12 @@ pub LineIndex :: struct {
     starts: []usize,
 }
 
-line_index :: fn(text: string) -> LineIndex needs Alloc => LineIndex(text: text, starts: line_starts(text).starts)
+line_index :: fn(text: string) -> LineIndex needs Alloc =>
+    LineIndex(text: text, starts: line_starts(text).starts)
 
 /// An index of `text` from the starts of its lines.
-line_index_from :: fn(text: string, starts: LineStarts) -> LineIndex => LineIndex(text: text, starts: starts.starts)
+line_index_from :: fn(text: string, starts: LineStarts) -> LineIndex =>
+    LineIndex(text: text, starts: starts.starts)
 
 /// The end of line `line`'s text: before its terminator.
 line_end :: fn(ix: ^const LineIndex, line: usize) -> usize {
@@ -67,7 +67,11 @@ line_end :: fn(ix: ^const LineIndex, line: usize) -> usize {
 }
 
 /// The position of byte `offset` (rounded down to a character boundary).
-position :: fn(ix: ^const LineIndex, offset_in: usize, enc: Encoding) -> struct { line: u32, character: u32 } {
+position :: fn(
+    ix: ^const LineIndex,
+    offset_in: usize,
+    enc: Encoding,
+) -> struct { line: u32, character: u32 } {
     offset := offset_in.min(ix.text.len);
     while not is_char_boundary(ix.text, offset) { offset -= 1 }
     // The last line that starts at or before `offset`.
@@ -75,11 +79,7 @@ position :: fn(ix: ^const LineIndex, offset_in: usize, enc: Encoding) -> struct 
     hi := ix.starts.len;
     while hi - lo > 1 {
         mid := lo + (hi - lo) / 2;
-        if ix.starts[mid] <= offset {
-            lo = mid
-        } else {
-            hi = mid
-        }
+        if ix.starts[mid] <= offset { lo = mid } else { hi = mid }
     }
     line := lo;
     // The `\r` of a `\r\n` is not a column.

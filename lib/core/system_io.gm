@@ -54,9 +54,7 @@ handler Clock for SystemIoHandlers {
     sleep(self, d) => @clock_sleep(d.ns),
 }
 
-handler Rand for SystemIoHandlers {
-    fill(self, buf) => @rand_fill(buf),
-}
+handler Rand for SystemIoHandlers { fill(self, buf) => @rand_fill(buf) }
 
 /// The result of a system call that produces nothing.
 io_unit :: fn(n: i64) -> IoError!() {
@@ -101,12 +99,22 @@ handler Fs for SystemIoHandlers {
     stat(self, path) => {
         out: [4]i64 = ---;
         _ = try io_value(@fs_stat(path, out[..]));
-        return FileInfo(size: out[0].to(u64), kind: kind_from(out[1]), modified: out[2], mode: out[3].to(u32))
+        return FileInfo(
+            size: out[0].to(u64),
+            kind: kind_from(out[1]),
+            modified: out[2],
+            mode: out[3].to(u32),
+        )
     }
     lstat(self, path) => {
         out: [4]i64 = ---;
         _ = try io_value(@fs_lstat(path, out[..]));
-        return FileInfo(size: out[0].to(u64), kind: kind_from(out[1]), modified: out[2], mode: out[3].to(u32))
+        return FileInfo(
+            size: out[0].to(u64),
+            kind: kind_from(out[1]),
+            modified: out[2],
+            mode: out[3].to(u32),
+        )
     }
     remove(self, path) => io_unit(@fs_remove(path)),
     rename(self, from, to) => io_unit(@fs_rename(from, to)),
@@ -156,7 +164,8 @@ handler Net for SystemIoHandlers {
     close(self, s) => { _ = @net_close(s.handle) }
     close_listener(self, l) => { _ = @net_close(l.handle) }
     shutdown(self, s, how) => io_unit(@net_shutdown(s.handle, u32(how))),
-    set_timeouts(self, s, recv, send) => io_unit(@net_set_timeouts(s.handle, timeout_ns(recv), timeout_ns(send))),
+    set_timeouts(self, s, recv, send) =>
+        io_unit(@net_set_timeouts(s.handle, timeout_ns(recv), timeout_ns(send))),
     peer(self, s, buf) => io_result(@net_peer(s.handle, buf)),
 }
 
@@ -189,13 +198,21 @@ handler Proc for SystemIoHandlers {
     }
     wait(self, c) => {
         n := try io_value(@proc_wait(c.handle));
-        status: ExitStatus = if (n >> 32) is 0 { .Exited((n & 0xffff_ffff).wrap(u32)) } else { .Signaled((n & 0xffff_ffff).wrap(i32)) };
+        status: ExitStatus = if (n >> 32) is 0 {
+            .Exited((n & 0xffff_ffff).wrap(u32))
+        } else {
+            .Signaled((n & 0xffff_ffff).wrap(i32))
+        };
         return status
     }
     try_wait(self, c) => {
         n := try io_value(@proc_try_wait(c.handle));
         if (n >> 33) is not 0 { return null }
-        status: ExitStatus = if (n >> 32) is 0 { .Exited((n & 0xffff_ffff).wrap(u32)) } else { .Signaled((n & 0xffff_ffff).wrap(i32)) };
+        status: ExitStatus = if (n >> 32) is 0 {
+            .Exited((n & 0xffff_ffff).wrap(u32))
+        } else {
+            .Signaled((n & 0xffff_ffff).wrap(i32))
+        };
         return status
     }
     kill(self, c) => io_unit(@proc_kill(c.handle)),

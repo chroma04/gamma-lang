@@ -6,7 +6,7 @@
 //!
 //! test "seal and open" {
 //!     key := [32]u8(..7);
-//!     nonce := [12]u8(..1);                      // never reuse a nonce with the same key
+//!     nonce := [12]u8(..1); // never reuse a nonce with the same key
 //!     sealed := list(u8);
 //!     defer sealed.deinit();
 //!     aead.seal(&key, &nonce, "header", "secret message", &sealed);
@@ -15,7 +15,7 @@
 //!     defer plain.deinit();
 //!     aead.open(&key, &nonce, "header", sealed.items, &plain)!;
 //!     expect_eq(plain.items, "secret message");
-//!     sealed[0] ~= 1;                            // any change is detected
+//!     sealed[0] ~= 1; // any change is detected
 //!     expect(aead.open(&key, &nonce, "header", sealed.items, &plain) is !.Forged)
 //! }
 //! ```
@@ -28,13 +28,16 @@ hmac :: import "../hmac"
 
 /// The key length in bytes.
 pub KEY_LEN :: 32
+
 /// The nonce length in bytes.
 pub NONCE_LEN :: 12
+
 /// The tag length in bytes.
 pub TAG_LEN :: 16
 
 /// A 32-byte key.
 pub Key :: [32]u8
+
 /// A 12-byte nonce.
 pub Nonce :: [12]u8
 
@@ -303,7 +306,13 @@ tag :: fn(key: ^const Key, nonce: ^const Nonce, aad: []const u8, ct: []const u8)
 /// Encrypts `plaintext` and authenticates it with the associated data `aad` (sent in the
 /// clear, but bound to the message), appending the ciphertext and then the 16-byte tag to
 /// `out`.
-pub seal :: fn(key: ^const Key, nonce: ^const Nonce, aad: []const u8, plaintext: []const u8, out: ^List(u8)) needs Alloc {
+pub seal :: fn(
+    key: ^const Key,
+    nonce: ^const Nonce,
+    aad: []const u8,
+    plaintext: []const u8,
+    out: ^List(u8),
+) needs Alloc {
     start := out.len;
     out.extend(plaintext);
     xor_stream(key, 1, nonce, out[start..]);
@@ -313,7 +322,13 @@ pub seal :: fn(key: ^const Key, nonce: ^const Nonce, aad: []const u8, plaintext:
 
 /// Checks and decrypts what `seal` made (ciphertext then tag), appending the plaintext to
 /// `out`; nothing is appended if the check fails.
-pub open :: fn(key: ^const Key, nonce: ^const Nonce, aad: []const u8, sealed: []const u8, out: ^List(u8)) -> Error!() needs Alloc {
+pub open :: fn(
+    key: ^const Key,
+    nonce: ^const Nonce,
+    aad: []const u8,
+    sealed: []const u8,
+    out: ^List(u8),
+) -> Error!() needs Alloc {
     if sealed.len < TAG_LEN { return !.Truncated }
     ct := sealed[0..sealed.len - TAG_LEN];
     want := tag(key, nonce, aad, ct);

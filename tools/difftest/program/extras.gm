@@ -19,22 +19,8 @@ features :: fn(r: ^rng.Rng) -> Features {
 }
 
 STRINGS :: [16]string(
-    "",
-    "a",
-    "hello",
-    "Gamma",
-    "hello, world",
-    "0123456789",
-    "zzz",
-    "abc abc",
-    "42",
-    "-7",
-    "255",
-    "x1",
-    "café",
-    "tab\\there",
-    "q\\\"uote",
-    "日本",
+    "", "a", "hello", "Gamma", "hello, world", "0123456789", "zzz", "abc abc", "42", "-7", "255",
+    "x1", "café", "tab\\there", "q\\\"uote", "日本",
 )
 
 NEEDLES :: [10]string("a", "e", "l", "o", "ab", "hello", "12", "-", "z", " ")
@@ -72,12 +58,18 @@ effect_set :: fn(g: ^const Gen, ev: bool, co: bool) -> string needs Alloc {
 extra_decls :: fn(g: ^const Gen) -> string needs Alloc {
     s := list(u8);
     if g.feat.strings { s.extend("str :: import \"std/str\"\n") }
-    if g.feat.fibers { s.extend("fiber :: import \"std/fiber\"\nchan :: import \"std/fiber/channel\"\n") }
+    if g.feat.fibers {
+        s.extend("fiber :: import \"std/fiber\"\nchan :: import \"std/fiber/channel\"\n")
+    }
     if g.feat.generics {
         s.extend("Pair :: struct(T: type) { a: T, b: T }\n");
         s.extend("g_pick :: fn(T: type, a: T, b: T, c: bool) -> T {\n    if c { return a }\n    return b;\n}\n");
-        s.extend("g_max :: fn(T: type, a: T, b: T) -> T where Ord(T) => if a > b { a } else { b }\n");
-        s.extend("g_min :: fn(T: type, a: T, b: T) -> T where Ord(T) => if a < b { a } else { b }\n");
+        s.extend(
+            "g_max :: fn(T: type, a: T, b: T) -> T where Ord(T) => if a > b { a } else { b }\n",
+        );
+        s.extend(
+            "g_min :: fn(T: type, a: T, b: T) -> T where Ord(T) => if a < b { a } else { b }\n",
+        );
         s.extend("g_mix :: fn(T: type, a: T, b: T) -> T where Int(T) => (a ~ b) +% (a & b)\n");
         s.extend("g_fold :: fn(T: type, xs: []const T) -> T where Int(T) {\n    total: T = 0;\n    for x in xs { total +%= x }\n    return total;\n}\n");
         s.extend("g_twice :: fn(T: type, x: T, f: fn(T) -> T) -> T { return f(f(x)) }\n");
@@ -86,8 +78,14 @@ extra_decls :: fn(g: ^const Gen) -> string needs Alloc {
         s.extend("pair_swap :: fn(T: type, p: ^Pair(T)) {\n    t := p.a;\n    p.a = p.b;\n    p.b = t;\n}\n")
     }
     if g.feat.effects {
-        s.write("Ev :: effect {{\n    ev_get: fn(x: {}) -> {},\n    ev_log: fn(x: {}),\n    ev_fail: esc(x: {}) -> never,\n}}\n", g.ev_t[0].it_name(), g.ev_t[1].it_name(), g.ev_t[0].it_name(), g.ev_t[2].it_name());
-        s.write("Co :: effect {{\n    co_ask: ctl(q: {}) -> {},\n    co_tick: ctl(),\n}}\n", g.co_t[0].it_name(), g.co_t[1].it_name())
+        s.write(
+            "Ev :: effect {{\n    ev_get: fn(x: {}) -> {},\n    ev_log: fn(x: {}),\n    ev_fail: esc(x: {}) -> never,\n}}\n",
+            g.ev_t[0].it_name(), g.ev_t[1].it_name(), g.ev_t[0].it_name(), g.ev_t[2].it_name(),
+        );
+        s.write(
+            "Co :: effect {{\n    co_ask: ctl(q: {}) -> {},\n    co_tick: ctl(),\n}}\n",
+            g.co_t[0].it_name(), g.co_t[1].it_name(),
+        )
     }
     s.items
 }
@@ -408,18 +406,29 @@ open_ev :: fn(g: ^Gen, out: ^List(u8), level: usize, rty: Ty) -> string needs Al
     g.push_var(x, .Int(a), false);
     e := g.int_expr(b, 2);
     g.vars.truncate(g.vars.len - 1);
-    out.write("{}    ev_get({}) => {{\n{}        {} += 1;\n{}        {}\n{}    }}\n", ind, x, ind, c, ind, e, ind);
+    out.write(
+        "{}    ev_get({}) => {{\n{}        {} += 1;\n{}        {}\n{}    }}\n",
+        ind, x, ind, c, ind, e, ind,
+    );
     out.write("{}    ev_log({}) => {{ print(\"log {{}} {{}}\\n\", {}, {}) }}\n", ind, y, y, c);
     g.push_var(z, .Int(f), false);
     r := g.expr(rty, 2);
     g.vars.truncate(g.vars.len - 1);
-    out.write("{}    ev_fail({}) => {{\n{}        print(\"fail {{}}\\n\", {});\n{}        break {};\n{}    }}\n{}}};\n", ind, z, ind, z, ind, r, ind, ind);
+    out.write(
+        "{}    ev_fail({}) => {{\n{}        print(\"fail {{}}\\n\", {});\n{}        break {};\n{}    }}\n{}}};\n",
+        ind, z, ind, z, ind, r, ind, ind,
+    );
     h
 }
 
 /// Declares a stack and the handler for `Co`: it answers questions, and sometimes
 /// cancels the suspended code and leaves the `with` instead of resuming it.
-open_co :: fn(g: ^Gen, out: ^List(u8), level: usize, rty: Ty) -> struct { hd: string, stack: string } needs Alloc {
+open_co :: fn(
+    g: ^Gen,
+    out: ^List(u8),
+    level: usize,
+    rty: Ty,
+) -> struct { hd: string, stack: string } needs Alloc {
     ind := indent(level);
     stk := g.fresh("stk");
     n := g.fresh("nn");
@@ -440,16 +449,26 @@ open_co :: fn(g: ^Gen, out: ^List(u8), level: usize, rty: Ty) -> struct { hd: st
     out.write("{}    co_ask({}, k) => {{\n{}        {} += 1;\n", ind, qv, ind, n);
     if g.rng.chance(50) {
         brk := g.expr(rty, 2);
-        out.write("{}        if {} > {} {{\n{}            k.cancel();\n{}            break {};\n{}        }}\n", ind, n, limit, ind, ind, brk, ind)
+        out.write(
+            "{}        if {} > {} {{\n{}            k.cancel();\n{}            break {};\n{}        }}\n",
+            ind, n, limit, ind, ind, brk, ind,
+        )
     }
     out.write("{}        resume(k, {})\n{}    }}\n", ind, res, ind);
     out.write("{}    co_tick(k) => {{\n{}        {} += 1;\n", ind, ind, n);
-    if g.rng.chance(40) {
-        out.write("{}        print(\"tick {{}}\\n\", {});\n", ind, n)
-    }
+    if g.rng.chance(40) { out.write("{}        print(\"tick {{}}\\n\", {});\n", ind, n) }
     if g.rng.chance(25) {
         brk := g.expr(rty, 2);
-        out.write("{}        if {} > {} {{\n{}            k.cancel();\n{}            break {};\n{}        }}\n", ind, n, limit + 3, ind, ind, brk, ind)
+        out.write(
+            "{}        if {} > {} {{\n{}            k.cancel();\n{}            break {};\n{}        }}\n",
+            ind,
+            n,
+            limit + 3,
+            ind,
+            ind,
+            brk,
+            ind,
+        )
     }
     out.write("{}        resume(k)\n{}    }}\n{}}};\n", ind, ind, ind);
     g.co = saved_co;
@@ -459,7 +478,14 @@ open_co :: fn(g: ^Gen, out: ^List(u8), level: usize, rty: Ty) -> struct { hd: st
 /// Declares the handlers for the wanted effects. `rty` is the type of the `with`
 /// expression, which handlers that exit produce a value of. The caller then generates
 /// the body with the effects enabled and passes it to `wrap`.
-open_with :: fn(g: ^Gen, out: ^List(u8), level: usize, ev: bool, co: bool, rty: Ty) -> With needs Alloc {
+open_with :: fn(
+    g: ^Gen,
+    out: ^List(u8),
+    level: usize,
+    ev: bool,
+    co: bool,
+    rty: Ty,
+) -> With needs Alloc {
     w := With(ev: null, co: null, co_stack: "");
     if ev { w.ev = g.open_ev(out, level, rty) }
     if co {
@@ -499,7 +525,13 @@ with_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
     g.ret = saved_ret;
     g.loops = saved_loops;
     name := g.fresh("r");
-    out.write("{}{}: {} = {};\n", ind, name, ty_name(rty), w.wrap(format("\n{}{}", body.items, ind)));
+    out.write(
+        "{}{}: {} = {};\n",
+        ind,
+        name,
+        ty_name(rty),
+        w.wrap(format("\n{}{}", body.items, ind)),
+    );
     g.push_var(name, rty, true)
 }
 
@@ -511,7 +543,10 @@ fiber_decls :: fn(g: ^Gen) -> string needs Alloc {
     if not g.feat.fibers { return "" }
     it := g.fib_it;
     text := list(u8);
-    text.write("Task :: fiber.Sched(Out + Alloc)\nFSTACK :: 65536\nChan :: chan.Channel({})\nJob :: struct {{\n    id: u8,\n    ch: ?^Chan,\n    acc: {} = 0,\n}}\n", it.it_name(), it.it_name());
+    text.write(
+        "Task :: fiber.Sched(Out + Alloc)\nFSTACK :: 65536\nChan :: chan.Channel({})\nJob :: struct {{\n    id: u8,\n    ch: ?^Chan,\n    acc: {} = 0,\n}}\n",
+        it.it_name(), it.it_name(),
+    );
     for pass in 0..2 {
         producer := pass is 0;
         n := g.funcs.len;
@@ -520,7 +555,10 @@ fiber_decls :: fn(g: ^Gen) -> string needs Alloc {
         mult: u64 = 4;
         if producer {
             k := 2 + g.rng.below(4);
-            text.write("producer :: fn(j: ^Job) needs Task + Out + Alloc {{\n    out := j.ch?;\n    defer out.close();\n    for i in 0..{}u8 {{\n", k);
+            text.write(
+                "producer :: fn(j: ^Job) needs Task + Out + Alloc {{\n    out := j.ch?;\n    defer out.close();\n    for i in 0..{}u8 {{\n",
+                k,
+            );
             mult = u64(k)
         } else {
             text.extend("consumer :: fn(j: ^Job) needs Task + Out + Alloc {\n    inp := j.ch?;\n    while x? = inp.recv() {\n")
@@ -533,7 +571,10 @@ fiber_decls :: fn(g: ^Gen) -> string needs Alloc {
         if producer {
             v := g.fresh("fv");
             e2 := g.int_expr(it, 2);
-            text.write("        {}: {} = {};\n        print(\"p{{}} sends {{}}\\n\", j.id, {});\n        _ = out.send({});\n", v, it.it_name(), e2, v, v)
+            text.write(
+                "        {}: {} = {};\n        print(\"p{{}} sends {{}}\\n\", j.id, {});\n        _ = out.send({});\n",
+                v, it.it_name(), e2, v, v,
+            )
         } else {
             text.extend("        print(\"c{} got {}\\n\", j.id, x);\n")
         }
@@ -564,7 +605,21 @@ fiber_blocks :: fn(g: ^Gen, out: ^List(u8)) needs Alloc {
             s1 := g.fresh("st");
             s2 := g.fresh("st");
             cap := 1 + g.rng.below(3);
-            out.write("    {} := chan.channel({}, {});\n    defer {}.deinit();\n    {} := Job(id: {}, ch: &{});\n    {} := Job(id: {}, ch: &{});\n    {}: [FSTACK]u8 = ---;\n    {}: [FSTACK]u8 = ---;\n", c, it, cap, c, a, 2 * p + 1, c, b, 2 * p + 2, c, s1, s2);
+            out.write(
+                "    {} := chan.channel({}, {});\n    defer {}.deinit();\n    {} := Job(id: {}, ch: &{});\n    {} := Job(id: {}, ch: &{});\n    {}: [FSTACK]u8 = ---;\n    {}: [FSTACK]u8 = ---;\n",
+                c,
+                it,
+                cap,
+                c,
+                a,
+                2 * p + 1,
+                c,
+                b,
+                2 * p + 2,
+                c,
+                s1,
+                s2,
+            );
             first := format("fiber.spawn(producer, &{}, {}[..])", a, s1);
             second := format("fiber.spawn(consumer, &{}, {}[..])", b, s2);
             if g.rng.chance(50) {
@@ -587,6 +642,9 @@ fiber_blocks :: fn(g: ^Gen, out: ^List(u8)) needs Alloc {
         out.write("        print(\"main {{}}\\n\", {});\n        fiber.Sched.join();\n    }}\n", e);
         fmts := list(string);
         for _ in 0..report.len { fmts.push("{}") }
-        out.write("    print(\"fibers {}\\n\", {});\n", join(fmts.items, " "), join(report.items, ", "))
+        out.write(
+            "    print(\"fibers {}\\n\", {});\n",
+            join(fmts.items, " "), join(report.items, ", "),
+        )
     }
 }

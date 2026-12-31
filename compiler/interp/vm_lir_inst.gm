@@ -100,7 +100,14 @@ lc_arg :: fn(c: ^Lc, v: lir.Value) -> Arg needs Alloc {
             n := m.size(ty);
             if n <= 8 { return c.lc_word_bytes(c.lc_val(v), n) }
             at := c.lc_scratch(n);
-            c.lc_gen(.Bytes(if m.mode is .Debug => 0xAA else 0), empty_slice(Arg), .Slot(at), ty, source.DUMMY, false);
+            c.lc_gen(
+                .Bytes(if m.mode is .Debug => 0xAA else 0),
+                empty_slice(Arg),
+                .Slot(at),
+                ty,
+                source.DUMMY,
+                false,
+            );
             .Slot(at, n.to(u32))
         }
         .Big(ty, bits) => {
@@ -149,7 +156,11 @@ arg_at :: fn(a: Arg) -> u32 => match a {
 }
 
 /// Where the value written to temporary `d` goes (as `lc_target`, for a word).
-lc_dest :: fn(c: ^Lc, d: u32, next: ?^const lir.Inst) -> struct { dst: Dest, skip: bool } needs Alloc {
+lc_dest :: fn(
+    c: ^Lc,
+    d: u32,
+    next: ?^const lir.Inst,
+) -> struct { dst: Dest, skip: bool } needs Alloc {
     n := c.m.size(c.f.temps[d]);
     if n is 0 { return (dst: .None, skip: false) }
     if n > 8 { return (dst: .Slot(c.lc_slot(d)), skip: false) }
@@ -168,11 +179,13 @@ lc_die :: fn(c: ^Lc, p: u32) needs Alloc {
 }
 
 /// A node for an instruction's traps and calls: its type, size and place in the source.
-lc_node :: fn(c: ^Lc, t: Ty, span: source.Span) -> ^Node needs Alloc => new(Node(op: .Leftover, ty: t, size: c.m.size(t), span: span))
+lc_node :: fn(c: ^Lc, t: Ty, span: source.Span) -> ^Node needs Alloc =>
+    new(Node(op: .Leftover, ty: t, size: c.m.size(t), span: span))
 
 /// A node with operation `op`, for the instructions that read it (`Builtin`, `Perform`,
 /// `StrSlot`).
-lc_op_node :: fn(c: ^Lc, op: Op, t: Ty, span: source.Span) -> ^Node needs Alloc => new(Node(op: op, ty: t, size: c.m.size(t), span: span))
+lc_op_node :: fn(c: ^Lc, op: Op, t: Ty, span: source.Span) -> ^Node needs Alloc =>
+    new(Node(op: op, ty: t, size: c.m.size(t), span: span))
 
 /// Nodes standing for values of the types of `vs`.
 lc_type_nodes :: fn(c: ^Lc, vs: []const lir.Value, span: source.Span) -> []^Node needs Alloc {
@@ -231,7 +244,15 @@ lc_unstored :: fn(c: ^const Lc, l: u32, from: u32, to: u32) -> bool {
 }
 
 /// Emits a generic instruction (`vm_gen`), framed if it needs the frame.
-lc_gen :: fn(c: ^Lc, op: GenOp, args: []Arg, dst: Dest, t: Ty, span: source.Span, framed: bool) needs Alloc {
+lc_gen :: fn(
+    c: ^Lc,
+    op: GenOp,
+    args: []Arg,
+    dst: Dest,
+    t: Ty,
+    span: source.Span,
+    framed: bool,
+) needs Alloc {
     g := new(GenIns(op: op, args: args, dst: dst, ty: t, span: span));
     c.lc_emit(if framed => Ins.GenF(g) else .Gen(g))
 }
@@ -258,7 +279,21 @@ lc_sub :: fn(c: ^Lc, body: []const lir.Inst) -> ^Code needs Alloc {
     c.lc_list(body);
     c.ins.push(.Ret);
     _ = c.open.pop();
-    code := new(Code(ins: c.ins.items, bc: empty_slice(Bc), frameless: false, locals_size: c.info.store_size, hidden: empty_slice(u32), info: c.info, env_reg: NO_REG, sites: empty_slice(CallSite), regs_off: 0, size: 0, loops: c.loops.items, consts: empty_slice(u64), sub: true));
+    code := new(Code(
+        ins: c.ins.items,
+        bc: empty_slice(Bc),
+        frameless: false,
+        locals_size: c.info.store_size,
+        hidden: empty_slice(u32),
+        info: c.info,
+        env_reg: NO_REG,
+        sites: empty_slice(CallSite),
+        regs_off: 0,
+        size: 0,
+        loops: c.loops.items,
+        consts: empty_slice(u64),
+        sub: true,
+    ));
     c.subs.push(code);
     c.ins = saved_ins;
     c.pending = saved_pending;
@@ -273,9 +308,7 @@ lc_sub :: fn(c: ^Lc, body: []const lir.Inst) -> ^Code needs Alloc {
 
 lc_list :: fn(c: ^Lc, insts: []const lir.Inst) needs Alloc {
     i: usize = 0;
-    while i < insts.len {
-        i += c.lc_inst(insts, i)
-    }
+    while i < insts.len { i += c.lc_inst(insts, i) }
 }
 
 /// Compiles instruction `i` of `insts`; returns how many instructions it compiled (more than
@@ -333,9 +366,20 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
             if n > 0 {
                 if c.lc_in_reg(v) {
                     c.lc_store(pl, v, span)
-                } else if .Uninit(_) = v and pl.proj.len is 0 and .Local(l) = pl.base and not c.info.addressed[l] {
+                } else if .Uninit(_) = v
+                    and pl.proj.len is 0
+                    and .Local(l) = pl.base
+                    and not c.info.addressed[l]
+                {
                     // `x: T = ---` written where it is, without a copy.
-                    c.lc_gen(.Bytes(if m.mode is .Debug => 0xAA else 0), empty_slice(Arg), .Slot(c.info.offsets[l].wrap(u32)), t, span, false)
+                    c.lc_gen(
+                        .Bytes(if m.mode is .Debug => 0xAA else 0),
+                        empty_slice(Arg),
+                        .Slot(c.info.offsets[l].wrap(u32)),
+                        t,
+                        span,
+                        false,
+                    )
                 } else {
                     a := c.lc_arg(v);
                     c.lc_put(pl, arg_at(a), n, span)
@@ -350,7 +394,15 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
         .Bin(d, op, a, b) => {
             t := lir.value_type(c.f, a);
             kind := m.lir_bin(t, c.f.temps[d], op) or {
-                c.lc_generic(.Bin(op, t, lir.value_type(c.f, b)), insts, i, d, c.lc_args([2]lir.Value(a, b)[..]), span, &taken);
+                c.lc_generic(
+                    .Bin(op, t, lir.value_type(c.f, b)),
+                    insts,
+                    i,
+                    d,
+                    c.lc_args([2]lir.Value(a, b)[..]),
+                    span,
+                    &taken,
+                );
                 return c.lc_end(p, taken)
             };
             ra := c.lc_val(a);
@@ -397,11 +449,16 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
                 }
                 .Cmp(how) => c.lc_emit(.Cmp(op, how, r.reg, ra, rb)),
                 .Float(wide) => c.lc_emit(.FloatOp(op, wide, r.reg, ra, rb)),
-                .Bit => c.lc_emit(.Bit(match op {
-                    .BitAnd => 0,
-                    .BitOr => 1,
-                    _ => 2,
-                }, r.reg, ra, rb)),
+                .Bit => c.lc_emit(.Bit(
+                    match op {
+                        .BitAnd => 0,
+                        .BitOr => 1,
+                        _ => 2,
+                    },
+                    r.reg,
+                    ra,
+                    rb,
+                )),
             }
         }
         .Un(d, op, a) => {
@@ -427,7 +484,15 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
         .Eq(d, negated, a, b) => {
             t := lir.value_type(c.f, a);
             how := word_cmp(m, t) or {
-                c.lc_generic(.Eq(negated, t), insts, i, d, c.lc_args([2]lir.Value(a, b)[..]), span, &taken);
+                c.lc_generic(
+                    .Eq(negated, t),
+                    insts,
+                    i,
+                    d,
+                    c.lc_args([2]lir.Value(a, b)[..]),
+                    span,
+                    &taken,
+                );
                 return c.lc_end(p, taken)
             };
             ra := c.lc_val(a);
@@ -457,11 +522,22 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
                 };
                 if w? = wk {
                     if not c.lc_wrap(d, w, v, next, &taken) {
-                        c.lc_generic(.Coerce(kind, from), insts, i, d, c.lc_args([1]lir.Value(v)[..]), span, &taken)
+                        c.lc_generic(
+                            .Coerce(kind, from),
+                            insts,
+                            i,
+                            d,
+                            c.lc_args([1]lir.Value(v)[..]),
+                            span,
+                            &taken,
+                        )
                     }
                     return c.lc_end(p, taken)
                 }
-                if kind in (.PtrToPtr, .TupleRename, .FnPtrWiden) and m.size(from) is m.size(c.f.temps[d]) and m.size(from) > 8 {
+                if kind in (.PtrToPtr, .TupleRename, .FnPtrWiden)
+                    and m.size(from) is m.size(c.f.temps[d])
+                    and m.size(from) > 8
+                {
                     // The same bytes.
                     a := c.lc_arg(v);
                     c.lc_emit(.CopySlot(c.lc_slot(d), arg_at(a), m.size(from).to(u32)));
@@ -476,7 +552,15 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
                         return c.lc_end(p, taken)
                     }
                 }
-                c.lc_generic(.Coerce(kind, from), insts, i, d, c.lc_args([1]lir.Value(v)[..]), span, &taken);
+                c.lc_generic(
+                    .Coerce(kind, from),
+                    insts,
+                    i,
+                    d,
+                    c.lc_args([1]lir.Value(v)[..]),
+                    span,
+                    &taken,
+                );
                 return c.lc_end(p, taken)
             };
             rv := c.lc_val(v);
@@ -504,7 +588,13 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
                     out := list(Arg);
                     for v in args { out.push(c.lc_call_arg(v)) }
                     dst := c.lc_call_dest(d, next, &taken);
-                    c.lc_emit(.CallValue(at, c.lc_node(lir.value_type(c.f, fv), span), out.items, dst, c.lc_node(t, span)))
+                    c.lc_emit(.CallValue(
+                        at,
+                        c.lc_node(lir.value_type(c.f, fv), span),
+                        out.items,
+                        dst,
+                        c.lc_node(t, span),
+                    ))
                 }
                 .Perform(eff, op) => {
                     out := list(Arg);
@@ -547,10 +637,32 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
             c.lc_generic(.Fill(n), insts, i, d, c.lc_args([1]lir.Value(v)[..]), span, &taken)
         }
         .MakeSlice(d, ptr, lo, hi, inclusive, esz) => {
-            if m.size(c.f.temps[d]) > 8 and c.lc_in_reg(ptr) and c.lc_in_reg(lo) and c.lc_in_reg(hi) {
-                c.lc_emit(.SliceMake(c.lc_slot(d), c.lc_val(ptr), NO_REG, c.lc_val(lo), c.lc_val(hi), false, inclusive, esz, c.lc_node(c.f.temps[d], span)))
+            if m.size(c.f.temps[d]) > 8
+                and c.lc_in_reg(ptr)
+                and c.lc_in_reg(lo)
+                and c.lc_in_reg(hi)
+            {
+                c.lc_emit(.SliceMake(
+                    c.lc_slot(d),
+                    c.lc_val(ptr),
+                    NO_REG,
+                    c.lc_val(lo),
+                    c.lc_val(hi),
+                    false,
+                    inclusive,
+                    esz,
+                    c.lc_node(c.f.temps[d], span),
+                ))
             } else {
-                c.lc_generic(.MakeSlice(inclusive, esz), insts, i, d, c.lc_args([3]lir.Value(ptr, lo, hi)[..]), span, &taken)
+                c.lc_generic(
+                    .MakeSlice(inclusive, esz),
+                    insts,
+                    i,
+                    d,
+                    c.lc_args([3]lir.Value(ptr, lo, hi)[..]),
+                    span,
+                    &taken,
+                )
             }
         }
         .Write(sink, pieces, specs, args, table) => {
@@ -567,7 +679,14 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
             if t? = table { all.push(t) }
             tys := list(Ty);
             for v in args { tys.push(lir.value_type(c.f, v)) }
-            c.lc_gen(.Write(gs, pieces, specs, tys.items, table is not null), c.lc_args(all.items), .None, m.s.tys.unit(), span, false)
+            c.lc_gen(
+                .Write(gs, pieces, specs, tys.items, table is not null),
+                c.lc_args(all.items),
+                .None,
+                m.s.tys.unit(),
+                span,
+                false,
+            )
         }
         .Variant(d, variant, payload) => {
             args: []Arg = if v? = payload => c.lc_args([1]lir.Value(v)[..]) else empty_slice(Arg);
@@ -609,7 +728,14 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
         }
         .IsPresent(d, pl, _) => {
             t := lir.place_type(m.s, c.f, &pl) or {
-                c.lc_gen(.Fail("internal error: a test of a place of unknown type"), empty_slice(Arg), .None, m.s.tys.unit(), span, false);
+                c.lc_gen(
+                    .Fail("internal error: a test of a place of unknown type"),
+                    empty_slice(Arg),
+                    .None,
+                    m.s.tys.unit(),
+                    span,
+                    false,
+                );
                 return c.lc_end(p, taken)
             };
             r := c.lc_target(d, next);
@@ -633,7 +759,14 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
         }
         .TagIs(d, pl, variant) => {
             t := lir.place_type(m.s, c.f, &pl) or {
-                c.lc_gen(.Fail("internal error: a test of a place of unknown type"), empty_slice(Arg), .None, m.s.tys.unit(), span, false);
+                c.lc_gen(
+                    .Fail("internal error: a test of a place of unknown type"),
+                    empty_slice(Arg),
+                    .None,
+                    m.s.tys.unit(),
+                    span,
+                    false,
+                );
                 return c.lc_end(p, taken)
             };
             if tg? = lir_tag(m, t) {
@@ -641,22 +774,67 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
                 if r.skip { taken = 2 }
                 w := c.lc_alloc();
                 c.lc_load_at(w, pl, 0, u64(tg.size), m.s.tys.usize_ty(), span);
-                c.lc_emit(.EqW(.Unsigned, false, r.reg, w, c.const_at.get(tg.values[variant]) or NO_REG));
+                c.lc_emit(.EqW(
+                    .Unsigned,
+                    false,
+                    r.reg,
+                    w,
+                    c.const_at.get(tg.values[variant]) or NO_REG,
+                ));
                 c.lc_give(w)
             } else {
                 at := c.lc_scratch(m.size(t));
                 c.lc_get(at, pl, m.size(t), span);
-                c.lc_generic(.TagIs(variant, t), insts, i, d, c.lc_args_of(.Slot(at, m.size(t).wrap(u32))), span, &taken)
+                c.lc_generic(
+                    .TagIs(variant, t),
+                    insts,
+                    i,
+                    d,
+                    c.lc_args_of(.Slot(at, m.size(t).wrap(u32))),
+                    span,
+                    &taken,
+                )
             }
         }
-        .In(d, negated, a, b) => c.lc_generic(.In(negated, lir.value_type(c.f, a), lir.value_type(c.f, b)), insts, i, d, c.lc_args([2]lir.Value(a, b)[..]), span, &taken),
-        .BitsGet(d, v, index) => c.lc_generic(.BitsGet(index, lir.value_type(c.f, v)), insts, i, d, c.lc_args([1]lir.Value(v)[..]), span, &taken),
-        .BitsSet(d, w, index, v) => c.lc_generic(.BitsSet(index, lir.value_type(c.f, v)), insts, i, d, c.lc_args([2]lir.Value(w, v)[..]), span, &taken),
+        .In(d, negated, a, b) => c.lc_generic(
+            .In(negated, lir.value_type(c.f, a), lir.value_type(c.f, b)),
+            insts,
+            i,
+            d,
+            c.lc_args([2]lir.Value(a, b)[..]),
+            span,
+            &taken,
+        ),
+        .BitsGet(d, v, index) => c.lc_generic(
+            .BitsGet(index, lir.value_type(c.f, v)),
+            insts,
+            i,
+            d,
+            c.lc_args([1]lir.Value(v)[..]),
+            span,
+            &taken,
+        ),
+        .BitsSet(d, w, index, v) => c.lc_generic(
+            .BitsSet(index, lir.value_type(c.f, v)),
+            insts,
+            i,
+            d,
+            c.lc_args([2]lir.Value(w, v)[..]),
+            span,
+            &taken,
+        ),
         .Check(ch) => match ch {
             .Bounds(i_, len) => {
                 idx_word := if w? = int_w(m, lir.value_type(c.f, i_)) => not w.signed else false;
                 if not idx_word {
-                    c.lc_gen(.Bounds, c.lc_args([2]lir.Value(i_, len)[..]), .None, m.s.tys.usize_ty(), span, false)
+                    c.lc_gen(
+                        .Bounds,
+                        c.lc_args([2]lir.Value(i_, len)[..]),
+                        .None,
+                        m.s.tys.usize_ty(),
+                        span,
+                        false,
+                    )
                 } else {
                     if next is not null {
                         if k? = c.lc_slice_access(insts, i, i_, len) {
@@ -664,36 +842,82 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
                             return k
                         }
                     }
-                    c.lc_emit(.Bounds(c.lc_val(i_), c.lc_val(len), c.lc_node(m.s.tys.usize_ty(), span)))
+                    c.lc_emit(.Bounds(
+                        c.lc_val(i_),
+                        c.lc_val(len),
+                        c.lc_node(m.s.tys.usize_ty(), span),
+                    ))
                 }
             }
             .Range(lo, hi, len, inclusive) => {
                 // Checked by the slicing after it, when that reads the same bounds.
                 if nx? = next and len is not null {
-                    if .MakeSlice(d, ptr, lo2, hi2, incl2, esz) = nx.op and lo2 is lo and hi2 is hi and incl2 is inclusive and m.size(c.f.temps[d]) > 8 and c.lc_in_reg(ptr) and c.lc_in_reg(lo) and c.lc_in_reg(hi) and c.lc_in_reg(len or lo) {
+                    if .MakeSlice(d, ptr, lo2, hi2, incl2, esz) = nx.op
+                        and lo2 is lo
+                        and hi2 is hi
+                        and incl2 is inclusive
+                        and m.size(c.f.temps[d]) > 8
+                        and c.lc_in_reg(ptr)
+                        and c.lc_in_reg(lo)
+                        and c.lc_in_reg(hi)
+                        and c.lc_in_reg(len or lo)
+                    {
                         q := c.pos;
                         c.pos += 1;
                         c.cur = q;
-                        c.lc_emit(.SliceMake(c.lc_slot(d), c.lc_val(ptr), c.lc_val(len or lo), c.lc_val(lo), c.lc_val(hi), true, inclusive, esz, c.lc_node(c.f.temps[d], nx.span)));
+                        c.lc_emit(.SliceMake(
+                            c.lc_slot(d),
+                            c.lc_val(ptr),
+                            c.lc_val(len or lo),
+                            c.lc_val(lo),
+                            c.lc_val(hi),
+                            true,
+                            inclusive,
+                            esz,
+                            c.lc_node(c.f.temps[d], nx.span),
+                        ));
                         c.lc_die(p);
                         c.lc_die(q);
                         return 2
                     }
                 }
-                if c.lc_in_reg(lo) and c.lc_in_reg(hi) and (if x? = len => c.lc_in_reg(x) else true) {
+                if c.lc_in_reg(lo)
+                    and c.lc_in_reg(hi)
+                    and (if x? = len => c.lc_in_reg(x) else true)
+                {
                     lr: u32 = if x? = len => c.lc_val(x) else NO_REG;
-                    c.lc_emit(.RangeChk(c.lc_val(lo), c.lc_val(hi), lr, inclusive, c.lc_node(m.s.tys.usize_ty(), span)));
+                    c.lc_emit(.RangeChk(
+                        c.lc_val(lo),
+                        c.lc_val(hi),
+                        lr,
+                        inclusive,
+                        c.lc_node(m.s.tys.usize_ty(), span),
+                    ));
                     return c.lc_end(p, taken)
                 }
                 vs := list(lir.Value);
                 vs.push(lo);
                 vs.push(hi);
                 if x? = len { vs.push(x) }
-                c.lc_gen(.Range(inclusive, len is not null), c.lc_args(vs.items), .None, m.s.tys.usize_ty(), span, false)
+                c.lc_gen(
+                    .Range(inclusive, len is not null),
+                    c.lc_args(vs.items),
+                    .None,
+                    m.s.tys.usize_ty(),
+                    span,
+                    false,
+                )
             }
             .Unwrap(present, pl, result) => if not m.fast() {
                 t := lir.place_type(m.s, c.f, &pl) or {
-                    c.lc_gen(.Fail("internal error: a test of a place of unknown type"), empty_slice(Arg), .None, m.s.tys.unit(), span, false);
+                    c.lc_gen(
+                        .Fail("internal error: a test of a place of unknown type"),
+                        empty_slice(Arg),
+                        .None,
+                        m.s.tys.unit(),
+                        span,
+                        false,
+                    );
                     return c.lc_end(p, taken)
                 };
                 j := c.lc_jump(.Jnz(c.lc_val(present), 0));
@@ -781,7 +1005,8 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
             c.lc_die(end);
             return 1
         }
-        .Trap(v) => c.lc_gen(.Trap, c.lc_args([1]lir.Value(v)[..]), .None, m.s.tys.unit(), span, false),
+        .Trap(v) =>
+            c.lc_gen(.Trap, c.lc_args([1]lir.Value(v)[..]), .None, m.s.tys.unit(), span, false),
         .Assert(v) => {
             if x? = v {
                 c.lc_emit(.AssertFail(arg_at(c.lc_arg(x)), true, c.lc_node(m.s.tys.unit(), span)))
@@ -837,12 +1062,33 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
             }
             c.lc_emit(.Exit(new(ExitIns(kind: kind, v: val, ty: t, span: span))))
         }
-        .Resume(k, v) => c.lc_gen(.Resume, c.lc_args([2]lir.Value(k, v)[..]), .None, lir.value_type(c.f, k), span, true),
-        .Cancel(k) => c.lc_gen(.Cancel, c.lc_args([1]lir.Value(k)[..]), .None, lir.value_type(c.f, k), span, true),
+        .Resume(k, v) => c.lc_gen(
+            .Resume,
+            c.lc_args([2]lir.Value(k, v)[..]),
+            .None,
+            lir.value_type(c.f, k),
+            span,
+            true,
+        ),
+        .Cancel(k) => c.lc_gen(
+            .Cancel,
+            c.lc_args([1]lir.Value(k)[..]),
+            .None,
+            lir.value_type(c.f, k),
+            span,
+            true,
+        ),
         .End(_) => {}
         .NoArm => c.lc_emit(.NoArm(c.lc_node(m.s.tys.unit(), span))),
         .Unreachable => {}
-        .Tir(_) => c.lc_gen(.Fail("internal error: an expression left over from generic checking"), empty_slice(Arg), .None, m.s.tys.unit(), span, false),
+        .Tir(_) => c.lc_gen(
+            .Fail("internal error: an expression left over from generic checking"),
+            empty_slice(Arg),
+            .None,
+            m.s.tys.unit(),
+            span,
+            false,
+        ),
     }
     c.lc_end(p, taken)
 }
@@ -861,7 +1107,14 @@ lc_end :: fn(c: ^Lc, p: u32, taken: usize) -> usize needs Alloc {
 /// An optional or result around `v` (`kind` is not `None`) into temporary `d`, with
 /// instructions on words and slots, if it can be: false for a word that is not a
 /// nullable pointer's optional or an empty success.
-lc_wrap :: fn(c: ^Lc, d: u32, kind: lir.Wrap, v: lir.Value, next: ?^const lir.Inst, taken: ^usize) -> bool needs Alloc {
+lc_wrap :: fn(
+    c: ^Lc,
+    d: u32,
+    kind: lir.Wrap,
+    v: lir.Value,
+    next: ?^const lir.Inst,
+    taken: ^usize,
+) -> bool needs Alloc {
     m := c.m;
     t := c.f.temps[d];
     vt := lir.value_type(c.f, v);
@@ -918,7 +1171,8 @@ lc_wrap :: fn(c: ^Lc, d: u32, kind: lir.Wrap, v: lir.Value, next: ?^const lir.In
     c.lc_emit(.ZeroSlot(at, size));
     if vn > 0 {
         o := at + pay.to(u32);
-        if x? = a => c.lc_emit(.CopySlot(o, arg_at(x), vn.to(u32))) else c.lc_emit(.WSlot(o, vn.to(u32), rv))
+        if x? = a => c.lc_emit(.CopySlot(o, arg_at(x), vn.to(u32)))
+        else c.lc_emit(.WSlot(o, vn.to(u32), rv))
     }
     if set { c.lc_emit(.WSlot(at + flag.to(u32), 1, c.const_at.get(1) or NO_REG)) }
     true
@@ -932,7 +1186,16 @@ let_overlap :: fn(a: ?Arg, at: u32, size: u32) -> bool {
 }
 
 /// A generic instruction writing temporary `d` (of `insts[i]`) from `args`.
-lc_generic :: fn(c: ^Lc, op: GenOp, insts: []const lir.Inst, i: usize, d: u32, args: []Arg, span: source.Span, taken: ^usize) needs Alloc {
+lc_generic :: fn(
+    c: ^Lc,
+    op: GenOp,
+    insts: []const lir.Inst,
+    i: usize,
+    d: u32,
+    args: []Arg,
+    span: source.Span,
+    taken: ^usize,
+) needs Alloc {
     next: ?^const lir.Inst = if i + 1 < insts.len => &insts[i + 1] else null;
     dst := c.lc_dest(d, next);
     if dst.skip { taken^ = 2 }
@@ -949,7 +1212,16 @@ lc_call_dest :: fn(c: ^Lc, d: ?u32, next: ?^const lir.Inst, taken: ^usize) -> De
 
 /// A builtin of the values `args`: the word conversions and bit operations as
 /// instructions of their own, the others as `vm_builtin` runs them.
-lc_builtin :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, d: ?u32, b: tir.Builtin, args: []const lir.Value, span: source.Span, taken: ^usize) needs Alloc {
+lc_builtin :: fn(
+    c: ^Lc,
+    insts: []const lir.Inst,
+    i: usize,
+    d: ?u32,
+    b: tir.Builtin,
+    args: []const lir.Value,
+    span: source.Span,
+    taken: ^usize,
+) needs Alloc {
     m := c.m;
     next: ?^const lir.Inst = if i + 1 < insts.len => &insts[i + 1] else null;
     rt: Ty = if x? = d => c.f.temps[x] else m.s.tys.unit();
@@ -973,7 +1245,12 @@ lc_builtin :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, d: ?u32, b: tir.Buil
     if dt? = d {
         // A pointer cast, an address, a pointer from an address: the same word (a cast
         // checks the alignment).
-        if b in (.Cast, .Addr, .ToPtr, .BlackBox) and args.len is 1 and c.lc_in_reg(args[0]) and m.size(lir.value_type(c.f, args[0])) is m.size(rt) and c.lc_word(rt) {
+        if b in (.Cast, .Addr, .ToPtr, .BlackBox)
+            and args.len is 1
+            and c.lc_in_reg(args[0])
+            and m.size(lir.value_type(c.f, args[0])) is m.size(rt)
+            and c.lc_word(rt)
+        {
             rv := c.lc_val(args[0]);
             r := c.lc_target(dt, next);
             if r.skip { taken^ = 2 }
@@ -981,7 +1258,9 @@ lc_builtin :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, d: ?u32, b: tir.Buil
             if b is .Cast and not m.fast() {
                 // A pointer to something at least as aligned is aligned already.
                 al := m.ptr_align(rt);
-                if al > 1 and m.ptr_align(lir.value_type(c.f, args[0])) < al { c.lc_emit(.AlignCheck(r.reg, al, c.lc_node(rt, span))) }
+                if al > 1 and m.ptr_align(lir.value_type(c.f, args[0])) < al {
+                    c.lc_emit(.AlignCheck(r.reg, al, c.lc_node(rt, span)))
+                }
             }
             return
         }
@@ -1017,7 +1296,10 @@ lc_builtin :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, d: ?u32, b: tir.Buil
             }
         }
         rot := b in (.Rotl, .Rotr) and args.len is 2 and t0 is not null;
-        hash := b is .Hash and args.len is 2 and t0 is not null and (if s? = int_w(m, lir.value_type(c.f, args[1])) => not s.signed else false);
+        hash := b is .Hash
+            and args.len is 2
+            and t0 is not null
+            and (if s? = int_w(m, lir.value_type(c.f, args[1])) => not s.signed else false);
         if (rot or hash) and c.lc_in_reg(args[1]) {
             t := t0 or @unreachable();
             ra := c.lc_val(args[0]);
@@ -1046,7 +1328,15 @@ lc_builtin :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, d: ?u32, b: tir.Buil
 
 /// A struct, tuple or array of `items`: written field by field into its slot, or put
 /// together by a generic instruction (a word, a `#bits` struct).
-lc_aggregate :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, d: u32, items: []const lir.Value, span: source.Span, taken: ^usize) needs Alloc {
+lc_aggregate :: fn(
+    c: ^Lc,
+    insts: []const lir.Inst,
+    i: usize,
+    d: u32,
+    items: []const lir.Value,
+    span: source.Span,
+    taken: ^usize,
+) needs Alloc {
     m := c.m;
     t := c.f.temps[d];
     if m.size(t) is 0 { return }

@@ -36,7 +36,10 @@ main :: fn() needs Out {
     print("{{braces}} and a tab:\t.\n")
 }
 
-Maybe :: enum { None, Some(u32) }
+Maybe :: enum {
+    None,
+    Some(u32),
+}
 ```
 
 ```
@@ -219,10 +222,10 @@ arena :: import "std/arena"
 fixed_buffer :: import "std/fixed_buffer"
 
 main :: fn() needs Out + Alloc {
-    a := arena.new();                      // chunks come from the current allocator
-    defer a.deinit();                      // releases every chunk at once
+    a := arena.new(); // chunks come from the current allocator
+    defer a.deinit(); // releases every chunk at once
     with a.allocator() {
-        words := list(u32);                // no deinit needed: the arena owns the memory
+        words := list(u32); // no deinit needed: the arena owns the memory
         for i in 0..1000 { words.push(i) }
         print("{}\n", words.len)
     }
@@ -259,7 +262,7 @@ main :: fn() needs Out + Alloc {
     print("\n");
 
     text := "alpha beta  gamma\ndelta";
-    fields := collect(str.fields(text));        // an iterator is passed as a call
+    fields := collect(str.fields(text)); // an iterator is passed as a call
     defer fields.deinit();
     print("{} fields, the third is {}\n", fields.len, fields[2]);
     print("{} lines, second {}\n", count(str.lines(text)), nth(str.lines(text), 1));
@@ -286,7 +289,10 @@ main :: fn() needs Out + Alloc {
     if kv? = str.split_once(str.trim(s), "=") {
         print("[{}] [{}]\n", str.trim(kv.before), str.trim(kv.after))
     }
-    print("{} {} {}\n", str.find("hello", "ll"), str.contains("hello", "z"), str.count("banana", "an"));
+    print(
+        "{} {} {}\n",
+        str.find("hello", "ll"), str.contains("hello", "z"), str.count("banana", "an"),
+    );
     print("{} {}\n", str.strip_prefix("--verbose", "--"), str.strip_suffix("a.txt", ".md"));
     print("{}\n", str.eq_ignore_case("Gamma", "gAMMA"));
 
@@ -316,7 +322,7 @@ main :: fn() needs Out {
     print("{}\n", str.parse_int(i32, "12a"));
     print("{}\n", str.parse_float(f64, "6.02e23"));
     print("{}\n", str.parse_float(f64, "1.5x"));
-    port := str.parse_int(u16, "oops") or 8080;        // a default on any error
+    port := str.parse_int(u16, "oops") or 8080; // a default on any error
     print("{}\n", port);
 
     // A Builder formats into a buffer you own.
@@ -348,7 +354,10 @@ main :: fn() needs Out {
     s := "e\u{301}🇫🇷👨\u{200d}👩\u{200d}👧!";
     n: usize = 0;
     for g in text.graphemes(s) { n += 1 }
-    print("{} bytes, {} scalar values, {} characters as a reader sees them\n", s.len, count(runes(s)), n);
+    print(
+        "{} bytes, {} scalar values, {} characters as a reader sees them\n",
+        s.len, count(runes(s)), n,
+    );
     if r? = text.decode_rune("€5") { print("U+{:X} takes {} bytes\n", r.rune, r.len) }
     buf: [4]u8 = ---;
     print("{}\n", text.encode_rune(0x1F600, buf[..]))
@@ -465,16 +474,12 @@ io :: import "std/io"
 
 shout_lines :: fn() -> IoError!() needs In + Out {
     r := io.reader();
-    while line? = try r.next_line() {
-        print("{}!\n", line)
-    }
+    while line? = try r.next_line() { print("{}!\n", line) }
 }
 
 main :: fn() needs Out {
     input := io.StringIn(data: "one\ntwo\nthree");
-    with &input {
-        shout_lines() or e => print("failed: {}\n", io.describe(e))
-    }
+    with &input { shout_lines() or e => print("failed: {}\n", io.describe(e)) }
 }
 ```
 
@@ -492,8 +497,12 @@ glob :: import "std/glob"
 path :: import "std/path"
 
 main :: fn() -> IoError!() needs Fs + Alloc + Rand + Env + Out {
-    print("{} {}\n", glob.matches("src/**/*.gm", "src/net/http.gm"), glob.matches("*.{png,jpg}", "photo.gif"));
-    print("{} {}\n", glob.matches("*", ".bashrc"), glob.matches(".*", ".bashrc"));  // as in shells
+    print(
+        "{} {}\n",
+        glob.matches("src/**/*.gm", "src/net/http.gm"),
+        glob.matches("*.{png,jpg}", "photo.gif"),
+    );
+    print("{} {}\n", glob.matches("*", ".bashrc"), glob.matches(".*", ".bashrc")); // as in shells
 
     // A small tree in a temporary directory, then the files that match.
     buf: [512]u8 = ---;
@@ -540,8 +549,10 @@ process :: import "std/process"
 main :: fn() -> IoError!() needs Out + Proc + Alloc {
     out := try process.output([_]string("sh", "-c", "echo hello; echo oops >&2; exit 3"));
     defer out.deinit();
-    print("{} {} [{}] [{}]\n", out.status, process.success(out.status),
-          string(out.out.items), string(out.err.items));
+    print(
+        "{} {} [{}] [{}]\n",
+        out.status, process.success(out.status), string(out.out.items), string(out.err.items),
+    );
 
     // The same program, in another directory and with its own environment.
     env := [_]string("GREETING=hi");
@@ -575,10 +586,10 @@ main :: fn() -> time.ParseError!() needs Out + Clock {
 
     d := try time.parse_date("2024-01-31");
     db: [10]u8 = ---;
-    print("{}\n", time.format_date(time.add_months(d, 1), db[..]));  // clamps to the month's end
+    print("{}\n", time.format_date(time.add_months(d, 1), db[..])); // clamps to the month's end
     dur: [time.DURATION_LEN]u8 = ---;
     print("{}\n", time.format_duration(time.secs(3725).plus(time.ms(500)), dur[..]));
-    r := try time.parse_rfc3339("2024-05-17T11:30:00+02:00");         // converted to UTC
+    r := try time.parse_rfc3339("2024-05-17T11:30:00+02:00"); // converted to UTC
     print("{}\n", time.format_rfc3339(r, buf[..]))
 }
 ```
@@ -590,13 +601,13 @@ time :: import "std/time"
 zone :: import "std/time/zone"
 
 main :: fn() -> zone.ZoneError!() needs Out + Alloc + Fs + Env {
-    paris := try zone.load("Europe/Paris");             // $TZDIR/Europe/Paris, or /usr/share/zoneinfo
+    paris := try zone.load("Europe/Paris"); // $TZDIR/Europe/Paris, or /usr/share/zoneinfo
     defer zone.deinit(&paris);
     t := time.parse_rfc3339("2024-10-27T00:30:00Z") or trap("bad time");
     local := zone.to_local(&paris, t);
     buf: [zone.RFC3339_LOCAL_LEN]u8 = ---;
-    print("{}\n", zone.format_rfc3339_local(local, buf[..]));     // 2024-10-27T02:30:00+02:00
-    match zone.from_local(&paris, local.time) {                  // the clocks went back at 03:00
+    print("{}\n", zone.format_rfc3339_local(local, buf[..])); // 2024-10-27T02:30:00+02:00
+    match zone.from_local(&paris, local.time) { // the clocks went back at 03:00
         .Unique(secs) => print("once: {}\n", secs),
         .Ambiguous(a) => print("twice: {} and {}\n", a.earlier, a.later),
         .Missing(m) => print("never: {} {}\n", m.before, m.after),
@@ -641,7 +652,7 @@ work :: fn() needs log.Log {
 }
 
 main :: fn() needs Out + Err + Alloc {
-    plain := log.ErrLog();                      // lines on standard error
+    plain := log.ErrLog(); // lines on standard error
     with &plain { work() }
 
     // Collect the records instead: handy in a test.
@@ -682,9 +693,9 @@ main :: fn() -> IoError!() needs Out + Sys + Alloc {
     j.pending.add(3);
     for _ in 0..3 {
         t := try thread.spawn(worker, &j);
-        t.detach()                          // never joined; `pending` says when it is done
+        t.detach() // never joined; `pending` says when it is done
     }
-    j.pending.wait();                       // all three have sent
+    j.pending.wait(); // all three have sent
     j.results.close();
 
     total: u64 = 0;
@@ -729,7 +740,7 @@ fiber :: import "std/fiber"
 chan :: import "std/fiber/channel"
 
 produce :: fn(c: ^chan.Channel(u32)) needs fiber.Sched(Out) {
-    defer c.close();                   // receivers then drain the channel and get null
+    defer c.close(); // receivers then drain the channel and get null
     for i in 1..6 { _ = c.send(i * i) }
 }
 
@@ -793,7 +804,7 @@ main :: fn() needs Out + Alloc {
     m.put(20, "twenty");
     m.put(40, "forty");
     print("{} {}\n", m.first(), m.last());
-    for e in m.range(15, 40) { print("{}={} ", e.key, e.value) }   // 15 <= key < 40
+    for e in m.range(15, 40) { print("{}={} ", e.key, e.value) } // 15 <= key < 40
     print("\n");
     for e in m.entries() { print("{} ", e.key) }
     print("\n")
@@ -818,7 +829,7 @@ main :: fn() needs Out + Alloc {
     for i in 0..4 { bodies.push(Body(mass: i.to(f64) + 1, x: 0, v: i.to(f64))) }
     for i in 0..bodies.len() { bodies.items[i].x += bodies.items[i].v * 0.5 }
     total: f64 = 0;
-    for m in bodies.items.mass { total += m }      // one column: []f64
+    for m in bodies.items.mass { total += m } // one column: []f64
     print("{} {} {}\n", total, bodies.items.x, bodies.pop())
 }
 ```
@@ -840,14 +851,14 @@ main :: fn() needs Out + Alloc {
     packet.extend("hi");
 
     hexbuf: [32]u8 = ---;
-    print("{}\n", hex.encode(packet.items, hexbuf[..], false));    // cafe070000006869
+    print("{}\n", hex.encode(packet.items, hexbuf[..], false)); // cafe070000006869
 
     r := bytes.Reader(data: packet.items);
     magic := r.int(u16, .Big) or return;
     len := r.int(u32, .Little) or return;
     body := r.take(2) or return;
     print("{:x} {} {}\n", magic, len, body);
-    print("{}\n", r.take(5));                                      // too few bytes left: null
+    print("{}\n", r.take(5)); // too few bytes left: null
 
     b64: [32]u8 = ---;
     text := base64.encode("foobar", b64[..], base64.Options());
@@ -913,7 +924,7 @@ main :: fn() -> json.WriteError!() needs Out + Alloc {
     }
     if v? = doc.root.get("n") {
         match v {
-            .Number(n) => print("n = {}\n", n.to_i64()),             // null unless it is an integer
+            .Number(n) => print("n = {}\n", n.to_i64()), // null unless it is an integer
             _ => {}
         }
     }
@@ -951,7 +962,7 @@ json :: import "std/json"
 main :: fn() -> json.WriteError!() needs Out + Alloc {
     out := list(u8);
     defer out.deinit();
-    w := json.writer(&out, 2);              // indent by two spaces; 0 for compact
+    w := json.writer(&out, 2); // indent by two spaces; 0 for compact
     try w.begin_object();
     try w.key("name");
     try w.write_string("Ada \"the first\"");
@@ -1001,7 +1012,9 @@ main :: fn() needs Alloc + Out {
     port := cfg.get_int("server.port") or 8080;
     timeout := cfg.get_float("server.timeout") or 2.5;
     print("{} on port {}, timeout {} s\n", cfg.get_string("name") or "?", port, timeout);
-    for h in cfg.get_array("server.hosts") or empty_slice(toml.Value) { print("host {}\n", h.as_string() or "?") }
+    for h in cfg.get_array("server.hosts") or empty_slice(toml.Value) {
+        print("host {}\n", h.as_string() or "?")
+    }
     for b in cfg.get_array("backup") or empty_slice(toml.Value) {
         print("backup {} keeping {}\n", b.get_string("path") or "?", b.get_int("keep") or 1)
     }
@@ -1049,7 +1062,10 @@ main :: fn() -> csv.Error!() needs Alloc + Out {
     while row? = try r.next() { scores.push(str.parse_float(f64, row[col])!) }
     s := stats.summarize(scores.items);
     scores.sort();
-    print("n={} mean={:.1} sd={:.1} median={}\n", s.count, s.mean()?, s.stddev()?, stats.median(scores.items)?);
+    print(
+        "n={} mean={:.1} sd={:.1} median={}\n",
+        s.count, s.mean()?, s.stddev()?, stats.median(scores.items)?,
+    );
 
     out := list(u8);
     defer out.deinit();
@@ -1087,11 +1103,11 @@ main :: fn() -> big.ParseError!() needs Alloc + Out {
     // Numbers too large for any integer type, from text, in any base.
     y := try big.parse("ffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff", 16);
     defer y.deinit();
-    q := x.clone();                     // keep x: copy it first
+    q := x.clone(); // keep x: copy it first
     defer q.deinit();
     r := big.new();
     defer r.deinit();
-    q.div_rem(y, &r);                   // q = x / y, r = x % y
+    q.div_rem(y, &r); // q = x / y, r = x % y
     print("quotient {}, remainder has {} bits\n", q.to_i64(), r.bit_len());
     print("x > y: {}, x as f64: {}\n", x.compare(y) > 0, x.to_f64());
     if !e = big.parse("12x4") { print("{}\n", e) }
@@ -1122,7 +1138,7 @@ hello :: fn(req: http.Request, res: ^http.Response) needs Alloc {
 
 serve :: fn() -> IoError!() needs Alloc + Net + Clock {
     l := try Net.listen("127.0.0.1", 8080);
-    http.serve(l, hello)                        // checked, not run here; Clock dates replies
+    http.serve(l, hello) // checked, not run here; Clock dates replies
 }
 
 main :: fn() needs Alloc + Env + Out {
@@ -1131,7 +1147,7 @@ main :: fn() needs Alloc + Env + Out {
     for key, value in url.query_pairs("q=gamma+lang&page=2") { print("{}={} ", key, value) }
     buf: [32]u8 = ---;
     print("\n{}\n", url.decode("gamma+lang", buf[..], form: true)!);
-    p := term.painter();                        // plain here: the output is captured
+    p := term.painter(); // plain here: the output is captured
     p.print(term.Style(fg: .Green, bold: true), "ok\n")
 }
 ```
@@ -1164,7 +1180,7 @@ main :: fn() -> compress.Error!() needs Alloc + Out {
     try compress.gzip_decompress(packed.items, &back);
     print("{}\n", back.items is text);
 
-    packed[10] ~= 0xff;                       // damage the first block's header
+    packed[10] ~= 0xff; // damage the first block's header
     if !e = compress.gzip_decompress(packed.items, &back) { print("{}\n", e) }
 }
 ```
@@ -1189,11 +1205,11 @@ main :: fn() -> image.Error!() needs Alloc + Out {
     defer img.deinit();
     img.rect(0, 0, 8, 5, image.BLACK);
     img.line(1, 3, 6, 1, image.rgb(200, 0, 0));
-    img.fill_circle(5, 3, 1, image.rgba(0, 0, 255, 128));  // blended over what is there
+    img.fill_circle(5, 3, 1, image.rgba(0, 0, 255, 128)); // blended over what is there
 
     png := list(u8);
     defer png.deinit();
-    img.write(&png, image.format_of("chart.png")?);    // the bytes of a .png file
+    img.write(&png, image.format_of("chart.png")?); // the bytes of a .png file
     back := try image.read(png.items);
     defer back.deinit();
     print("{} bytes, same pixels: {}\n", png.len, back.pixels is img.pixels);

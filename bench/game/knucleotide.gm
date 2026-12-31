@@ -111,6 +111,7 @@ format_count :: fn(seq: []const u8, text: string, out: ^List(u8)) needs Alloc {
 
 /// Output slot indices in print order (0..7), scheduled heaviest-first.
 ORDER :: [7]usize(6, 5, 4, 3, 2, 1, 0)
+
 QUERIES :: [5]string("GGT", "GGTA", "GGTATT", "GGTATTTTAATT", "GGTATTTTAATTTATAGT")
 
 Pool :: struct {
@@ -162,7 +163,9 @@ main :: fn() needs Out + In + Alloc + Sys {
     nthreads := usize(thread.cpu_count()).min(7);
     threads := make_fill(T: ?thread.Thread, nthreads, null);
     defer free(threads);
-    for i in 0..nthreads { threads[i] = thread.spawn(worker, &pool) or trap("cannot start a thread") }
+    for i in 0..nthreads {
+        threads[i] = thread.spawn(worker, &pool) or trap("cannot start a thread")
+    }
     for t in threads { t?.join() }
     for i in 0..7 {
         Out.write(pool.outputs[i].items);

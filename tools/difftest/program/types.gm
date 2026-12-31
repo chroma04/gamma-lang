@@ -58,7 +58,8 @@ max_mag :: fn(t: It) -> u128 {
 
 /// Whether `T(x)` is a lossless conversion from `src`.
 widens_from :: fn(t: It, src: It) -> bool =>
-    (t.signed is src.signed and src.bits <= t.bits) or (not src.signed and t.signed and src.bits < t.bits)
+    (t.signed is src.signed and src.bits <= t.bits)
+        or (not src.signed and t.signed and src.bits < t.bits)
 
 /// The type of a generated expression.
 Ty :: enum {
@@ -150,7 +151,8 @@ Features :: struct {
 }
 
 /// Whether any area that adds expressions and statements to ordinary code is on.
-feat_any :: fn(f: Features) -> bool => f.generics or f.strings or f.effects or f.enums or f.control or f.vectors
+feat_any :: fn(f: Features) -> bool =>
+    f.generics or f.strings or f.effects or f.enums or f.control or f.vectors
 
 /// The generator: the random source, what the program declares and the state of the
 /// function being generated.
