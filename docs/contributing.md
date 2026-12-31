@@ -583,7 +583,7 @@ A release is a tag `vX.Y.Z` on `main` whose version matches `version` in
 4. checks that the CI workflow passed on the tagged commit (a tag on a commit whose CI
    failed or never ran publishes nothing), records a build provenance attestation for each
    archive (`gh attestation verify <archive> --repo chroma04/gamma-lang` checks one), and
-   creates the GitHub release with the archives, `SHA256SUMS`, `tools/install.sh` and
+   creates the GitHub release with the archives, their `.sha256` files, `SHA256SUMS`, `tools/install.sh` and
    `tools/install.ps1`. It does so only if the AddressSanitizer job passes too.
 
 To cut a release, follow [`versioning.md`](versioning.md): in short, update

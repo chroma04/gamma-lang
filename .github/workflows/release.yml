@@ -241,8 +241,14 @@ jobs:
             echo "CHANGELOG.md has no section for $version" >&2
             exit 1
           fi
+          # What people run to install, on exactly the files that are published: without one
+          # that the installer downloads, nothing is.
+          mkdir release
+          cp dist/*.tar.gz dist/*.zip dist/*.sha256 dist/SHA256SUMS tools/install.sh tools/install.ps1 release/
+          GAMMA_DOWNLOAD="file://$PWD/release" GAMMA_INSTALL="$RUNNER_TEMP/installed" sh release/install.sh
+          "$RUNNER_TEMP/installed/bin/gamma" version | grep -qxF "gamma $version"
           gh release create "$GITHUB_REF_NAME" \
             --title "Gamma $GITHUB_REF_NAME" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             --verify-tag \
-            dist/*.tar.gz dist/*.zip dist/SHA256SUMS tools/install.sh tools/install.ps1
+            release/*
