@@ -125,6 +125,10 @@ The rules are the lints `needless-return`, `prefer-arrow`, `prefer-or-and` and
 - `=>` introduces a value, `{}` a block of effects: braces for guards (`if c { return x }`), effect
   bodies and `()` functions; break after `=>` past 100 columns.
 - Condition sequences `if (n := f(); n > 0)` for a temp that only the condition and branches use.
+- `gamma fmt` has one form per AST (`docs/fmt.md`): no option, no line break kept, width 100.
+  Kept from the source: comments, single blank lines, literal spelling, `=>` vs `{}`, parentheses.
+  Escape hatches are only `// fmt: grid N` (rows that mean something) and `// fmt: skip`; an unknown
+  or idle `// fmt:` is an error. Do not add per-project options or magic trailing commas.
 - Exempt (pinned positions): conformance diagnostics, LIR goldens, trap goldens, editor fixtures.
 
 ## Standard library policy (§22)

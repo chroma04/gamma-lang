@@ -23,7 +23,11 @@ TEST_KEY ::
 
 // Runs both handshakes over the test network, which never blocks: each side goes on
 // until it needs the other's bytes.
-pair :: fn(client_cfg: ^const Config, server_cfg: ^const Config, host: string) -> Error!(Conn, Conn) needs Net + Sys + Alloc {
+pair :: fn(
+    client_cfg: ^const Config,
+    server_cfg: ^const Config,
+    host: string,
+) -> Error!(Conn, Conn) needs Net + Sys + Alloc {
     l := Net.listen("localhost", 0) or e => return !.Io(e);
     defer Net.close_listener(l);
     port := Net.local_port(l)!;
@@ -73,7 +77,7 @@ test "handshake and data both ways" {
     defer big.deinit();
     for i in 0..100000 { big.push((i % 251).to(u8)) }
     sv.write_all(big.items)!;
-    sv.close();                                          // sends close_notify
+    sv.close(); // sends close_notify
     got := list(u8);
     defer got.deinit();
     cl.read_to_end(&got)!;
@@ -145,7 +149,7 @@ test "an untrusted certificate is refused" {
     match pair(&cli, &srv, "localhost") {
         !.Verify(code) => {
             buf: [128]u8 = ---;
-            expect_eq(code, 18);                         // X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT
+            expect_eq(code, 18); // X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT
             expect(describe(.Verify(code), buf[..]).starts_with("certificate verification failed"))
         }
         _ => trap("expected a verification failure"),
@@ -158,7 +162,7 @@ test "the name must match" {
     cli := client_empty()!;
     defer cli.deinit();
     cli.trust_pem(TEST_CERT)!;
-    expect(pair(&cli, &srv, "example.com") is !.Verify(62));   // X509_V_ERR_HOSTNAME_MISMATCH
+    expect(pair(&cli, &srv, "example.com") is !.Verify(62)); // X509_V_ERR_HOSTNAME_MISMATCH
     conns := pair(&cli, &srv, "127.0.0.1")!;                 // the address is in the certificate
     c0 := conns.0;
     c1 := conns.1;

@@ -53,9 +53,17 @@ pub wasm_opt_version :: fn() -> string needs Alloc + Env + Proc {
 /// Applies the Asyncify transformation to the module at `path` in place when it needs it
 /// (it imports from `asyncify`), then optimizes it at the build's level `opt` (`-Og`, ...).
 /// `debug_info` keeps the debugging information.
-pub asyncify :: fn(path: string, opt: string, debug_info: bool) -> string!() needs Alloc + Env + Fs + Proc {
-    bytes := fs.read_all(path) or e => { return !str.format("cannot read {}: {}", path, io.describe(e)) };
-    modules := import_modules(bytes) or e => { return !str.format("{} is not a WebAssembly module I can read: {}", path, e) };
+pub asyncify :: fn(
+    path: string,
+    opt: string,
+    debug_info: bool,
+) -> string!() needs Alloc + Env + Fs + Proc {
+    bytes := fs.read_all(path) or e => {
+        return !str.format("cannot read {}: {}", path, io.describe(e))
+    };
+    modules := import_modules(bytes) or e => {
+        return !str.format("{} is not a WebAssembly module I can read: {}", path, e)
+    };
     asyncified := false;
     for m in modules {
         if m is "asyncify" { asyncified = true }
@@ -81,7 +89,10 @@ pub asyncify :: fn(path: string, opt: string, debug_info: bool) -> string!() nee
     argv.push("-o");
     argv.push(path);
     out := process.output(argv.items) or e => {
-        return !str.format("this program switches fibers, which on WASI needs Binaryen's `wasm-opt` (https://github.com/WebAssembly/binaryen), but `{}` cannot be run: {}; install Binaryen or set WASM_OPT to its wasm-opt", tool, io.describe(e))
+        return !str.format(
+            "this program switches fibers, which on WASI needs Binaryen's `wasm-opt` (https://github.com/WebAssembly/binaryen), but `{}` cannot be run: {}; install Binaryen or set WASM_OPT to its wasm-opt",
+            tool, io.describe(e),
+        )
     };
     if not process.success(out.status) {
         return !str.format("`{} --asyncify` failed:\n{}", tool, string(out.err.items))
@@ -92,7 +103,9 @@ pub asyncify :: fn(path: string, opt: string, debug_info: bool) -> string!() nee
 import_modules :: fn(wasm: []const u8) -> string!List(string) needs Alloc {
     r := WasmReader(b: wasm, at: 0);
     head := try r.wasm_bytes(4);
-    if not (head[0] is 0 and head[1] is 'a' and head[2] is 's' and head[3] is 'm') { return !"no WebAssembly header" }
+    if not (head[0] is 0 and head[1] is 'a' and head[2] is 's' and head[3] is 'm') {
+        return !"no WebAssembly header"
+    }
     _ = try r.wasm_bytes(4);
     modules := list(string);
     while r.at < wasm.len {
@@ -172,9 +185,7 @@ wasm_limits :: fn(r: ^WasmReader) -> string!() {
 
 /// The error of reading imports, or "" when it succeeded.
 modules_error :: fn(r: string!List(string)) -> string {
-    _ = r or e => {
-        return e
-    };
+    _ = r or e => { return e };
     ""
 }
 

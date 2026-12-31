@@ -44,7 +44,8 @@ outside :: fn(t: ^kit.T, name: string) -> kit.Fail!World needs kit.Run {
     base := fs.temp_dir();
     prefix :: "gamma-pkg-";
     buf := make(u8, base.len + prefix.len + fs.TEMP_EXTRA);
-    owned := fs.make_temp_dir(base, prefix, buf) or e => return !t.fail("cannot make a directory in {}: {}", base, e);
+    owned := fs.make_temp_dir(base, prefix, buf)
+        or e => return !t.fail("cannot make a directory in {}: {}", base, e);
     dir := kit.join(owned, name);
     fs.make_dir_all(dir) or e => return !t.fail("cannot make {}: {}", dir, e);
     World(t: t, root: try canonical(t, dir), owned: owned)
@@ -54,7 +55,10 @@ outside :: fn(t: ^kit.T, name: string) -> kit.Fail!World needs kit.Run {
 dispose :: fn(w: ^const World) needs Alloc + Fs + Proc {
     if w.owned.len is 0 { return }
     when @target.os is not .Windows {
-        _ = process.status([_]string("chmod", "-R", "u+rwx", w.owned), process.SpawnOptions(stdin: .Null, stdout: .Null, stderr: .Null))
+        _ = process.status(
+            [_]string("chmod", "-R", "u+rwx", w.owned),
+            process.SpawnOptions(stdin: .Null, stdout: .Null, stderr: .Null),
+        )
     }
     _ = fs.remove_all(w.owned)
 }
@@ -68,7 +72,8 @@ file_url :: fn(p: string) -> string needs Alloc {
 
 url_of :: fn(w: ^const World, rel: string) -> string needs Alloc => file_url(w.at(rel))
 
-put :: fn(w: ^const World, rel, text: string) -> kit.Fail!() needs kit.Run => w.t.write(w.at(rel), text)
+put :: fn(w: ^const World, rel, text: string) -> kit.Fail!() needs kit.Run =>
+    w.t.write(w.at(rel), text)
 
 /// The text of the file `rel`, empty if there is none.
 get :: fn(w: ^const World, rel: string) -> string needs Alloc + Fs {
@@ -113,14 +118,14 @@ touch_ago :: fn(t: ^kit.T, p: string, days: u64) -> kit.Fail!() needs kit.Run {
 /// Runs git in `dir` (relative to the world) and returns its output.
 git :: fn(w: ^const World, dir: string, args: []const string) -> kit.Fail!string needs kit.Run {
     c := kit.command("git");
-    c.args([_]string("-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"));
+    c.args([_]string(
+        "-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false",
+    ));
     c.args(args);
     c.dir = w.at(dir);
     set_identity(&c);
     out := try w.t.run(c);
-    if not out.success() {
-        return !w.t.fail("git {} failed: {}", str.join(args, " "), out.err)
-    }
+    if not out.success() { return !w.t.fail("git {} failed: {}", str.join(args, " "), out.err) }
     str.trim(out.out)
 }
 
@@ -137,7 +142,12 @@ git_run :: fn(w: ^const World, dir: string, args: []const string) -> kit.Fail!()
 }
 
 /// Creates the repository `name` with `items`, one commit and, if given, a tag.
-new_repo :: fn(w: ^const World, name: string, items: []const Item, tag: ?string) -> kit.Fail!() needs kit.Run {
+new_repo :: fn(
+    w: ^const World,
+    name: string,
+    items: []const Item,
+    tag: ?string,
+) -> kit.Fail!() needs kit.Run {
     try w.mkdir(name);
     try w.git_run(name, [_]string("init", "-q"));
     for it in items { try w.put(str.format("{}/{}", name, it.name), it.text) }
@@ -151,7 +161,8 @@ commit :: fn(w: ^const World, dir, msg: string, tag: ?string) -> kit.Fail!() nee
     if tag_name? = tag { try w.git_run(dir, [_]string("tag", tag_name)) }
 }
 
-lib_manifest :: fn(name: string) -> string needs Alloc => str.format("[package]\nname = \"{}\"\nversion = \"1.0.0\"\n", name)
+lib_manifest :: fn(name: string) -> string needs Alloc =>
+    str.format("[package]\nname = \"{}\"\nversion = \"1.0.0\"\n", name)
 
 lib_source :: fn(n: i32) -> string needs Alloc => str.format("pub value :: fn() -> i32 => {}\n", n)
 
@@ -162,7 +173,8 @@ lib_items :: fn(name: string, n: i32) -> [2]Item needs Alloc => [_]Item(
 )
 
 /// A library package in a repository.
-new_lib :: fn(w: ^const World, name: string, n: i32, tag: ?string) -> kit.Fail!() needs kit.Run => w.new_repo(name, lib_items(name, n), tag)
+new_lib :: fn(w: ^const World, name: string, n: i32, tag: ?string) -> kit.Fail!() needs kit.Run =>
+    w.new_repo(name, lib_items(name, n), tag)
 
 /// A new version of the library: changes the number, commits, tags.
 bump :: fn(w: ^const World, name: string, n: i32, tag: string) -> kit.Fail!() needs kit.Run {
@@ -180,35 +192,56 @@ command :: fn(w: ^const World, dir: string, args: []const string) -> kit.Command
     c
 }
 
-gamma :: fn(w: ^const World, dir: string, args: []const string) -> kit.Fail!kit.Output needs kit.Run => w.t.run(w.command(dir, args))
+gamma :: fn(
+    w: ^const World,
+    dir: string,
+    args: []const string,
+) -> kit.Fail!kit.Output needs kit.Run => w.t.run(w.command(dir, args))
 
 /// Runs gamma and fails the test unless it succeeds.
-ok :: fn(w: ^const World, dir: string, args: []const string) -> kit.Fail!kit.Output needs kit.Run => w.t.run_ok(w.command(dir, args))
+ok :: fn(w: ^const World, dir: string, args: []const string) -> kit.Fail!kit.Output needs kit.Run =>
+    w.t.run_ok(w.command(dir, args))
 
 /// Runs gamma and fails the test if it succeeds.
 bad :: fn(w: ^const World, dir: string, args: []const string) -> kit.Fail!kit.Output needs kit.Run {
     out := try w.gamma(dir, args);
     if out.success() {
-        return !w.t.fail("`gamma {}` succeeded\nstdout:\n{}\nstderr:\n{}", str.join(args, " "), out.out, out.err)
+        return !w.t.fail(
+            "`gamma {}` succeeded\nstdout:\n{}\nstderr:\n{}",
+            str.join(args, " "), out.out, out.err,
+        )
     }
     out
 }
 
 /// Runs gamma, which must succeed, and checks what it printed.
-prints :: fn(w: ^const World, dir: string, args: []const string, expected: string) -> kit.Fail!() needs kit.Run {
+prints :: fn(
+    w: ^const World,
+    dir: string,
+    args: []const string,
+    expected: string,
+) -> kit.Fail!() needs kit.Run {
     out := try w.ok(dir, args);
     w.t.expect_text(str.format("the output of `gamma {}`", str.join(args, " ")), expected, out.out)
 }
 
 /// Runs gamma, which must fail, and checks that its error message has `needle`.
-fails_with :: fn(w: ^const World, dir: string, args: []const string, needle: string) -> kit.Fail!() needs kit.Run {
+fails_with :: fn(
+    w: ^const World,
+    dir: string,
+    args: []const string,
+    needle: string,
+) -> kit.Fail!() needs kit.Run {
     out := try w.bad(dir, args);
     w.t.expect_contains("the error message", out.err, needle)
 }
 
 /// An application `app` whose manifest has `deps` and which prints `body`.
 app :: fn(w: ^const World, deps, imports, body: string) -> kit.Fail!() needs kit.Run {
-    try w.put("app/gamma.toml", str.format("[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\n{}", deps));
+    try w.put("app/gamma.toml", str.format(
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\n{}",
+        deps,
+    ));
     w.put("app/main.gm", str.format("{}\nmain :: fn() needs Out {{\n{}\n}}\n", imports, body))
 }
 
@@ -250,7 +283,8 @@ lock_field :: fn(lock, name, field_name: string) -> ?string needs Alloc {
 
 /// Like `lock_field`, and fails the test if there is no such field.
 field :: fn(t: ^kit.T, lock, name, field_name: string) -> kit.Fail!string needs Alloc {
-    v := lock_field(lock, name, field_name) or return !t.fail("gamma.lock has no `{}` for the package {}:\n{}", field_name, name, lock);
+    v := lock_field(lock, name, field_name)
+        or return !t.fail("gamma.lock has no `{}` for the package {}:\n{}", field_name, name, lock);
     v
 }
 

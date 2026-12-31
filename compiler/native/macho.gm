@@ -41,7 +41,9 @@ write_macho :: fn(o: ^Object) -> List(u8) needs Alloc {
     // Sections that have nothing are left out: the numbers of the others, from 1.
     used := make_fill(n, false);
     for k in 0..n { used[k] = o.secs[k].size.max(u64(o.secs[k].bytes.len)) > 0 }
-    for p in o.places { if p.section is not NONE { used[p.section] = true } }
+    for p in o.places {
+        if p.section is not NONE { used[p.section] = true }
+    }
     numbers := make_fill(n, u32(0));
     nsects: u32 = 0;
     for k in 0..n {
@@ -67,7 +69,9 @@ write_macho :: fn(o: ^Object) -> List(u8) needs Alloc {
     }
     memory := at;
     bytes: u64 = 0;
-    for k in 0..n { if not is_zero(k) { bytes = bytes.max(addrs[k] + u64(o.secs[k].bytes.len)) } }
+    for k in 0..n {
+        if not is_zero(k) { bytes = bytes.max(addrs[k] + u64(o.secs[k].bytes.len)) }
+    }
     // The symbols: those of this file alone, then those it defines for others, then those it needs.
     symtab := list(u8);
     strings := list(u8);
@@ -80,10 +84,14 @@ write_macho :: fn(o: ^Object) -> List(u8) needs Alloc {
     for group in 0..3 {
         for s, x in enumerate(o.syms) {
             p := o.places[s];
-            if (if p.section is NONE => usize(2) else if x.global => 1 else 0) is not group { continue }
+            if (if p.section is NONE => usize(2) else if x.global => 1 else 0) is not group {
+                continue
+            }
             put_int(&symtab, u64(strings.len), 4);
             // The linker leaves out a name that starts with `l`.
-            if group is 0 and (p.section is not TEXT or x.name.len is 0) { strings.write("l{}\0", s) } else {
+            if group is 0 and (p.section is not TEXT or x.name.len is 0) {
+                strings.write("l{}\0", s)
+            } else {
                 strings.push('_');
                 strings.extend(x.name);
                 if group is 0 {
@@ -115,7 +123,17 @@ write_macho :: fn(o: ^Object) -> List(u8) needs Alloc {
             r := &s.relocs[j];
             put_reloc :: fn(num_, kind: u32, pc: bool, size: u32, ext: bool) needs Alloc {
                 put_int(&rel, r.at, 4);
-                put_int(&rel, u64((num_ & 0xff_ffff) | (if pc => 1 << 24 else 0) | size << 25 | (if ext => 1 << 27 else 0) | kind << 28), 4);
+                put_int(
+                    &rel,
+                    u64(
+                        (num_ & 0xff_ffff)
+                            | (if pc => 1 << 24 else 0)
+                            | size << 25
+                            | (if ext => 1 << 27 else 0)
+                            | kind << 28,
+                    ),
+                    4,
+                );
                 rel_n[k] += 1
             };
             // What the place holds is added.
@@ -139,7 +157,7 @@ write_macho :: fn(o: ^Object) -> List(u8) needs Alloc {
                 insist(r.addend >= -0x80_0000 and r.addend < 0x80_0000);
                 put_reloc((r.addend.bits(u64) & 0xff_ffff).to(u32), ADDEND_RELOC, false, 2, false)
             }
-            put_reloc(index[r.sym], kind, pc, size, true);
+            put_reloc(index[r.sym], kind, pc, size, true)
         }
     }
     sym_at := rel_start + u64(rel.len);
@@ -239,7 +257,13 @@ describe_threads :: fn(secs: ^List(Section), places: []Place, start: u32) needs 
         sec := &secs[TVARS];
         at := u64(sec.bytes.len);
         sec.relocs.push(ObjReloc(at: at, kind: .Abs, sym: start, section: false, addend: 0));
-        sec.relocs.push(ObjReloc(at: at + 16, kind: .Abs, sym: places[s].section, section: true, addend: places[s].at.to(i64)));
+        sec.relocs.push(ObjReloc(
+            at: at + 16,
+            kind: .Abs,
+            sym: places[s].section,
+            section: true,
+            addend: places[s].at.to(i64),
+        ));
         pad(&sec.bytes, 24);
         places[s] = Place(section: TVARS, at: at)
     }

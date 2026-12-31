@@ -26,7 +26,16 @@ lc_block :: fn(c: ^Lc, l: u32, body: []const lir.Inst) needs Alloc {
     li: ?usize = null;
     held := list(u32);
     if lp? = c.lc_tir_loop(l, false) {
-        x := VmLoop(label: lp.label, brk: 0, cont: 0, defers: NO_DEFERS, dblocks: 0, cx: NO_CX, withs: 0, is_with: false);
+        x := VmLoop(
+            label: lp.label,
+            brk: 0,
+            cont: 0,
+            defers: NO_DEFERS,
+            dblocks: 0,
+            cx: NO_CX,
+            withs: 0,
+            is_with: false,
+        );
         if c.an.defers {
             h := c.lc_alloc();
             held.push(h);
@@ -96,10 +105,27 @@ lc_patch_label :: fn(c: ^Lc, l: u32, here: u32) {
 ///     exit: CxRestore
 ///
 /// A `break` to the `with` (a `Br(l)` in it, or a flow to `tl`) goes to the exit.
-lc_with :: fn(c: ^Lc, l: u32, tl: u32, install: []const lir.Inst, stack: ?Arg, body: []const lir.Inst, span: source.Span) needs Alloc {
+lc_with :: fn(
+    c: ^Lc,
+    l: u32,
+    tl: u32,
+    install: []const lir.Inst,
+    stack: ?Arg,
+    body: []const lir.Inst,
+    span: source.Span,
+) needs Alloc {
     cx := c.lc_alloc();
     c.lc_emit(.CxSave(cx));
-    x := VmLoop(label: tl, brk: 0, cont: 0, defers: NO_DEFERS, dblocks: 0, cx: NO_CX, withs: 0, is_with: true);
+    x := VmLoop(
+        label: tl,
+        brk: 0,
+        cont: 0,
+        defers: NO_DEFERS,
+        dblocks: 0,
+        cx: NO_CX,
+        withs: 0,
+        is_with: true,
+    );
     h: u32 = NO_REG;
     if c.an.defers {
         h = c.lc_alloc();
@@ -180,12 +206,20 @@ lc_br :: fn(c: ^Lc, l: u32, span: source.Span) needs Alloc {
     }
     for x in c.f.loops {
         if x.brk is l or x.cont is l {
-            kind: lir.Exit = if x.brk is l => .Break(.Label(0, x.label)) else .Continue(.Label(0, x.label));
+            kind: lir.Exit =
+                if x.brk is l => .Break(.Label(0, x.label)) else .Continue(.Label(0, x.label));
             c.lc_emit(.Exit(new(ExitIns(kind: kind, v: null, ty: c.m.s.tys.unit(), span: span))));
             return
         }
     }
-    c.lc_gen(.Fail("internal error: a jump out of deferred code"), empty_slice(Arg), .None, c.m.s.tys.unit(), span, false)
+    c.lc_gen(
+        .Fail("internal error: a jump out of deferred code"),
+        empty_slice(Arg),
+        .None,
+        c.m.s.tys.unit(),
+        span,
+        false,
+    )
 }
 
 /// The lists of an `if` whose test jumps (the instruction at `j`) when it fails.
@@ -212,7 +246,12 @@ lc_skip_fused :: fn(c: ^Lc) needs Alloc {
 /// loads or stores the element `idx` of the sequence a temporary points to (a slice's), the
 /// two as one `SliceLd` or `SliceSt`, which checks the index itself. Returns how many
 /// instructions it compiled.
-lc_slice_access :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, idx, len: lir.Value) -> ?usize needs Alloc {
+lc_slice_access :: fn(
+    c: ^Lc,
+    insts: []const lir.Inst,
+    i: usize,
+    idx, len: lir.Value,
+) -> ?usize needs Alloc {
     nx := &insts[i + 1];
     pl: lir.Place = match nx.op {
         .Load(_, x) => x,
@@ -262,7 +301,11 @@ lc_slice_access :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, idx, len: lir.V
 /// Where the value written to temporary `d` goes: straight into a local's register when
 /// the next instruction only stores it there (`skip`: that store is compiled), else a
 /// register of its own.
-lc_target :: fn(c: ^Lc, d: u32, next: ?^const lir.Inst) -> struct { reg: u32, skip: bool } needs Alloc {
+lc_target :: fn(
+    c: ^Lc,
+    d: u32,
+    next: ?^const lir.Inst,
+) -> struct { reg: u32, skip: bool } needs Alloc {
     if c.an.uses[d] is 1 {
         if nx? = next {
             if .Store(pl, .Temp(t)) = nx.op and t is d and pl.proj.len is 0 {
@@ -304,7 +347,13 @@ negate_cmp :: fn(op: tir.BinOp, how: WordCmp) -> ?tir.BinOp {
 }
 
 /// The branch `nx` (`lc_fuses`) on the comparison `op` of registers `a` and `b`.
-lc_branch_cmp :: fn(c: ^Lc, nx: ^const lir.Inst, op: tir.BinOp, how: WordCmp, a, b: u32) needs Alloc {
+lc_branch_cmp :: fn(
+    c: ^Lc,
+    nx: ^const lir.Inst,
+    op: tir.BinOp,
+    how: WordCmp,
+    a, b: u32,
+) needs Alloc {
     // `JCmp` jumps unless the comparison holds.
     match nx.op {
         .BrIf(_, negated, l) => {
@@ -325,7 +374,13 @@ lc_branch_cmp :: fn(c: ^Lc, nx: ^const lir.Inst, op: tir.BinOp, how: WordCmp, a,
 }
 
 /// The branch `nx` (`lc_fuses`) on `a is b` (or, `negated`, `is not`).
-lc_branch_eq :: fn(c: ^Lc, nx: ^const lir.Inst, how: WordCmp, negated: bool, a, b: u32) needs Alloc {
+lc_branch_eq :: fn(
+    c: ^Lc,
+    nx: ^const lir.Inst,
+    how: WordCmp,
+    negated: bool,
+    a, b: u32,
+) needs Alloc {
     // `JEq` jumps when the equality is `negated`.
     match nx.op {
         .BrIf(_, bneg, l) => {

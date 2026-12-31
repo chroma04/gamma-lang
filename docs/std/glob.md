@@ -12,10 +12,12 @@ glob :: import "std/glob"
 test "match names and find files" {
     expect(glob.matches("*.gm", "main.gm"));
     expect(glob.matches("src/**/*.{gm,md}", "src/a/b/notes.md"));
-    expect(not glob.matches("*.gm", ".hidden.gm"));          // as in shells
+    expect(not glob.matches("*.gm", ".hidden.gm")); // as in shells
 
-    ok(fs.make_dir_all("src/util"));                        // tests use a memory file system
-    for name in [_]string("src/main.gm", "src/util/str.gm", "src/util/str.md") { ok(fs.write_all(name, "x")) }
+    ok(fs.make_dir_all("src/util")); // tests use a memory file system
+    for name in [_]string("src/main.gm", "src/util/str.gm", "src/util/str.md") {
+        ok(fs.write_all(name, "x"))
+    }
     found := list(string);
     defer {
         for p in found { free(p) }
@@ -23,7 +25,7 @@ test "match names and find files" {
     }
     for r in glob.glob("src/**/*.gm") { found.push(dupe(ok(r).path)) }
     expect_eq(found.len, 2);
-    expect_eq(found[0], "src/main.gm");               // in sorted order
+    expect_eq(found[0], "src/main.gm"); // in sorted order
     expect_eq(found[1], "src/util/str.gm")
 }
 ```

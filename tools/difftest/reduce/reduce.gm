@@ -20,7 +20,12 @@ program_text :: fn(lines: []const string) -> string needs Alloc {
 
 /// Whether `lines` is still a program on which the same configurations disagree with the
 /// interpreter as in the original.
-interesting :: fn(cfg: ^const runner.Config, lines: []const string, signature: string, scratch: string) -> bool needs Effects {
+interesting :: fn(
+    cfg: ^const runner.Config,
+    lines: []const string,
+    signature: string,
+    scratch: string,
+) -> bool needs Effects {
     a := arena.new();
     defer a.deinit();
     with a.allocator() {

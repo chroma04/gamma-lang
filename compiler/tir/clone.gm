@@ -8,7 +8,12 @@ pub clone_expr :: fn(e: ^const Expr) -> ^Expr needs Alloc {
         .Deref(a) => .Deref(clone_expr(a)),
         .Field(b, i) => .Field(clone_expr(b), i),
         .Index(b, i, c) => .Index(clone_expr(b), clone_expr(i), c),
-        .Slice(sl) => .Slice(SliceExpr(base: clone_expr(sl.base), lo: clone_opt(sl.lo), hi: clone_opt(sl.hi), inclusive: sl.inclusive)),
+        .Slice(sl) => .Slice(SliceExpr(
+            base: clone_expr(sl.base),
+            lo: clone_opt(sl.lo),
+            hi: clone_opt(sl.hi),
+            inclusive: sl.inclusive,
+        )),
         .SliceLen(a) => .SliceLen(clone_expr(a)),
         .SlicePtr(a) => .SlicePtr(clone_expr(a)),
         .AddrOf(a) => .AddrOf(clone_expr(a)),
@@ -31,18 +36,34 @@ pub clone_expr :: fn(e: ^const Expr) -> ^Expr needs Alloc {
         .Variant(v) => .Variant(VariantExpr(variant: v.variant, payload: clone_opt(v.payload))),
         .MakeErr(a) => .MakeErr(clone_expr(a)),
         .Unwrap(a, r) => .Unwrap(clone_expr(a), r),
-        .Else(x) => .Else(ElseExpr(lhs: clone_expr(x.lhs), capture: x.capture, rhs: clone_expr(x.rhs))),
+        .Else(x) =>
+            .Else(ElseExpr(lhs: clone_expr(x.lhs), capture: x.capture, rhs: clone_expr(x.rhs))),
         .Try(x) => .Try(TryExpr(expr: clone_expr(x.expr), lift: x.lift, levels: x.levels)),
         .Eq(a, b, n) => .Eq(clone_expr(a), clone_expr(b), n),
         .Match(sc, arms) => {
             out := list(Arm);
-            for a in arms { out.push(Arm(pat: clone_pat(a.pat), guard: clone_opt(a.guard), body: clone_expr(a.body))) }
+            for a in arms {
+                out.push(Arm(
+                    pat: clone_pat(a.pat),
+                    guard: clone_opt(a.guard),
+                    body: clone_expr(a.body),
+                ))
+            }
             ExprKind.Match(clone_expr(sc), out.items)
         }
         .In(a, b, n) => .In(clone_expr(a), clone_expr(b), n),
         .Block(b) => .Block(clone_block(b)),
-        .If(x) => .If(IfExpr(cond: clone_conds(x.cond), then: clone_expr(x.then), else_: clone_opt(x.else_))),
-        .Loop(x) => .Loop(LoopExpr(label: x.label, cond: clone_conds(x.cond), body: clone_block(x.body), step: clone_opt(x.step))),
+        .If(x) => .If(IfExpr(
+            cond: clone_conds(x.cond),
+            then: clone_expr(x.then),
+            else_: clone_opt(x.else_),
+        )),
+        .Loop(x) => .Loop(LoopExpr(
+            label: x.label,
+            cond: clone_conds(x.cond),
+            body: clone_block(x.body),
+            step: clone_opt(x.step),
+        )),
         .Break(x) => .Break(BreakExpr(target: x.target, value: clone_opt(x.value))),
         .Return(l, v) => .Return(l, clone_expr(v)),
         .Trap(a) => .Trap(clone_expr(a)),
@@ -51,12 +72,23 @@ pub clone_expr :: fn(e: ^const Expr) -> ^Expr needs Alloc {
         .Write(w) => {
             sink: WriteSink = w.sink;
             if .Fn(x) = w.sink { sink = .Fn(clone_expr(x)) }
-            ExprKind.Write(new(WriteExpr(sink: sink, pieces: w.pieces, specs: w.specs, args: clone_exprs(w.args), table: clone_opt(w.table))))
+            ExprKind.Write(new(WriteExpr(
+                sink: sink,
+                pieces: w.pieces,
+                specs: w.specs,
+                args: clone_exprs(w.args),
+                table: clone_opt(w.table),
+            )))
         }
         .WriteDeferred(w) => {
             sink: WriteSink = w.sink;
             if .Fn(x) = w.sink { sink = .Fn(clone_expr(x)) }
-            ExprKind.WriteDeferred(new(WriteDeferredExpr(sink: sink, template: clone_expr(w.template), args: clone_opt(w.args), tmp: w.tmp)))
+            ExprKind.WriteDeferred(new(WriteDeferredExpr(
+                sink: sink,
+                template: clone_expr(w.template),
+                args: clone_opt(w.args),
+                tmp: w.tmp,
+            )))
         }
         .With(w) => {
             hs := list(HandlerValue);
@@ -66,7 +98,12 @@ pub clone_expr :: fn(e: ^const Expr) -> ^Expr needs Alloc {
                     .Decl(decls, x) => hs.push(.Decl(decls, clone_expr(x))),
                 }
             }
-            ExprKind.With(WithExpr(label: w.label, handlers: hs.items, on: clone_opt(w.on), body: clone_expr(w.body)))
+            ExprKind.With(WithExpr(
+                label: w.label,
+                handlers: hs.items,
+                on: clone_opt(w.on),
+                body: clone_expr(w.body),
+            ))
         }
         _ => e.kind,
     };

@@ -30,13 +30,14 @@ dk_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
     if d is 0 { return format("Dk.{}", g.variant()) }
     d1 := d - 1;
     match r {
-        3 => {
-            g.call(.Dk, d1) or format("Dk.{}", g.variant())
-        }
+        3 => { g.call(.Dk, d1) or format("Dk.{}", g.variant()) }
         4 => {
             // Sometimes a tag of `Dk`, more often not.
             t := g.any_int();
-            e := if g.rng.chance(50) => g.conv(g.dk_t, t, format("{}({})", g.dk_t.it_name(), g.dk_expr(d1))) else g.int_expr(t, d1);
+            e :=
+                if g.rng.chance(50) =>
+                    g.conv(g.dk_t, t, format("{}({})", g.dk_t.it_name(), g.dk_expr(d1)))
+                else g.int_expr(t, d1);
             v := g.variant();
             format("(?Dk({}) or .{})", e, v)
         }
@@ -75,12 +76,25 @@ enum_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
             v := g.fresh("m");
             c := g.int_expr(t, d);
             e := g.int_expr(t, d);
-            format("(match {} {{ 0 => {}, 1..5 => 7 => {}, {} where ({} > ({}{})) => ({} +% {}), _ => {} }})", s, a, b, v, v, 9 + g.rng.below(20), tn, v, c, e)
+            format(
+                "(match {} {{ 0 => {}, 1..5 => 7 => {}, {} where ({} > ({}{})) => ({} +% {}), _ => {} }})",
+                s,
+                a,
+                b,
+                v,
+                v,
+                9 + g.rng.below(20),
+                tn,
+                v,
+                c,
+                e,
+            )
         }
         3 => {
             x := g.int_expr(t, d);
             k := g.rng.below(256);
-            if g.rng.chance(30) => format("vp_mix(K: {}, {})", k, x) else format("vp_mix({}, {})", k, x)
+            if g.rng.chance(30) => format("vp_mix(K: {}, {})", k, x)
+            else format("vp_mix({}, {})", k, x)
         }
         4 => {
             x := g.int_expr(t, d);
@@ -145,7 +159,10 @@ enum_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             s := g.dk_expr(2);
             a := g.int_expr(I32, 2);
             k := g.fresh("k");
-            out.write("{}match {} {{\n{}    .K0 => .K2 => print(\"even {{}}\\n\", {}),\n{}    {} => print(\"{{}} {{}}\\n\", {}, @variant_name({})),\n{}}}\n", ind, s, ind, a, ind, k, k, k, ind)
+            out.write(
+                "{}match {} {{\n{}    .K0 => .K2 => print(\"even {{}}\\n\", {}),\n{}    {} => print(\"{{}} {{}}\\n\", {}, @variant_name({})),\n{}}}\n",
+                ind, s, ind, a, ind, k, k, k, ind,
+            )
         }
         _ => {
             s := g.dk_expr(2);

@@ -29,7 +29,13 @@ describe_operand :: fn(cx: ^FnCx, t: Ty) -> string needs Load {
 
 /// `lhs op rhs` where an operand is a math vector (§7.4.7). Both
 /// operands are checked; `lhs` is evaluated first.
-compound_number_binary :: fn(cx: ^FnCx, op: ast.BinOp, lhs0: ^Expr, r0: ^Expr, span: source.Span) -> ^Expr needs Load {
+compound_number_binary :: fn(
+    cx: ^FnCx,
+    op: ast.BinOp,
+    lhs0: ^Expr,
+    r0: ^Expr,
+    span: source.Span,
+) -> ^Expr needs Load {
     tys := &cx.s.tys;
     lhs := lhs0;
     r := r0;
@@ -51,39 +57,59 @@ compound_number_binary :: fn(cx: ^FnCx, op: ast.BinOp, lhs0: ^Expr, r0: ^Expr, s
         _ => {}
     }
     if op in (ast.BinOp.Add(.Opt), ast.BinOp.Sub(.Opt), ast.BinOp.Mul(.Opt), ast.BinOp.Shl(.Opt)) {
-        cx.error(span, str.format("`{}` is not available on {}: an element cannot be `null`", opn, what));
+        cx.error(span, str.format(
+            "`{}` is not available on {}: an element cannot be `null`",
+            opn, what,
+        ));
         return error_expr(cx.s, span)
     }
     shift := op is .Shl(_) or op is .Shr;
     if shift {
         // `v << n`: one scalar amount for every element.
         if not left_is_agg or both {
-            cx.error(span, "a shift takes a math vector on the left and one scalar amount on the right");
+            cx.error(
+                span,
+                "a shift takes a math vector on the left and one scalar amount on the right",
+            );
             return error_expr(cx.s, span)
         }
         if not cx.infer.require_unsigned(tys, r.ty, .Usize) {
-            cx.error(r.span, str.format("a shift amount must have an unsigned integer type, not `{}`", cx.show(rt)));
+            cx.error(r.span, str.format(
+                "a shift amount must have an unsigned integer type, not `{}`",
+                cx.show(rt),
+            ));
             return error_expr(cx.s, span)
         }
     } else if both {
-        if tys.is_error(cx.unify_operands(lt, rt, span, str.format("the operands of `{}`", opn))) { return error_expr(cx.s, span) }
+        if tys.is_error(cx.unify_operands(lt, rt, span, str.format("the operands of `{}`", opn))) {
+            return error_expr(cx.s, span)
+        }
     } else {
         // A scalar operand: `*` on either side, `/` on the right (§7.4.7).
         scales := op is .Mul(_) or (op is .Div and left_is_agg);
         if not scales {
             hint: string = match op {
                 .Div => "; divide by a scalar on the right",
-                .Add(_) => .Sub(_) => str.format("; a scalar is not added to {} (§7.4.7): write the other operand as one", what),
+                .Add(_) => .Sub(_) => str.format(
+                    "; a scalar is not added to {} (§7.4.7): write the other operand as one",
+                    what,
+                ),
                 _ => "",
             };
             l := cx.describe_operand(lt);
             rr := cx.describe_operand(rt);
-            cx.error(span, str.format("`{}` takes two `{}`, not {} and {}{}", opn, cx.show(agg), l, rr, hint));
+            cx.error(span, str.format(
+                "`{}` takes two `{}`, not {} and {}{}",
+                opn, cx.show(agg), l, rr, hint,
+            ));
             return error_expr(cx.s, span)
         }
         if cx.infer.unify(tys, other, elem) is !_ {
             shown := cx.describe_operand(cx.infer.resolve(cx.s, other));
-            cx.error(span, str.format("`{}` scales `{}` by its element type `{}`, not by {}", opn, cx.show(agg), cx.show(elem), shown));
+            cx.error(span, str.format(
+                "`{}` scales `{}` by its element type `{}`, not by {}",
+                opn, cx.show(agg), cx.show(elem), shown,
+            ));
             return error_expr(cx.s, span)
         }
     }
@@ -97,7 +123,13 @@ compound_number_binary :: fn(cx: ^FnCx, op: ast.BinOp, lhs0: ^Expr, r0: ^Expr, s
         b := if not left_is_agg or both => cx.math_elem(rv, elem, i) else rv;
         e: ^Expr = error_expr(cx.s, span);
         if shift {
-            cx.obligations.push(.Numeric(NumericObligation(ty: elem, span: span, op: opn, int_only: true, signed_only: false)));
+            cx.obligations.push(.Numeric(NumericObligation(
+                ty: elem,
+                span: span,
+                op: opn,
+                int_only: true,
+                signed_only: false,
+            )));
             top: tir.BinOp = if .Shl(f) = op => .Shl(f) else .Shr;
             e = tir.mk(elem, .Binary(top, a, b), span)
         } else {
@@ -111,7 +143,12 @@ compound_number_binary :: fn(cx: ^FnCx, op: ast.BinOp, lhs0: ^Expr, r0: ^Expr, s
 }
 
 /// A unary operator on a math vector `v` (§7.4.7).
-compound_number_unary :: fn(cx: ^FnCx, op: ast.UnOp, v: ^Expr, span: source.Span) -> ^Expr needs Load {
+compound_number_unary :: fn(
+    cx: ^FnCx,
+    op: ast.UnOp,
+    v: ^Expr,
+    span: source.Span,
+) -> ^Expr needs Load {
     tys := &cx.s.tys;
     vt := cx.infer.resolve(cx.s, v.ty);
     if tys.is_error(vt) { return error_expr(cx.s, span) }
@@ -136,7 +173,13 @@ compound_number_unary :: fn(cx: ^FnCx, op: ast.UnOp, v: ^Expr, span: source.Span
     x := cx.bind_temp(v, &stmts);
     elems := list(Expr);
     for i in 0..p.len {
-        cx.obligations.push(.Numeric(NumericObligation(ty: p.elem, span: span, op: s, int_only: int_only, signed_only: signed_only)));
+        cx.obligations.push(.Numeric(NumericObligation(
+            ty: p.elem,
+            span: span,
+            op: s,
+            int_only: int_only,
+            signed_only: signed_only,
+        )));
         elems.push(tir.mk(p.elem, .Unary(top, cx.math_elem(x, p.elem, i)), span)^)
     }
     arr := tir.mk(vt, .Array(elems.items), span);
@@ -150,7 +193,14 @@ math_elem :: fn(cx: ^FnCx, v: ^Expr, elem: Ty, i: u64) -> ^Expr needs Alloc {
 }
 
 /// A builtin method of the math vector `recv` (§21.3).
-math_vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+math_vector_method :: fn(
+    cx: ^FnCx,
+    recv: ^Expr,
+    vt: Ty,
+    n: string,
+    args: []const ast.Arg,
+    span: source.Span,
+) -> ^Expr needs Load {
     tys := &cx.s.tys;
     parts := tys.math_vector_parts(vt) or return error_expr(cx.s, span);
     len := parts.len;
@@ -166,7 +216,10 @@ math_vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []cons
             y0 := cx.value_arg(args, 0, vt, span);
             y := cx.bind_temp(y0, &stmts);
             if n is "cross" and len is not 3 {
-                cx.error(span, str.format("`.cross` needs three elements, and `{}` has {}", cx.show(vt), len));
+                cx.error(span, str.format(
+                    "`.cross` needs three elements, and `{}` has {}",
+                    cx.show(vt), len,
+                ));
                 return error_expr(cx.s, span)
             }
             tail: ^Expr = error_expr(cx.s, span);
@@ -190,7 +243,14 @@ math_vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []cons
             } else {
                 op: tir.Builtin = if n is "min" => .Min else .Max;
                 elems := list(Expr);
-                for i in 0..len { elems.push(builtin(op, elem, [2]^Expr(cx.math_elem(x, elem, i), cx.math_elem(y, elem, i))[..], span)^) }
+                for i in 0..len {
+                    elems.push(builtin(
+                        op,
+                        elem,
+                        [2]^Expr(cx.math_elem(x, elem, i), cx.math_elem(y, elem, i))[..],
+                        span,
+                    )^)
+                }
                 tail = tir.mk(vt, .Array(elems.items), span)
             }
             return block_typed(tail.ty, stmts.items, tail, span)
@@ -198,11 +258,16 @@ math_vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []cons
         "abs" => {
             if not cx.arity(args, 0, n, span) { return error_expr(cx.s, span) }
             if not (tys.is_signed_integer(elem) or tys.is_float(elem)) {
-                cx.error(span, str.format("`.abs` needs signed integer or float elements, not `{}`", cx.show(elem)));
+                cx.error(span, str.format(
+                    "`.abs` needs signed integer or float elements, not `{}`",
+                    cx.show(elem),
+                ));
                 return error_expr(cx.s, span)
             }
             elems := list(Expr);
-            for i in 0..len { elems.push(builtin(.Abs, elem, [1]^Expr(cx.math_elem(x, elem, i))[..], span)^) }
+            for i in 0..len {
+                elems.push(builtin(.Abs, elem, [1]^Expr(cx.math_elem(x, elem, i))[..], span)^)
+            }
             tail := tir.mk(vt, .Array(elems.items), span);
             return block_typed(vt, stmts.items, tail, span)
         }
@@ -229,6 +294,9 @@ math_vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []cons
     } else {
         ""
     };
-    cx.error(span, str.format("math vectors have no method `.{}`; they have `dot`, `cross`, `norm`, `min`, `max` and `abs` (§21.3){}", n, hint));
+    cx.error(span, str.format(
+        "math vectors have no method `.{}`; they have `dot`, `cross`, `norm`, `min`, `max` and `abs` (§21.3){}",
+        n, hint,
+    ));
     error_expr(cx.s, span)
 }

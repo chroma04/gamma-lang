@@ -56,7 +56,8 @@ test "writing round-trips" {
         Entry(section: "", key: "top", value: "1"),
         Entry(section: "s", key: "a", value: "plain words"),
         Entry(section: "s", key: "b", value: " needs \"quotes\"; yes\n"),
-        Entry(section: "t", key: "c", value: ""));
+        Entry(section: "t", key: "c", value: ""),
+    );
     out := list(u8);
     defer out.deinit();
     write(entries[..], &out);
@@ -66,7 +67,11 @@ test "writing round-trips" {
 }
 
 test "running out of memory releases the document" {
-    for text in [_]string("a = 1\n[s]\nb = \"two \\\"2\\\"\"\nc = \"3\"\n[t]\nd\n", "a = \"1\"\nb = \"open", "a = \"1\"\n[open") {
+    for text in [_]string(
+        "a = 1\n[s]\nb = \"two \\\"2\\\"\"\nc = \"3\"\n[t]\nd\n",
+        "a = \"1\"\nb = \"open",
+        "a = \"1\"\n[open",
+    ) {
         n := testing.fail_each_allocation(fn() {
             doc := parse(text) or return;
             defer doc.deinit();

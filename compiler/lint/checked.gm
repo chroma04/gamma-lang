@@ -35,7 +35,14 @@ pub Finding :: enum {
     /// A use at `span` of local `name` after the call at `at` of function `call`, which may
     /// free or move what its argument `param` owns; `inferred` if the function's body says
     /// so rather than its contract.
-    StaleElementPointer(span: source.Span, name: string, call: string, param: string, at: source.Span, inferred: bool),
+    StaleElementPointer(
+        span: source.Span,
+        name: string,
+        call: string,
+        param: string,
+        at: source.Span,
+        inferred: bool,
+    ),
     /// A `pub` function declared at `item` (named at `span`) whose body may free or move
     /// what the parameters `params` own, without `#invalidates`.
     MissingInvalidates(name: string, span: source.Span, item: source.Span, params: string),
@@ -86,7 +93,11 @@ Checked :: struct {
 
 /// Finds what the rules about the checked program report in the files `scoped` holds
 /// (by file id).
-analyze :: fn(s: ^sema.Sema, program: bool, scoped: []const bool) -> List(Finding) needs Alloc + Fs {
+analyze :: fn(
+    s: ^sema.Sema,
+    program: bool,
+    scoped: []const bool,
+) -> List(Finding) needs Alloc + Fs {
     // Constants are checked when first used; those that nothing used yet are checked now.
     cn: usize = 0;
     while cn < s.consts.len {
@@ -116,7 +127,8 @@ analyze :: fn(s: ^sema.Sema, program: bool, scoped: []const bool) -> List(Findin
 
 run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
     s := c.s;
-    file_ok :: fn(span: source.Span) -> bool => span is not source.DUMMY and span.file < scoped.len.to(u32) and scoped[span.file];
+    file_ok :: fn(span: source.Span) -> bool =>
+        span is not source.DUMMY and span.file < scoped.len.to(u32) and scoped[span.file];
     fn_decl := list(?usize);
     for _ in 0..s.fns.len { fn_decl.push(null) }
     for i in 0..s.l.decls.len {
@@ -171,7 +183,16 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
     // Uses that may be of dead values, and the contracts that bodies imply.
     may := check.possible_dead_values(s);
     for x in may.findings {
-        if file_ok(x.span) { c.out.push(Finding.StaleElementPointer(x.span, x.name, x.call, x.param, x.at, x.inferred)) }
+        if file_ok(x.span) {
+            c.out.push(Finding.StaleElementPointer(
+                x.span,
+                x.name,
+                x.call,
+                x.param,
+                x.at,
+                x.inferred,
+            ))
+        }
     }
     for i in 0..s.l.decls.len {
         d := &s.l.decls[i];
@@ -187,19 +208,36 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
             if name in missing { continue }
             declared := false;
             for j, q in enumerate(sig.params) {
-                if q.name is name and j < 64 and sig.invalidates & (u64(1) << j.wrap(u32)) is not 0 { declared = true }
+                if q.name is name
+                    and j < 64
+                    and sig.invalidates & (u64(1) << j.wrap(u32)) is not 0
+                {
+                    declared = true
+                }
             }
             if not declared { missing.push(name) }
         }
-        if missing.len > 0 { c.out.push(Finding.MissingInvalidates(d.name.name, d.name.span, d.item.span, str.join(missing.items, ", "))) }
+        if missing.len > 0 {
+            c.out.push(Finding.MissingInvalidates(d.name.name, d.name.span, d.item.span, str.join(
+                missing.items,
+                ", ",
+            )))
+        }
         if t? = sum.tied and not sum.tied_many and sig.tied is null {
-            c.out.push(Finding.MissingTied(d.name.name, d.name.span, d.item.span, check.dv_param_name(sig, t)))
+            c.out.push(Finding.MissingTied(
+                d.name.name,
+                d.name.span,
+                d.item.span,
+                check.dv_param_name(sig, t),
+            ))
         }
     }
     // Locals and parameters.
     for i in 0..s.defs.len {
         f := i.to(u32);
-        if s.fns[i].instance is not null or s.defs[i].body is null or not file_ok(s.fns[i].span) { continue }
+        if s.fns[i].instance is not null or s.defs[i].body is null or not file_ok(s.fns[i].span) {
+            continue
+        }
         dangling := check.possible_dangling_addresses(s, i);
         for d in dangling {
             if not d.certain { c.out.push(Finding.DanglingAddress(d.span, d.name, d.local, d.why)) }
@@ -209,7 +247,13 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
         own_params := def.kind is .Named and not c.as_value[i] and s.fns[i].name is not "main";
         for j, l in enumerate(def.locals) {
             lid := j.to(u32);
-            if l.span is source.DUMMY or l.name.starts_with("<") or l.name.starts_with("_") or not file_ok(l.span) { continue }
+            if l.span is source.DUMMY
+                or l.name.starts_with("<")
+                or l.name.starts_with("_")
+                or not file_ok(l.span)
+            {
+                continue
+            }
             param := lid in def.params;
             if param and not own_params { continue }
             if not param and not c.bound.contains((f, lid)) { continue }
@@ -235,7 +279,16 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
         if what? = c.needless_pub(i, scoped) {
             c.out.push(Finding.NeedlessPub(d.name.name, d.name.span, d.item.vis, what))
         }
-        if d.item.vis is .Public or name is "main" or name.starts_with("_") or s.l.modules[d.module].is_prelude or not file_ok(d.name.span) or s.is_decl_used(i) or c.fn_uses[i] { continue }
+        if d.item.vis is .Public
+            or name is "main"
+            or name.starts_with("_")
+            or s.l.modules[d.module].is_prelude
+            or not file_ok(d.name.span)
+            or s.is_decl_used(i)
+            or c.fn_uses[i]
+        {
+            continue
+        }
         .Binding(b) = d.item.kind else continue;
         skip := false;
         for a in d.item.attrs {
@@ -251,7 +304,9 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
             .Foreign(_) => { what = "foreign block" }
             .Struct(_) => .Union(_) => { what = "type" }
             .Effect(_) => { what = "effect" }
-            .Attributed(_, inner) where inner.kind is .Struct(_) or inner.kind is .Union(_) => { what = "type" }
+            .Attributed(_, inner) where inner.kind is .Struct(_) or inner.kind is .Union(_) => {
+                what = "type"
+            }
             _ => {
                 if .Done(v) = state {
                     match v {
@@ -267,8 +322,12 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
         c.out.push(Finding.UnusedDecl(d.name.name, d.name.span, d.item.span, what))
     }
     for span in s.needless_embedded { c.out.push(Finding.NeedlessEmbedded(span)) }
-    for (span, arg) in s.needless_conversions { c.out.push(Finding.NeedlessIndexConversion(span, arg)) }
-    for (span, qual) in s.needless_qualified { c.out.push(Finding.NeedlessQualifiedMember(span, qual)) }
+    for (span, arg) in s.needless_conversions {
+        c.out.push(Finding.NeedlessIndexConversion(span, arg))
+    }
+    for (span, qual) in s.needless_qualified {
+        c.out.push(Finding.NeedlessQualifiedMember(span, qual))
+    }
     kept := list(Finding);
     for f in c.out {
         keep := match f {
@@ -298,7 +357,12 @@ needless_pub :: fn(c: ^const Checked, d: usize, scoped: []const bool) -> ?string
     };
     span := decl.name.span;
     file_ok := span is not source.DUMMY and span.file < scoped.len.to(u32) and scoped[span.file];
-    if not candidate or name is "main" or s.l.modules[decl.module].is_prelude or not file_ok or s.is_used_outside(d) {
+    if not candidate
+        or name is "main"
+        or s.l.modules[decl.module].is_prelude
+        or not file_ok
+        or s.is_used_outside(d)
+    {
         return null
     }
     for a in decl.item.attrs {
@@ -422,8 +486,8 @@ is_check :: fn(c: ^const Checked, e: ^const Expr) -> bool {
             .Indirect(p) => match c.s.tys.kind(p.ty) {
                 .FnPtr(t) => .Fn(t) => has_test(t.effects),
                 _ => false,
-            },
-        },
+            }
+        }
         _ => false,
     }
 }
@@ -453,7 +517,10 @@ block_stmts :: fn(c: ^Checked, f: u32, stmts: []const tir.Stmt) needs Alloc {
             }
             .Assign(place, value) => {
                 c.assigned(f, place);
-                if c.same_value(place, value) and place.span is not source.DUMMY and value.span is not source.DUMMY {
+                if c.same_value(place, value)
+                    and place.span is not source.DUMMY
+                    and value.span is not source.DUMMY
+                {
                     c.out.push(Finding.SelfAssignment(source.to(place.span, value.span)))
                 }
             }

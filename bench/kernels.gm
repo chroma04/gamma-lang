@@ -131,7 +131,9 @@ map :: fn(n: usize) -> u64 needs Alloc {
     r := Rng(s: 88172645463325252);
     for i in 0..n { m.put(r.next() % (u64(n) * 2), u64(i)) }
     sum: u64 = 0;
-    for i in 0..n * 2 { if v? = m.get(u64(i)) { sum = sum +% v } }
+    for i in 0..n * 2 {
+        if v? = m.get(u64(i)) { sum = sum +% v }
+    }
     sum
 }
 
@@ -270,7 +272,17 @@ collatz :: fn(n: usize) -> u64 {
     best
 }
 
-Code :: enum { Push(i64), Add, Mul, Dup, Swap, Pop, Dec, JumpNz(u32), Halt }
+Code :: enum {
+    Push(i64),
+    Add,
+    Mul,
+    Dup,
+    Swap,
+    Pop,
+    Dec,
+    JumpNz(u32),
+    Halt,
+}
 
 Vm :: struct {
     stack: [64]i64,
@@ -289,7 +301,10 @@ pop :: fn(v: ^Vm) -> i64 {
 
 /// A stack machine.
 vm :: fn(n: usize) -> u64 {
-    code := [_]Code(.Push(1), .Push(n.to(i64)), .Swap, .Push(3), .Mul, .Push(7), .Add, .Swap, .Dec, .Dup, .JumpNz(2), .Pop, .Halt);
+    code := [_]Code(
+        .Push(1), .Push(n.to(i64)), .Swap, .Push(3), .Mul, .Push(7), .Add, .Swap, .Dec, .Dup,
+        .JumpNz(2), .Pop, .Halt,
+    );
     m := Vm(stack: [64]i64(..0), sp: 0);
     pc: usize = 0;
     while true {
@@ -377,7 +392,14 @@ life :: fn(n: usize) -> u64 needs Alloc {
         for y in 1..w - 1 {
             for x in 1..w - 1 {
                 i := y * w + x;
-                k := a[i - w - 1] + a[i - w] + a[i - w + 1] + a[i - 1] + a[i + 1] + a[i + w - 1] + a[i + w] + a[i + w + 1];
+                k := a[i - w - 1]
+                    + a[i - w]
+                    + a[i - w + 1]
+                    + a[i - 1]
+                    + a[i + 1]
+                    + a[i + w - 1]
+                    + a[i + w]
+                    + a[i + w + 1];
                 b[i] = if k is 3 or (k is 2 and a[i] is 1) => 1 else 0
             }
         }
@@ -428,7 +450,9 @@ sum_squares :: fn(n: usize) -> u64 needs Alloc {
     defer free(xs);
     for i in 0..xs.len { xs[i] = i.to(u32) }
     s: u32 = 0;
-    for _ in 0..n { for x in xs { s = s +% x *% x } }
+    for _ in 0..n {
+        for x in xs { s = s +% x *% x }
+    }
     u64(s)
 }
 
@@ -440,7 +464,9 @@ dot :: fn(n: usize) -> u64 needs Alloc {
         free(b)
     }
     s := 0.0;
-    for _ in 0..n { for i in 0..a.len { s += a[i] * b[i] } }
+    for _ in 0..n {
+        for i in 0..a.len { s += a[i] * b[i] }
+    }
     s.trunc(u64)
 }
 
@@ -457,7 +483,9 @@ json_text :: fn(n: usize) -> u64 needs Alloc {
     }
     out.extend("]");
     sum: u64 = 0;
-    for c in out { if c is '{' { sum += 1 } }
+    for c in out {
+        if c is '{' { sum += 1 }
+    }
     sum + u64(out.len)
 }
 
@@ -471,11 +499,17 @@ evens :: fn(limit: u64) needs Yield(u64) {
 
 iterate :: fn(n: usize) -> u64 {
     s: u64 = 0;
-    for x in evens(u64(n)) { if x % 3 is 0 { s += x } }
+    for x in evens(u64(n)) {
+        if x % 3 is 0 { s += x }
+    }
     s
 }
 
-Shape :: enum { Circle(f64), Rect(f64, f64), Tri(f64, f64, f64) }
+Shape :: enum {
+    Circle(f64),
+    Rect(f64, f64),
+    Tri(f64, f64, f64),
+}
 
 area :: fn(s: ^const Shape) -> f64 => match s^ {
     .Circle(r) => 3.14159 * r * r,
@@ -486,9 +520,13 @@ area :: fn(s: ^const Shape) -> f64 => match s^ {
 shapes :: fn(n: usize) -> u64 needs Alloc {
     xs := list(Shape);
     defer xs.deinit();
-    for i in 0..1000 { xs.push(if i % 3 is 0 => .Circle(1.5) else if i % 3 is 1 => .Rect(2, 3) else .Tri(3, 4, 5)) }
+    for i in 0..1000 {
+        xs.push(if i % 3 is 0 => .Circle(1.5) else if i % 3 is 1 => .Rect(2, 3) else .Tri(3, 4, 5))
+    }
     s := 0.0;
-    for _ in 0..n { for i in 0..xs.len { s += area(&xs[i]) } }
+    for _ in 0..n {
+        for i in 0..xs.len { s += area(&xs[i]) }
+    }
     s.trunc(u64)
 }
 

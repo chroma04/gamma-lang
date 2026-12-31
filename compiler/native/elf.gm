@@ -7,7 +7,8 @@ SECTIONS :: [7](u32, u64)((1, 6), (1, 2), (1, 3), (1, 3), (8, 3), (1, 0x403), (8
 
 /// The number of the relocation for a place of kind `k`.
 elf_reloc :: fn(k: FixKind, arch: Arch) -> u32 => match k {
-    .WasmFunc => .WasmTable => .WasmMem => .WasmType => .WasmGlobal => trap("native: a place in WebAssembly in ELF"),
+    .WasmFunc => .WasmTable => .WasmMem => .WasmType => .WasmGlobal =>
+        trap("native: a place in WebAssembly in ELF"),
     .Abs => if arch is .X64 => 1 else 257,
     .SecOff => if arch is .X64 => 10 else 258,
     .Pc32 => 2,
@@ -57,7 +58,8 @@ write_elf :: fn(o: ^const Object) -> List(u8) needs Alloc {
             put_int(&symtab, u64(strings.len), 4);
             strings.extend(x.name);
             strings.push(0);
-            kind: u8 = if x.tls => 6 else if p.section is TEXT => 2 else if p.section is NONE => 0 else 1;
+            kind: u8 =
+                if x.tls => 6 else if p.section is TEXT => 2 else if p.section is NONE => 0 else 1;
             symtab.push((if global => 0x10 else 0) | kind);
             symtab.push(0);
             put_int(&symtab, if p.section is NONE => 0 else u64(p.section + 1), 2);
@@ -71,7 +73,13 @@ write_elf :: fn(o: ^const Object) -> List(u8) needs Alloc {
 }
 
 /// Lays out the file: header, sections, section table.
-link :: fn(o: ^const Object, index: []const u32, strings: ^const List(u8), symtab: ^const List(u8), locals: u32) -> List(u8) needs Alloc {
+link :: fn(
+    o: ^const Object,
+    index: []const u32,
+    strings: ^const List(u8),
+    symtab: ^const List(u8),
+    locals: u32,
+) -> List(u8) needs Alloc {
     secs := o.secs.items;
     names := list(u8);
     names.push(0);
@@ -82,7 +90,17 @@ link :: fn(o: ^const Object, index: []const u32, strings: ^const List(u8), symta
     for s in secs { total += s.bytes.len + s.relocs.len * 24 + 256 }
     out.reserve(total + strings.len + symtab.len);
     pad(&out, 64);
-    header :: fn(name: string, kind: u32, flags: u64, at: u64, size: u64, to: u32, info: u32, align: u64, entry: u64) needs Alloc {
+    header :: fn(
+        name: string,
+        kind: u32,
+        flags: u64,
+        at: u64,
+        size: u64,
+        to: u32,
+        info: u32,
+        align: u64,
+        entry: u64,
+    ) needs Alloc {
         put_int(&headers, u64(names.len), 4);
         names.extend(name);
         names.push(0);
@@ -103,7 +121,9 @@ link :: fn(o: ^const Object, index: []const u32, strings: ^const List(u8), symta
         pad_to(&out, s.align.to(usize));
         at := u64(out.len);
         out.extend(s.bytes.items);
-        (kind, flags) := if k < usize(TBSS) + 1 => SECTIONS[k] else (u32(1), if s.name is ".debug_gdb_scripts" => u64(0x30) else 0);
+        (kind, flags) :=
+            if k < usize(TBSS) + 1 => SECTIONS[k]
+            else (u32(1), if s.name is ".debug_gdb_scripts" => u64(0x30) else 0);
         header(s.name, kind, flags, at, s.size.max(u64(s.bytes.len)), 0, 0, s.align, 0)
     }
     pad_to(&out, 8);
@@ -115,10 +135,25 @@ link :: fn(o: ^const Object, index: []const u32, strings: ^const List(u8), symta
     for k, s in enumerate(secs) {
         if s.relocs.len is 0 { continue }
         pad_to(&out, 8);
-        header(str.format(".rela{}", s.name), 4, 0x40, u64(out.len), u64(s.relocs.len) * 24, symtab_at, k.to(u32) + 1, 8, 24);
+        header(
+            str.format(".rela{}", s.name),
+            4,
+            0x40,
+            u64(out.len),
+            u64(s.relocs.len) * 24,
+            symtab_at,
+            k.to(u32) + 1,
+            8,
+            24,
+        );
         for r in s.relocs {
             put_int(&out, r.at, 8);
-            put_int(&out, u64(elf_reloc(r.kind, o.arch)) | u64(if r.section => r.sym + 1 else index[r.sym]) << 32, 8);
+            put_int(
+                &out,
+                u64(elf_reloc(r.kind, o.arch))
+                    | u64(if r.section => r.sym + 1 else index[r.sym]) << 32,
+                8,
+            );
             put_int(&out, r.addend.bits(u64), 8)
         }
         count += 1

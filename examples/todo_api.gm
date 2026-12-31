@@ -27,9 +27,7 @@ Todo :: struct {
     text: []u8,
 }
 
-Store :: struct {
-    todos: List(Todo),
-}
+Store :: struct { todos: List(Todo) }
 
 // Writes `n` as a JSON object.
 write_todo :: fn(w: ^json.Writer, n: Todo) -> json.WriteError!() needs Alloc {
@@ -136,7 +134,10 @@ test "add and list todos" {
     all := call(&store, "GET", "/todos", "");
     defer all.deinit();
     expect_eq(all.headers.find("Content-Type"), "application/json");
-    expect_eq(string(all.body), "[{\"id\":1,\"text\":\"buy milk\"},{\"id\":2,\"text\":\"call \\\"Ann\\\"\"}]\n");
+    expect_eq(
+        string(all.body),
+        "[{\"id\":1,\"text\":\"buy milk\"},{\"id\":2,\"text\":\"call \\\"Ann\\\"\"}]\n",
+    );
     one := call(&store, "GET", "/todos/2", "");
     defer one.deinit();
     expect_eq(one.status, 200)

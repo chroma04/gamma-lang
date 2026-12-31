@@ -131,7 +131,11 @@ main :: fn() -> u8 needs Out + Err + In + Fs + Alloc + Env {
                 }
             }
             .Pos(p) => {
-                if query is null { query = p } else if file is null { file = p } else {
+                if query is null {
+                    query = p
+                } else if file is null {
+                    file = p
+                } else {
                     eprint("error: too many arguments\n");
                     return 1
                 }

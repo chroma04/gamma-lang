@@ -1,13 +1,21 @@
 // Array construction (§7.11).
 
 /// `[N]T(…)`: an array type prefix applied to a construction `e` (§A.7 rule 12).
-array_type_construction :: fn(cx: ^FnCx, e: ^const ast.Expr, len_ast: ?^ast.Expr, elem: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
+array_type_construction :: fn(
+    cx: ^FnCx,
+    e: ^const ast.Expr,
+    len_ast: ?^ast.Expr,
+    elem: ^const ast.Expr,
+    span: source.Span,
+) -> ^Expr needs Load {
     call := sema.construction_call(elem) or return cx.unsupported(span, "array construction");
-    .Call(_, args, _) = call.kind else return cx.unsupported(span, "array construction");
+    .Call(_, args) = call.kind else return cx.unsupported(span, "array construction");
     // `[E][3]i32(…)`: the element type is everything after the outer prefix.
     if l? = len_ast and cx.s.length_is_type(cx.module, l) {
         t := cx.resolve_ty(without_call(e));
-        if .Array(_, et, kind) = cx.s.tys.kind(t) and .Enum(index) = kind { return cx.construct_enum_array(t, index, et, args, span) }
+        if .Array(_, et, kind) = cx.s.tys.kind(t) and .Enum(index) = kind {
+            return cx.construct_enum_array(t, index, et, args, span)
+        }
         return error_expr(cx.s, span)
     }
     elem_ty := cx.construction_elem_type(elem) or return error_expr(cx.s, span);
@@ -34,8 +42,9 @@ construction_elem_type :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
 /// The type a construction `e` builds: `e` with its final call replaced by the callee.
 without_call :: fn(e: ^const ast.Expr) -> ^const ast.Expr needs Alloc {
     kind: ast.ExprKind = match e.kind {
-        .Call(callee, _, _) => return callee,
-        .ArrayType(a) => .ArrayType(ast.ArrayTypeExpr(len: a.len, elem: box_mut(without_call(a.elem)))),
+        .Call(callee, _) => return callee,
+        .ArrayType(a) =>
+            .ArrayType(ast.ArrayTypeExpr(len: a.len, elem: box_mut(without_call(a.elem)))),
         .OptionalType(inner) => .OptionalType(box_mut(without_call(inner))),
         .PtrType(c, inner) => .PtrType(c, box_mut(without_call(inner))),
         .SliceType(c, inner) => .SliceType(c, box_mut(without_call(inner))),
@@ -52,20 +61,36 @@ box_mut :: fn(e: ^const ast.Expr) -> ^ast.Expr needs Alloc => new(e^)
 
 /// `[N]T(..x)` where `N` is a compile-time parameter: the only way to construct such
 /// an array (§16.5).
-construct_param_array :: fn(cx: ^FnCx, t: Ty, elem: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+construct_param_array :: fn(
+    cx: ^FnCx,
+    t: Ty,
+    elem: Ty,
+    args: []const ast.Arg,
+    span: source.Span,
+) -> ^Expr needs Load {
     if v? = cx.spread_fill(args, elem) { return tir.mk(t, .ArrayFill(v), span) }
     if args.len is 1 and .Named(n, x) = args[0].kind and n.name is "fill" {
         cx.fill_spelling(n, &x);
         v := cx.field_value(&x, elem);
         return tir.mk(t, .ArrayFill(v), span)
     }
-    cx.error(span, str.format("`{}` has a length that is a compile-time parameter; fill it: `{}(..x)`", cx.show(t), cx.show(t)));
+    cx.error(span, str.format(
+        "`{}` has a length that is a compile-time parameter; fill it: `{}(..x)`",
+        cx.show(t), cx.show(t),
+    ));
     error_expr(cx.s, span)
 }
 
 /// `[E]T(..x)` and `[E]T(A: a, B: b, …)`, naming every variant of the enum `E` once
 /// (§5.6). Values are evaluated in the order written.
-construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+construct_enum_array :: fn(
+    cx: ^FnCx,
+    ty: Ty,
+    index: Ty,
+    elem: Ty,
+    args: []const ast.Arg,
+    span: source.Span,
+) -> ^Expr needs Load {
     names := list(string);
     if uv? = cx.s.union_variants(index) {
         for v in uv.variants { names.push(v.name) }
@@ -85,13 +110,22 @@ construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const
         match a.kind {
             .Named(name, x) => {
                 i := names.items.index_of(name.name) or {
-                    fill := if name.name is "fill" => " (a fill `..x` is the only argument)" else "";
-                    cx.error(name.span, str.format("`{}` has no variant `{}`{}", cx.show(index), name.name, fill));
+                    fill :=
+                        if name.name is "fill" => " (a fill `..x` is the only argument)" else "";
+                    cx.error(name.span, str.format(
+                        "`{}` has no variant `{}`{}",
+                        cx.show(index), name.name, fill,
+                    ));
                     _ = cx.expr(&x, null);
                     bad_args = true;
                     continue
                 };
-                if slots[i] is not null { cx.error(name.span, str.format("the element for `{}` is given twice", name.name)) }
+                if slots[i] is not null {
+                    cx.error(name.span, str.format(
+                        "the element for `{}` is given twice",
+                        name.name,
+                    ))
+                }
                 v := cx.field_value(&x, elem);
                 written.push(i);
                 slots[i] = v
@@ -99,7 +133,10 @@ construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const
             _ => {
                 if not bad_args {
                     first := if names.len > 0 => names[0] else "A";
-                    cx.error(a.span, str.format("`{}` is constructed by naming each variant of `{}`: `{}({}: …)`, or filled: `{}(..x)`", cx.show(ty), cx.show(index), cx.show(ty), first, cx.show(ty)))
+                    cx.error(a.span, str.format(
+                        "`{}` is constructed by naming each variant of `{}`: `{}({}: …)`, or filled: `{}(..x)`",
+                        cx.show(ty), cx.show(index), cx.show(ty), first, cx.show(ty),
+                    ))
                 }
                 bad_args = true
             }
@@ -114,7 +151,10 @@ construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const
         }
     }
     if missing.len > 0 and not bad_args {
-        cx.error(span, str.format("`{}` needs an element for every variant: missing {}", cx.show(ty), missing.items))
+        cx.error(span, str.format(
+            "`{}` needs an element for every variant: missing {}",
+            cx.show(ty), missing.items,
+        ))
     }
     values := list(Expr);
     for s in slots { values.push((s or error_expr(cx.s, span))^) }
@@ -125,14 +165,29 @@ construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const
 
 /// `a[e]` on an enum-indexed array `[E]T`: `e` is an `E`, and the element is the one at
 /// the position of `e`'s variant among `@variants(E)` (§5.6). It needs no check.
-enum_array_index :: fn(cx: ^FnCx, b: ^Expr, e: Ty, elem: Ty, index_ast: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
+enum_array_index :: fn(
+    cx: ^FnCx,
+    b: ^Expr,
+    e: Ty,
+    elem: Ty,
+    index_ast: ^const ast.Expr,
+    span: source.Span,
+) -> ^Expr needs Load {
     i := cx.expr(index_ast, e);
     it := cx.infer.resolve(cx.s, i.ty);
     if cx.s.tys.is_error(it) { return error_expr(cx.s, span) }
     if it is not e {
         bt := cx.infer.resolve(cx.s, b.ty);
-        hint := if cx.s.tys.kind(it) is .Infer(_) or cx.s.tys.is_integer(it) or cx.s.range_of(it) is not null => "; its elements in the order of the variants are the slice `a[..]`" else "";
-        cx.error(i.span, str.format("`{}` is indexed by `{}` values, not `{}`{}", cx.show(bt), cx.show(e), cx.show(it), hint));
+        hint :=
+            if cx.s.tys.kind(it) is .Infer(_)
+                or cx.s.tys.is_integer(it)
+                or cx.s.range_of(it) is not null =>
+                "; its elements in the order of the variants are the slice `a[..]`"
+            else "";
+        cx.error(i.span, str.format(
+            "`{}` is indexed by `{}` values, not `{}`{}",
+            cx.show(bt), cx.show(e), cx.show(it), hint,
+        ));
         return error_expr(cx.s, span)
     }
     pos := cx.variant_position(i, e, span);
@@ -154,13 +209,24 @@ variant_position :: fn(cx: ^FnCx, v: ^Expr, e: Ty, span: source.Span) -> ^Expr n
     }
     arms := list(tir.Arm);
     for i in 0..uv.variants.len {
-        arms.push(tir.Arm(pat: tir.mk_pat(e, .Variant(i.to(u32), null), span), guard: null, body: tir.mk(tys.usize_ty(), .Int(bigint.from_u64(u64(i))), span)))
+        arms.push(tir.Arm(
+            pat: tir.mk_pat(e, .Variant(i.to(u32), null), span),
+            guard: null,
+            body: tir.mk(tys.usize_ty(), .Int(bigint.from_u64(u64(i))), span),
+        ))
     }
     tir.mk(tys.usize_ty(), .Match(v, arms.items), span)
 }
 
 /// The elements of an array of `len` elements (or as many as given) of type `elem`.
-construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+construct_array :: fn(
+    cx: ^FnCx,
+    ty: ?Ty,
+    len: ?u64,
+    elem: Ty,
+    args: []const ast.Arg,
+    span: source.Span,
+) -> ^Expr needs Load {
     tys := &cx.s.tys;
     if v? = cx.spread_fill(args, elem) {
         l := len or {
@@ -195,7 +261,10 @@ construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast
             }
             v = cx.coerce(v, elem);
             if n is not 1 {
-                cx.error(span, str.format("`{}` needs exactly {} elements, but 1 is given", cx.show(target), n));
+                cx.error(span, str.format(
+                    "`{}` needs exactly {} elements, but 1 is given",
+                    cx.show(target), n,
+                ));
                 return error_expr(cx.s, span)
             }
             values := list(Expr);
@@ -221,7 +290,10 @@ construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast
                 parts := cx.spread_parts(&e, &stmts) or return error_expr(cx.s, span);
                 for p in parts {
                     if p.name is not null {
-                        cx.error(e.span, "array elements are written positionally; this spread has named parts");
+                        cx.error(
+                            e.span,
+                            "array elements are written positionally; this spread has named parts",
+                        );
                         return error_expr(cx.s, span)
                     }
                     values.push(cx.coerce(p.value, elem)^)
@@ -232,7 +304,10 @@ construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast
     }
     if n? = len and n is not u64(values.len) {
         t := ty or tys.array(n, elem);
-        cx.error(span, str.format("`{}` needs exactly {} elements, but {} given", cx.show(t), n, given(values.len)));
+        cx.error(span, str.format(
+            "`{}` needs exactly {} elements, but {} given",
+            cx.show(t), n, given(values.len),
+        ));
         return error_expr(cx.s, span)
     }
     t := ty or tys.array(u64(values.len), elem);
@@ -247,7 +322,10 @@ given :: fn(n: usize) -> string needs Alloc => if n is 1 => "1 is" else str.form
 /// The fill `fill: x` of an array, which is written `..x` (§7.11): an error with the fix.
 fill_spelling :: fn(cx: ^FnCx, name: ast.Ident, x: ^const ast.Expr) needs Alloc {
     at := source.Span(file: name.span.file, lo: name.span.lo, hi: x.span.lo);
-    d := diag.error(name.span, "an array is filled by spreading the value over it: `..x`, not `fill: x` (§7.11)");
+    d := diag.error(
+        name.span,
+        "an array is filled by spreading the value over it: `..x`, not `fill: x` (§7.11)",
+    );
     d.add_fix("spread the value", at, "..");
     cx.s.emit(d)
 }

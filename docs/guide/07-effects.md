@@ -17,9 +17,7 @@ An effect is a list of **operations**, each with a name, a kind, parameters and 
 ```gamma
 Level :: enum { Debug, Info, Warn, Error }
 
-Log :: effect {
-    log: fn(level: Level, msg: string),
-}
+Log :: effect { log: fn(level: Level, msg: string) }
 ```
 
 Each operation lives in its effect's namespace: `Log.log` is a function with the operation's parameters. Calling it **performs** the operation, and its signature says `needs Log`. Any function that performs `Log.log`, directly or through a call, must list `Log`. Because the call names the effect, it shows where it is written that it reaches into the context:
@@ -56,9 +54,7 @@ A **handler literal** supplies one *clause* for each operation. A `with` express
 
 ```gamma continued
 main :: fn() needs Out {
-    printer :: handler Log {
-        log(level, msg) => print("[{}] {}\n", level, msg),
-    };
+    printer :: handler Log { log(level, msg) => print("[{}] {}\n", level, msg) };
     ok := with printer { connect("example.org") };
     print("ok = {}\n", ok)
 }
@@ -113,9 +109,7 @@ The kind says what a handler clause is allowed to do, and therefore what the cal
 ### `fn`: ask the context for something
 
 ```gamma
-Ids :: effect {
-    next_id: fn() -> u32,
-}
+Ids :: effect { next_id: fn() -> u32 }
 
 ids_demo :: fn() needs Out {
     counter := 100u32;
@@ -128,7 +122,7 @@ ids_demo :: fn() needs Out {
     with ids {
         a := Ids.next_id();
         b := Ids.next_id();
-        print("{} {}\n", a, b)           // 101 102
+        print("{} {}\n", a, b) // 101 102
     }
 }
 ```
@@ -140,7 +134,7 @@ A `fn` operation may also declare a **default result**, a constant after `=`. A 
 ```gamma
 Screen :: effect {
     draw: fn(text: string),
-    width: fn() -> ?u32 = null,              // most screens do not know
+    width: fn() -> ?u32 = null, // most screens do not know
 }
 
 banner :: fn() needs Screen {
@@ -150,7 +144,7 @@ banner :: fn() needs Screen {
 
 screen_demo :: fn() needs Out {
     plain :: handler Screen {
-        draw(t) => print("{}", t),           // no `width` clause: it gives null
+        draw(t) => print("{}", t), // no `width` clause: it gives null
     };
     with plain { banner() }
 }
@@ -163,9 +157,7 @@ This suits a capability that only some handlers have. The standard `Out`, `Err` 
 An `esc` clause can `break` out of the `with` that installed the handler. This is Gamma's replacement for exceptions and `setjmp`/`longjmp`, and unlike them it runs cleanup code and is visible in types:
 
 ```gamma
-Fail :: effect {
-    fail: esc(msg: string) -> never,
-}
+Fail :: effect { fail: esc(msg: string) -> never }
 
 digit :: fn(c: u8) -> u32 needs Fail {
     if c not in '0'..='9' { Fail.fail("not a digit") }
@@ -178,7 +170,7 @@ sum_digits :: fn(s: string) -> ?u32 {
     stop :: handler Fail {
         fail(msg) => {
             ok = false;
-            break                          // exit the `with` below
+            break // exit the `with` below
         }
     };
     with stop {
@@ -189,8 +181,8 @@ sum_digits :: fn(s: string) -> ?u32 {
 }
 
 fail_demo :: fn() needs Out {
-    print("{}\n", sum_digits("1234"));     // 10
-    print("{}\n", sum_digits("12x4"))      // null
+    print("{}\n", sum_digits("1234")); // 10
+    print("{}\n", sum_digits("12x4"))  // null
 }
 ```
 
@@ -222,9 +214,9 @@ CountingLog :: struct {
 
 handler Log for ^CountingLog {
     log(self, level, msg) => match level {
-        .Warn  => { self.warnings += 1 }
+        .Warn => { self.warnings += 1 }
         .Error => { self.errors += 1 }
-        _      => {}
+        _ => {}
     }
 }
 
@@ -246,16 +238,24 @@ The first clause parameter (`self`) has the handler's type; the rest are the ope
 A generic type gets one declaration for all its instances by listing the parameters after `handler`, written as for a generic struct:
 
 ```gamma
-Collector :: struct(T: type, N: usize) { items: [N]T, len: usize = 0 }
+Collector :: struct(T: type, N: usize) {
+    items: [N]T,
+    len: usize = 0,
+}
 
 handler(T: type, N: usize) Yield(T) for ^Collector(T, N) {
-    yield(self, x) => if self.len < N { self.items[self.len] = x; self.len += 1 }
+    yield(self, x) => if self.len < N {
+        self.items[self.len] = x;
+        self.len += 1
+    }
 }
 
 collect_demo :: fn() needs Out {
     c := Collector(u32, 4)(items: [4]u32(..0));
-    with &c { for i in 0..10 { yield(u32(i)) } }      // keeps 0, 1, 2 and 3
-    print("{}\n", c.len)                              // 4
+    with &c {
+        for i in 0..10 { yield(u32(i)) }
+    }                    // keeps 0, 1, 2 and 3
+    print("{}\n", c.len) // 4
 }
 ```
 
@@ -307,7 +307,7 @@ count_output :: fn(body: fn() needs Out) -> usize {
 
 measure_demo :: fn() needs Out {
     n := count_output(fn() { print("hello\n") });
-    print("{} bytes\n", n)                 // 6 bytes
+    print("{} bytes\n", n) // 6 bytes
 }
 ```
 
@@ -340,7 +340,7 @@ repeat :: fn(times: u32, body: fn()) {
 }
 
 repeat_demo :: fn() needs Out {
-    repeat(3, fn() => print("hi\n"))       // Out is repeat_demo's requirement, not repeat's
+    repeat(3, fn() => print("hi\n")) // Out is repeat_demo's requirement, not repeat's
 }
 ```
 

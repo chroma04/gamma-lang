@@ -6,27 +6,66 @@ kit :: import "../kit"
 str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
-    out.push(kit.Test(name: "only_imported_modules_run_without_all", run: only_imported_modules_run_without_all));
-    out.push(kit.Test(name: "all_runs_the_tests_of_every_module_of_the_package", run: all_runs_every_module));
+    out.push(kit.Test(
+        name: "only_imported_modules_run_without_all",
+        run: only_imported_modules_run_without_all,
+    ));
+    out.push(kit.Test(
+        name: "all_runs_the_tests_of_every_module_of_the_package",
+        run: all_runs_every_module,
+    ));
     out.push(kit.Test(name: "show_output_prints_what_passing_tests_wrote", run: show_output));
     out.push(kit.Test(name: "time_is_opt_in", run: time_is_opt_in));
     out.push(kit.Test(name: "parallel_runs_print_in_order", run: parallel_runs_print_in_order));
     out.push(kit.Test(name: "coverage_counts_the_lines_the_tests_run", run: coverage_counts_lines));
-    out.push(kit.Test(name: "a_tracefile_that_cannot_be_written_fails_the_run", run: unwritable_tracefile));
-    out.push(kit.Test(name: "coverage_on_the_c_back_end_counts_the_lines_the_tests_run", run: coverage_on_the_c_back_end));
+    out.push(kit.Test(
+        name: "a_tracefile_that_cannot_be_written_fails_the_run",
+        run: unwritable_tracefile,
+    ));
+    out.push(kit.Test(
+        name: "coverage_on_the_c_back_end_counts_the_lines_the_tests_run",
+        run: coverage_on_the_c_back_end,
+    ));
     out.push(kit.Test(name: "duplicate_names_are_per_kind", run: duplicate_names_are_per_kind));
-    out.push(kit.Test(name: "benchmarks_report_the_time_per_run", run: benchmarks_report_the_time_per_run));
+    out.push(kit.Test(
+        name: "benchmarks_report_the_time_per_run",
+        run: benchmarks_report_the_time_per_run,
+    ));
     out.push(kit.Test(name: "benchmarks_run_natively_by_default", run: benchmarks_run_natively));
-    out.push(kit.Test(name: "a_failing_benchmark_fails_the_command", run: a_failing_benchmark_fails));
-    out.push(kit.Test(name: "gamma_test_checks_benchmarks_without_running_them", run: tests_check_benchmarks));
-    out.push(kit.Test(name: "invalid_option_values_are_named", run: invalid_option_values_are_named));
+    out.push(kit.Test(
+        name: "a_failing_benchmark_fails_the_command",
+        run: a_failing_benchmark_fails,
+    ));
+    out.push(kit.Test(
+        name: "gamma_test_checks_benchmarks_without_running_them",
+        run: tests_check_benchmarks,
+    ));
+    out.push(kit.Test(
+        name: "invalid_option_values_are_named",
+        run: invalid_option_values_are_named,
+    ));
     out.push(kit.Test(name: "lsp_rejects_unknown_options", run: lsp_rejects_unknown_options));
-    out.push(kit.Test(name: "a_test_that_runs_too_long_fails_natively", run: a_test_that_runs_too_long_fails));
-    out.push(kit.Test(name: "the_timeout_must_be_a_positive_number", run: the_timeout_must_be_positive));
+    out.push(kit.Test(
+        name: "a_test_that_runs_too_long_fails_natively",
+        run: a_test_that_runs_too_long_fails,
+    ));
+    out.push(kit.Test(
+        name: "the_timeout_must_be_a_positive_number",
+        run: the_timeout_must_be_positive,
+    ));
     out.push(kit.Test(name: "tests_run_in_the_interpreter", run: tests_run_in_the_interpreter));
-    out.push(kit.Test(name: "a_test_that_runs_too_long_fails_in_the_interpreter", run: a_test_that_runs_too_long_fails_interp));
-    out.push(kit.Test(name: "benchmarks_run_in_the_interpreter", run: benchmarks_run_in_the_interpreter));
-    out.push(kit.Test(name: "tests_reaching_foreign_code_run_natively", run: tests_reaching_foreign_code_run_natively))
+    out.push(kit.Test(
+        name: "a_test_that_runs_too_long_fails_in_the_interpreter",
+        run: a_test_that_runs_too_long_fails_interp,
+    ));
+    out.push(kit.Test(
+        name: "benchmarks_run_in_the_interpreter",
+        run: benchmarks_run_in_the_interpreter,
+    ));
+    out.push(kit.Test(
+        name: "tests_reaching_foreign_code_run_natively",
+        run: tests_reaching_foreign_code_run_natively,
+    ))
 }
 
 /// A file of a package: its path below the package's root, and its text.
@@ -36,14 +75,15 @@ File :: struct {
 }
 
 /// A package below the test directory: its root, an absolute path.
-Package :: struct {
-    root: string,
-}
+Package :: struct { root: string }
 
 /// Makes the package `name`, with the manifest and `files`, in a fresh directory.
 package :: fn(t: ^kit.T, name: string, files: []const File) -> kit.Fail!Package needs kit.Run {
     root := try t.scratch(kit.join("testing_cli", name));
-    try t.write(kit.join(root, "gamma.toml"), str.format("[package]\nname = \"{}\"\nversion = \"0.1.0\"\n", name));
+    try t.write(
+        kit.join(root, "gamma.toml"),
+        str.format("[package]\nname = \"{}\"\nversion = \"0.1.0\"\n", name),
+    );
     for f in files { try t.write(kit.join(root, f.path), f.text) }
     Package(root: root)
 }
@@ -59,7 +99,13 @@ gamma :: fn(t: ^kit.T, p: Package, args: []const string) -> kit.Fail!kit.Output 
 /// Runs `gamma args…` and expects the usage error status 2; returns what it printed to stderr.
 usage_error :: fn(t: ^kit.T, args: []const string) -> kit.Fail!string needs kit.Run {
     out := try t.run(t.gamma(args));
-    try t.check(out.code() is 2, "`gamma {}` ended with {}, not 2:\n{}", str.join(args, " "), out.status, out.err);
+    try t.check(
+        out.code() is 2,
+        "`gamma {}` ended with {}, not 2:\n{}",
+        str.join(args, " "),
+        out.status,
+        out.err,
+    );
     out.err
 }
 
@@ -135,13 +181,21 @@ all_runs_every_module :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     p := try package(t, "all", package_files());
     out := try gamma(t, p, [_]string("test", "--all"));
     try t.check(out.success(), "{}{}", out.out, out.err);
-    try t.expect_text("stdout", "test \"sum\" ... ok\ntest \"double\" in util ... ok\n2 passed, 0 failed\n", out.out)
+    try t.expect_text(
+        "stdout",
+        "test \"sum\" ... ok\ntest \"double\" in util ... ok\n2 passed, 0 failed\n",
+        out.out,
+    )
 }
 
 show_output :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     p := try package(t, "show_output", package_files());
     out := try gamma(t, p, [_]string("test", "--show-output"));
-    try t.expect_text("stdout", "test \"sum\" ... ok\n    hello from the test\n1 passed, 0 failed\n", out.out)
+    try t.expect_text(
+        "stdout",
+        "test \"sum\" ... ok\n    hello from the test\n1 passed, 0 failed\n",
+        out.out,
+    )
 }
 
 time_is_opt_in :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -168,8 +222,16 @@ parallel_runs_print_in_order :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(not sequential.success(), "the failing test passed:\n{}", sequential.out);
     try t.check(not parallel.success(), "the failing test passed:\n{}", parallel.out);
     try t.expect_text("the output of the parallel run", sequential.out, parallel.out);
-    try t.check(str.strip_prefix(parallel.out, "test \"t00\" ... ok\ntest \"t01\" ... ok\n") is not null, "{}", parallel.out);
-    try t.check(str.strip_suffix(parallel.out, "11 passed, 1 failed\n") is not null, "{}", parallel.out)
+    try t.check(
+        str.strip_prefix(parallel.out, "test \"t00\" ... ok\ntest \"t01\" ... ok\n") is not null,
+        "{}",
+        parallel.out,
+    );
+    try t.check(
+        str.strip_suffix(parallel.out, "11 passed, 1 failed\n") is not null,
+        "{}",
+        parallel.out,
+    )
 }
 
 coverage_counts_lines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -250,7 +312,13 @@ coverage_on_the_c_back_end :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     main := COVERAGE_C;
     p := try package(t, "coverage_c", [_]File(File(path: "main.gm", text: main)));
     lcov_path := kit.join(p.root, "lcov.info");
-    out := try gamma(t, p, [_]string("test", "--backend=c", "-j", "2", str.format("--coverage={}", lcov_path)));
+    out := try gamma(t, p, [_]string(
+        "test",
+        "--backend=c",
+        "-j",
+        "2",
+        str.format("--coverage={}", lcov_path),
+    ));
     try t.check(not out.success(), "{}", out.out);
     try t.expect_contains("stdout", out.out, "3 passed, 1 failed\n");
     info := try t.read(lcov_path);
@@ -282,12 +350,28 @@ benchmarks_report_the_time_per_run :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run
     try t.check(out.success(), "{}{}", out.out, out.err);
     lines := kit.split_lines(out.out);
     try t.check(lines.len is 3, "{}", out.out);
-    try t.check(str.strip_prefix(lines[0], "bench \"sum of a thousand\" ... ") is not null, "{}", lines[0]);
-    try t.check(str.contains(lines[0], "/run (± ") and str.contains(lines[0], "20 samples of "), "{}", lines[0]);
-    try t.check(str.strip_prefix(lines[1], "bench \"double\" in util ... ") is not null, "{}", lines[1]);
+    try t.check(
+        str.strip_prefix(lines[0], "bench \"sum of a thousand\" ... ") is not null,
+        "{}",
+        lines[0],
+    );
+    try t.check(
+        str.contains(lines[0], "/run (± ") and str.contains(lines[0], "20 samples of "),
+        "{}",
+        lines[0],
+    );
+    try t.check(
+        str.strip_prefix(lines[1], "bench \"double\" in util ... ") is not null,
+        "{}",
+        lines[1],
+    );
     try t.expect_text("the last line", "2 run, 0 failed", lines[2]);
     filtered := try gamma(t, p, [_]string("bench", "--all", "--filter=double"));
-    try t.check(str.strip_suffix(filtered.out, "1 run, 0 failed, 1 filtered out\n") is not null, "{}", filtered.out)
+    try t.check(
+        str.strip_suffix(filtered.out, "1 run, 0 failed, 1 filtered out\n") is not null,
+        "{}",
+        filtered.out,
+    )
 }
 
 benchmarks_run_natively :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -295,7 +379,11 @@ benchmarks_run_natively :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     p := try package(t, "bench_native", package_files());
     out := try gamma(t, p, [_]string("bench"));
     try t.check(out.success(), "{}{}", out.out, out.err);
-    try t.check(str.strip_prefix(out.out, "bench \"sum of a thousand\" ... ") is not null, "{}", out.out);
+    try t.check(
+        str.strip_prefix(out.out, "bench \"sum of a thousand\" ... ") is not null,
+        "{}",
+        out.out,
+    );
     try t.check(str.strip_suffix(out.out, "1 run, 0 failed\n") is not null, "{}", out.out)
 }
 
@@ -319,7 +407,11 @@ tests_check_benchmarks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 invalid_option_values_are_named :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     err := try usage_error(t, [_]string("run", "--mode=bogus", "x.gm"));
-    try t.expect_contains("stderr", err, "invalid value `bogus` for --mode (expected debug, checked, safe or fast)");
+    try t.expect_contains(
+        "stderr",
+        err,
+        "invalid value `bogus` for --mode (expected debug, checked, safe or fast)",
+    );
     err = try usage_error(t, [_]string("run", "--backend=bogus", "x.gm"));
     try t.expect_contains("stderr", err, "invalid value `bogus` for --backend");
     err = try usage_error(t, [_]string("check", "--diag-format=bogus", "x.gm"));
@@ -402,16 +494,32 @@ tests_run_in_the_interpreter :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     p := try package(t, "interp_tests", [_]File(File(path: "main.gm", text: INTERP_TESTS)));
     out := try gamma(t, p, [_]string("test", "--backend=interp", "--show-output"));
     try t.check(out.code() is 1, "{}{}", out.out, out.err);
-    try t.expect_contains("stdout", out.out, "test \"adds\" ... ok\ntest \"prints\" ... ok\n    hello from the interpreter\n");
-    try t.expect_contains("stdout", out.out, "test \"fails\" ... FAILED\n    expected: 4\n    actual:   3\n");
-    try t.expect_contains("stdout", out.out, "test \"traps\" ... FAILED\n    index 5 out of bounds for length 2\n");
+    try t.expect_contains(
+        "stdout",
+        out.out,
+        "test \"adds\" ... ok\ntest \"prints\" ... ok\n    hello from the interpreter\n",
+    );
+    try t.expect_contains(
+        "stdout",
+        out.out,
+        "test \"fails\" ... FAILED\n    expected: 4\n    actual:   3\n",
+    );
+    try t.expect_contains(
+        "stdout",
+        out.out,
+        "test \"traps\" ... FAILED\n    index 5 out of bounds for length 2\n",
+    );
     try t.check(str.strip_suffix(out.out, "2 passed, 2 failed\n") is not null, "{}", out.out);
     // In parallel, and with a filter, the report is the same.
     parallel := try gamma(t, p, [_]string("test", "--backend=interp", "--show-output", "-j", "3"));
     try t.expect_text("the output of the parallel run", out.out, parallel.out);
     one := try gamma(t, p, [_]string("test", "--backend=interp", "--filter=add"));
     try t.check(one.success(), "{}{}", one.out, one.err);
-    try t.expect_text("stdout", "test \"adds\" ... ok\n1 passed, 0 failed, 3 filtered out\n", one.out);
+    try t.expect_text(
+        "stdout",
+        "test \"adds\" ... ok\n1 passed, 0 failed, 3 filtered out\n",
+        one.out,
+    );
     // Both back ends report the same.
     if t.cfg.c {
         native := try gamma(t, p, [_]string("test", "--backend=c", "--show-output"));
@@ -452,7 +560,11 @@ tests_reaching_foreign_code_run_natively :: fn(t: ^kit.T) -> kit.Fail!() needs k
     p := try package(t, "foreign_interp", [_]File(File(path: "main.gm", text: FOREIGN_TESTS)));
     out := try gamma(t, p, [_]string("test", "--backend=interp", "-j", "2"));
     try t.check(out.code() is 1, "{}{}", out.out, out.err);
-    try t.expect_contains("stdout", out.out, "test \"pure\" ... ok\ntest \"foreign\" ... ok\ntest \"pure fails\" ... FAILED\n");
+    try t.expect_contains(
+        "stdout",
+        out.out,
+        "test \"pure\" ... ok\ntest \"foreign\" ... ok\ntest \"pure fails\" ... FAILED\n",
+    );
     try t.check(str.strip_suffix(out.out, "2 passed, 1 failed\n") is not null, "{}", out.out);
     native := try gamma(t, p, [_]string("test", "--backend=c", "-j", "2"));
     try t.expect_text("the output of the native run", native.out, out.out)
@@ -462,6 +574,10 @@ benchmarks_run_in_the_interpreter :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run 
     p := try package(t, "bench_interp", package_files());
     out := try gamma(t, p, [_]string("bench", "--backend=interp"));
     try t.check(out.success(), "{}{}", out.out, out.err);
-    try t.check(str.strip_prefix(out.out, "bench \"sum of a thousand\" ... ") is not null, "{}", out.out);
+    try t.check(
+        str.strip_prefix(out.out, "bench \"sum of a thousand\" ... ") is not null,
+        "{}",
+        out.out,
+    );
     try t.check(str.strip_suffix(out.out, "1 run, 0 failed\n") is not null, "{}", out.out)
 }

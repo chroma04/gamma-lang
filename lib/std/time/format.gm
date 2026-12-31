@@ -69,7 +69,10 @@ pub RFC3339_LEN :: 30
 /// in 0 to 9999 and the fields valid. Traps if `buf` is too small (`RFC3339_LEN` bytes
 /// always suffice).
 pub format_rfc3339 :: fn(t: DateTime, buf: []u8) -> string {
-    assert(t.hour < 24 and t.minute < 60 and t.second < 60 and t.nanosecond < 1_000_000_000, "time: invalid time of day");
+    assert(
+        t.hour < 24 and t.minute < 60 and t.second < 60 and t.nanosecond < 1_000_000_000,
+        "time: invalid time of day",
+    );
     p := put_date(buf, 0, t.date);
     p = put_byte(buf, p, 'T');
     p = put_uint(buf, p, u64(t.hour), 2);

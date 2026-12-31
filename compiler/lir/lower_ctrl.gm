@@ -68,7 +68,12 @@ end_conds :: fn(lw: ^Lw, cond: []const tir.CondPart) needs Alloc {
 /// Marks where the named local `l` ends, in a Safe build and unless a jump just left its
 /// scope. (An unnamed temporary can outlive the block it is declared in, §15.1.)
 end_local :: fn(lw: ^Lw, l: u32, span: source.Span) needs Alloc {
-    if lw.s.l.mode is not "Safe" or leaves(lw.cur.items) or lw.s.def_of(lw.f).locals[l].name.starts_with("<") { return }
+    if lw.s.l.mode is not "Safe"
+        or leaves(lw.cur.items)
+        or lw.s.def_of(lw.f).locals[l].name.starts_with("<")
+    {
+        return
+    }
     lw.emit(.End(l), span)
 }
 
@@ -91,7 +96,11 @@ stmt :: fn(lw: ^Lw, st: ^tir.Stmt) needs Alloc {
             // The value is in `l` already: the load of it that ends the expression goes.
             if taken and lw.cur.len > 0 {
                 last := &lw.cur[lw.cur.len - 1];
-                if .Load(d, p) = last.op and v is .Temp(d) and p.proj.len is 0 and p.base is .Local(l) {
+                if .Load(d, p) = last.op
+                    and v is .Temp(d)
+                    and p.proj.len is 0
+                    and p.base is .Local(l)
+                {
                     _ = lw.cur.pop();
                     return
                 }
@@ -184,13 +193,15 @@ stmt :: fn(lw: ^Lw, st: ^tir.Stmt) needs Alloc {
             for i, x in enumerate(ps.items) {
                 q := x or continue;
                 if lw.s.layout(elems[i]).size is 0 { continue }
-                f := lw.load(project(local_place(l), .Field(i.to(u32), offs[i])), elems[i], value.span);
+                f := lw.load(
+                    project(local_place(l), .Field(i.to(u32), offs[i])),
+                    elems[i],
+                    value.span,
+                );
                 lw.emit(.Store(q, f), value.span)
             }
         }
-        .Expr(x) => {
-            _ = lw.expr(x)
-        }
+        .Expr(x) => { _ = lw.expr(x) }
         .Defer(is_err, body) => {
             insts := lw.region(fn() { _ = lw.expr(body) });
             lw.emit(.Defer(is_err, insts), body.span)
@@ -219,7 +230,10 @@ result_local :: fn(lw: ^Lw, t: Ty) -> ?u32 needs Alloc {
 result_for :: fn(lw: ^Lw, e: ^Expr) -> ?u32 needs Alloc {
     if h? = lw.into and h.e is e {
         lw.into = null;
-        if lw.s.layout(e.ty).size > 0 and lw.s.tys.kind(e.ty) is not .Never and lw.locals[h.l].ty is e.ty {
+        if lw.s.layout(e.ty).size > 0
+            and lw.s.tys.kind(e.ty) is not .Never
+            and lw.locals[h.l].ty is e.ty
+        {
             lw.into_taken = true;
             return h.l
         }

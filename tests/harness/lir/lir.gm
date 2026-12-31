@@ -31,7 +31,9 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
         if path.extension(e.name) is "gm" { golden.push(str.format("{}", e.name)) }
     }
     golden.items.sort();
-    for name in golden { out.push(kit.Test(name: str.format("golden/{}", name), run: golden_one, param: name)) }
+    for name in golden {
+        out.push(kit.Test(name: str.format("golden/{}", name), run: golden_one, param: name))
+    }
     programs := list(string);
     programs_in(kit.join(cfg.root, "tests/conformance/run"), &programs);
     programs_in(kit.join(cfg.root, "examples"), &programs);
@@ -68,14 +70,21 @@ golden_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try t.run(c);
     try t.check(out.success(), "gamma lir {} failed:\n{}", t.param, out.err);
     stem := t.param[0..t.param.len - 3];
-    if d? = try t.golden("the LIR", kit.join(dir, str.format("{}.lir", stem)), out.out) { return !t.fail("{}", d) }
+    if d? = try t.golden("the LIR", kit.join(dir, str.format("{}.lir", stem)), out.out) {
+        return !t.fail("{}", d)
+    }
 }
 
 lowers_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     c := t.gamma_in(t.cfg.root, [_]string("lir", "--mode=checked", t.param));
     out := try t.run(c);
     if not out.success() {
-        try t.check(not str.contains(out.err, "internal error") and str.contains(out.err, "error"), "gamma lir {} failed:\n{}", t.param, out.err);
+        try t.check(
+            not str.contains(out.err, "internal error") and str.contains(out.err, "error"),
+            "gamma lir {} failed:\n{}",
+            t.param,
+            out.err,
+        );
         return !t.skip("the checker rejects it")
     }
     faults := list(string);
@@ -83,7 +92,9 @@ lowers_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if l.starts_with("!") { faults.push(l) }
         // What lowering leaves to TIR: nothing in a monomorphic body.
         x := str.trim_start(l);
-        if x.starts_with("tir ") or str.contains(x, "= tir ") { faults.push(str.format("not lowered: {}", x)) }
+        if x.starts_with("tir ") or str.contains(x, "= tir ") {
+            faults.push(str.format("not lowered: {}", x))
+        }
     }
     try t.check(faults.len is 0, "the verifier found:\n{}", str.join(faults.items, "\n"))
 }
@@ -120,7 +131,9 @@ floors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     now := list(u8);
     for p in programs {
         rel := path.relative_to(p, t.cfg.root) or p;
-        out := try t.run(t.gamma_in(t.cfg.root, [_]string("check", "--notes", "--diag-format=short", rel)));
+        out := try t.run(t.gamma_in(t.cfg.root, [_]string(
+            "check", "--notes", "--diag-format=short", rel,
+        )));
         try t.check(out.success(), "gamma check --notes {} failed:\n{}", rel, out.err);
         left := try left_of(t, out.err);
         now.write("{} {} {}\n", rel, left.all, left.in_loops)
@@ -150,8 +163,17 @@ floors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
             if a < b { better.push(str.format("{}: {} {}, fewer than {}", f[0], a, what, b)) }
         }
     }
-    if better.len > 0 { t.log("fewer checks than {} records (`BLESS=1` records them):\n{}", FLOORS, str.join(better.items, "\n")) }
-    try t.check(worse.len is 0, "removing checks got worse, or a program is new (`BLESS=1` records the counts if that is meant):\n{}", str.join(worse.items, "\n"))
+    if better.len > 0 {
+        t.log("fewer checks than {} records (`BLESS=1` records them):\n{}", FLOORS, str.join(
+            better.items,
+            "\n",
+        ))
+    }
+    try t.check(
+        worse.len is 0,
+        "removing checks got worse, or a program is new (`BLESS=1` records the counts if that is meant):\n{}",
+        str.join(worse.items, "\n"),
+    )
 }
 
 /// The line of `text` that starts with the word `word`.
@@ -168,9 +190,15 @@ find_line :: fn(text, word: string) -> ?string needs Alloc {
 /// loops, and counts the checks.
 notes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := t.repo(GOLDEN_DIR);
-    out := try t.run(t.gamma_in(dir, [_]string("check", "--notes", "--diag-format=short", "notes.gm")));
+    out := try t.run(t.gamma_in(dir, [_]string(
+        "check", "--notes", "--diag-format=short", "notes.gm",
+    )));
     try t.check(out.success(), "{}", out.err);
-    try t.expect_text("the notes", "notes.gm:7:37: note: this index is checked against the length on every iteration of the loop: no comparison before it shows it in bounds\nnotes.gm:12:22: note: the bounds of this slicing are checked on every iteration of the loop: no comparison before it shows them in range\nnote: comparisons removed 1 of the 3 bounds and slicing checks of the package; checks left in loops: 2\n", out.err)
+    try t.expect_text(
+        "the notes",
+        "notes.gm:7:37: note: this index is checked against the length on every iteration of the loop: no comparison before it shows it in bounds\nnotes.gm:12:22: note: the bounds of this slicing are checked on every iteration of the loop: no comparison before it shows them in range\nnote: comparisons removed 1 of the 3 bounds and slicing checks of the package; checks left in loops: 2\n",
+        out.err,
+    )
 }
 
 /// `GAMMA_KEEP_CHECKS` keeps the checks that comparisons prove unneeded.

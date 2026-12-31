@@ -30,10 +30,25 @@ pub context :: fn(s: ^Sema) -> Ctx needs Alloc {
 pub lower :: fn(cx: ^Ctx, f: u32) -> Func needs Alloc {
     s := cx.s;
     def := s.def_of(f);
-    lw := Lw(s: s, f: f, locals: list(Local), temps: list(Ty), cur: list(Inst), labels: 0, loops: list(LoopLabels), escapes: 0, results: list(?u32));
+    lw := Lw(
+        s: s,
+        f: f,
+        locals: list(Local),
+        temps: list(Ty),
+        cur: list(Inst),
+        labels: 0,
+        loops: list(LoopLabels),
+        escapes: 0,
+        results: list(?u32),
+    );
     for i, l in enumerate(def.locals) {
         lay := s.layout(l.ty);
-        lw.locals.push(Local(ty: l.ty, size: lay.size, align: lay.align, param: def.params.index_of(i.to(u32)) is not null))
+        lw.locals.push(Local(
+            ty: l.ty,
+            size: lay.size,
+            align: lay.align,
+            param: def.params.index_of(i.to(u32)) is not null,
+        ))
     }
     mark_captured(cx, f, 1, f, lw.locals.items);
     ret := s.fns[f].ret;
@@ -41,7 +56,17 @@ pub lower :: fn(cx: ^Ctx, f: u32) -> Func needs Alloc {
         v := lw.expr(b);
         if not lw.diverges(b) { lw.emit(.Return(v), b.span) }
     }
-    func := Func(fn_id: f, locals: lw.locals.items, temps: lw.temps.items, ret: ret, body: lw.cur.items, labels: lw.labels, loops: lw.loops.items, escapes: lw.escapes, checks: lw.bounds);
+    func := Func(
+        fn_id: f,
+        locals: lw.locals.items,
+        temps: lw.temps.items,
+        ret: ret,
+        body: lw.cur.items,
+        labels: lw.labels,
+        loops: lw.loops.items,
+        escapes: lw.escapes,
+        checks: lw.bounds,
+    );
     if lw.bounds > 0 and not s.keep_checks { _ = elide_checks(s, &func) }
     if lw.bounds > 0 and cx.versions and not s.keep_checks { _ = version_loops(s, &func) }
     func
@@ -302,7 +327,9 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
             lw.emit(.Wrap(d, .None, null), e.span);
             .Temp(d)
         }
-        .Local(_) => .Upvar(_) => .Global(_) => .Const(_) => .Deref(_) => .Field(_) => .Index(_) => {
+        .Local(_) => .Upvar(_) => .Global(_) => .Const(_) => .Deref(_) => .Field(_) => .Index(
+                _,
+            ) => {
             // A scalar constant is its value, which the C compiler can fold, rather than
             // a load from its storage.
             if .Const(_, span) = e.kind and w? = lw.const_word(span, e.ty) { return w }
@@ -551,7 +578,9 @@ get :: fn(lw: ^Lw, e: ^Expr, op: tir.Builtin, args: []Expr) -> Value needs Alloc
     ok := lw.temp(s.tys.bool_ty());
     lw.emit(.Bin(ok, .Lt, i, len), e.span);
     found := lw.region(fn() {
-        at: Place = if p? = ptr => Place(base: .Deref(p), proj: one(.Step(i, esz))) else project(seq, .Elem(i, esz));
+        at: Place =
+            if p? = ptr => Place(base: .Deref(p), proj: one(.Step(i, esz)))
+            else project(seq, .Elem(i, esz));
         v: Value = .Zero(elem);
         if op is .GetPtr {
             d := lw.temp(inner);
@@ -587,7 +616,9 @@ logic :: fn(lw: ^Lw, e: ^Expr, is_and: bool, l, r: ^Expr) -> Value needs Alloc {
         b := lw.expr(r);
         lw.emit(.Store(local_place(res), b), r.span)
     });
-    decided := lw.region(fn() { lw.emit(.Store(local_place(res), .Word(e.ty, if is_and => 0 else 1)), e.span) });
+    decided := lw.region(fn() {
+        lw.emit(.Store(local_place(res), .Word(e.ty, if is_and => 0 else 1)), e.span)
+    });
     if is_and {
         lw.emit(.If(a, rest, decided), e.span)
     } else {
@@ -639,7 +670,11 @@ operand_place :: fn(lw: ^Lw, e: ^Expr) -> ?Place needs Alloc {
 is_place_expr :: fn(s: ^Sema, e: ^const Expr) -> bool => match e.kind {
     .Local(_) => .Upvar(_) => .Global(_) => .Deref(_) => .Const(_) => true,
     .Field(base, _) => is_place_expr(s, base),
-    .Index(base, _, _) => if s.tys.kind(base.ty) is .Array(_, _, _) { is_place_expr(s, base) } else { true }
+    .Index(base, _, _) => if s.tys.kind(base.ty) is .Array(_, _, _) {
+        is_place_expr(s, base)
+    } else {
+        true
+    }
     _ => false,
 }
 
@@ -670,7 +705,11 @@ index_place :: fn(lw: ^Lw, e: ^Expr, base, index: ^Expr, checked: bool) -> ?Plac
         }
         .Slice(is_const, elem) => {
             p := lw.operand_place(base) or return null;
-            ptr := lw.load(project(p, .Field(0, 0)), s.tys.intern(.ManyPtr(is_const, elem)), e.span);
+            ptr := lw.load(
+                project(p, .Field(0, 0)),
+                s.tys.intern(.ManyPtr(is_const, elem)),
+                e.span,
+            );
             len := lw.load(project(p, .Field(1, lw.ptr_size())), usize_ty, e.span);
             i := lw.expr(index);
             if checked { lw.check_bounds(i, len, e.span) }
@@ -696,7 +735,8 @@ index_place :: fn(lw: ^Lw, e: ^Expr, base, index: ^Expr, checked: bool) -> ?Plac
 /// Whether the index of an array of this kind needs a check although its type bounds it: the
 /// enum value indexing an enum-indexed array may hold a tag forged by `cast` or a `union`,
 /// which in a Safe build reaches nothing outside the array (§18.7).
-tag_unproven :: fn(lw: ^const Lw, kind: types.ArrayKind) -> bool => kind is .Enum(_) and lw.s.l.mode is "Safe"
+tag_unproven :: fn(lw: ^const Lw, kind: types.ArrayKind) -> bool =>
+    kind is .Enum(_) and lw.s.l.mode is "Safe"
 
 check_bounds :: fn(lw: ^Lw, index, len: Value, span: source.Span) needs Alloc {
     lw.bounds += 1;

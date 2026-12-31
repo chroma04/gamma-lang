@@ -15,7 +15,12 @@ pub Output :: struct {
 
 /// Translates the program that runs `entries[0]`, or with `select`, the entry whose index is
 /// its first argument.
-pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Options) -> Unsup!Output needs sema.Load {
+pub generate :: fn(
+    p: ^sema.Prog,
+    entries: []const u32,
+    select: bool,
+    opts: Options,
+) -> Unsup!Output needs sema.Load {
     lowered := heap_arena();
     defer lowered.deinit();
     g := Gen(
@@ -72,14 +77,22 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
     g.m.syms[cs].global = true;
     objects := if opts.safe => g.m.add_data("", g.new_table()) else NONE;
     if entries.len > 0 or select { try g.lower_main(entries, select, objects) }
-    for k, name in enumerate(g.s.exports.items) { try g.lower_c_entry(g.s.export_fns[k], if opts.arch is .Wasm => g.export_sym(k, name) else g.m.add_sym(Sym(name: name, kind: .Code, global: true))) }
+    for k, name in enumerate(g.s.exports.items) {
+        try g.lower_c_entry(
+            g.s.export_fns[k],
+            if opts.arch is .Wasm => g.export_sym(k, name)
+            else g.m.add_sym(Sym(name: name, kind: .Code, global: true)),
+        )
+    }
     // What is made on the way to a function's body, or its new body, or its code, goes once
     // that is there; and the bodies of a stage once the next has replaced them.
     work := heap_arena();
     defer work.deinit();
     while job? = g.queue.pop() {
         with work.allocator() {
-            g.lower_job(job) or u => { return !Unsup(message: with g.m.alloc { dupe(u.message) }, span: u.span) }
+            g.lower_job(job) or u => {
+                return !Unsup(message: with g.m.alloc { dupe(u.message) }, span: u.span)
+            }
         }
         work.reset()
     }
@@ -102,10 +115,14 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
     }
     lowered.deinit();
     // A copy has the debug information of its original.
-    for (s, from) in all.origins { if fid? = g.debug_fids.get(from) { g.debug_fids.put(s, fid) } }
+    for (s, from) in all.origins {
+        if fid? = g.debug_fids.get(from) { g.debug_fids.put(s, fid) }
+    }
     reached := all.reached();
     if opts.arch is .Wasm { g.list_marks() }
-    if opts.arch is .Wasm { for f in g.funcs { g.m.sign(f.sym, wasm_sig(&f)) } }
+    if opts.arch is .Wasm {
+        for f in g.funcs { g.m.sign(f.sym, wasm_sig(&f)) }
+    }
     codes := list(Code);
     for k in reached {
         with work.allocator() {
@@ -115,7 +132,12 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
         }
         work.reset()
     }
-    Output(text: string(text.items), object: write_object(&g, codes.items), libs: g.libs.items, asm_c: string(g.asm_c.items))
+    Output(
+        text: string(text.items),
+        object: write_object(&g, codes.items),
+        libs: g.libs.items,
+        asm_c: string(g.asm_c.items),
+    )
 }
 
 /// An arena whose memory goes back to the system with it: the compiler's own allocator is an
@@ -161,8 +183,24 @@ copy_fn :: fn(f: ^const Fn) -> Fn needs Alloc {
 kept :: fn(c: ^const Code) -> Code needs Alloc {
     tables := list((u32, []u32));
     for t in c.tables { tables.push((t.0, copied(t.1).items)) }
-    debug := CodeDebug(marks: copied(c.debug.marks.items), frame: copied(c.debug.frame.items), slots: copied(c.debug.slots.items), base: c.debug.base);
-    Code(sym: c.sym, bytes: copied(c.bytes.items), fixes: copied(c.fixes.items), cold: c.cold, tables: tables, debug: debug, unwinds: copied(c.unwinds.items), leaves: copied(c.leaves.items), exits: copied(c.exits.items), fails: copied(c.fails.items))
+    debug := CodeDebug(
+        marks: copied(c.debug.marks.items),
+        frame: copied(c.debug.frame.items),
+        slots: copied(c.debug.slots.items),
+        base: c.debug.base,
+    );
+    Code(
+        sym: c.sym,
+        bytes: copied(c.bytes.items),
+        fixes: copied(c.fixes.items),
+        cold: c.cold,
+        tables: tables,
+        debug: debug,
+        unwinds: copied(c.unwinds.items),
+        leaves: copied(c.leaves.items),
+        exits: copied(c.exits.items),
+        fails: copied(c.fails.items),
+    )
 }
 
 copied :: fn(T: type, xs: []const T) -> List(T) needs Alloc {
@@ -173,13 +211,21 @@ copied :: fn(T: type, xs: []const T) -> List(T) needs Alloc {
 }
 
 /// Simplifies function `at` of the program, whose body is `f` now, and takes in what it calls.
-optimize_fn :: fn(p: ^Program, f: ^Fn, opts: ^const Options, at: usize, text: ^List(u8)) needs Alloc {
+optimize_fn :: fn(
+    p: ^Program,
+    f: ^Fn,
+    opts: ^const Options,
+    at: usize,
+    text: ^List(u8),
+) needs Alloc {
     m := p.m;
     check :: fn(pass: string) needs Alloc { look(m, f, opts, at, pass, text) };
     // What follows the last jump is never reached.
     for b in f.order {
         xs := f.blocks[b].ins.items;
-        if xs.len is 0 or not is_terminator(f.ins[xs[xs.len - 1]].op) { f.blocks[b].ins.push(f.new_ins(Ins(op: .Unreachable))) }
+        if xs.len is 0 or not is_terminator(f.ins[xs[xs.len - 1]].op) {
+            f.blocks[b].ins.push(f.new_ins(Ins(op: .Unreachable)))
+        }
     }
     update_preds(f);
     check("lowering");
@@ -194,7 +240,9 @@ optimize_fn :: fn(p: ^Program, f: ^Fn, opts: ^const Options, at: usize, text: ^L
         check("simplify");
         if split_slots(f) { simplify(f, m, 2) }
         check("simplify again");
-        if inlines and not opts.safe and specialize_calls(p, f, opts, text) { check("specialize_calls") }
+        if inlines and not opts.safe and specialize_calls(p, f, opts, text) {
+            check("specialize_calls")
+        }
         // The calls of functions that are known only now.
         if not inlines or round + 1 is INLINE_ROUNDS or not inline_calls(p, f, at) { break }
         check("inline_calls again")
@@ -215,7 +263,15 @@ optimize_fn :: fn(p: ^Program, f: ^Fn, opts: ^const Options, at: usize, text: ^L
 
 /// Whether `f` divides by a constant.
 divides :: fn(f: ^const Fn) -> bool {
-    for b in f.order { for v in f.blocks[b].ins { if f.ins[v].op in (.DivU, .DivS, .RemU, .RemS) and (f.ins[v].b is NONE or const_of(f, f.ins[v].b) is not null) { return true } } }
+    for b in f.order {
+        for v in f.blocks[b].ins {
+            if f.ins[v].op in (.DivU, .DivS, .RemU, .RemS)
+                and (f.ins[v].b is NONE or const_of(f, f.ins[v].b) is not null)
+            {
+                return true
+            }
+        }
+    }
     false
 }
 
@@ -223,17 +279,37 @@ divides :: fn(f: ^const Fn) -> bool {
 INLINE_ROUNDS :: 3
 
 /// Checks and shows `f` after `pass`, if asked to.
-look :: fn(m: ^const Module, f: ^Fn, opts: ^const Options, at: usize, pass: string, text: ^List(u8)) needs Alloc {
+look :: fn(
+    m: ^const Module,
+    f: ^Fn,
+    opts: ^const Options,
+    at: usize,
+    pass: string,
+    text: ^List(u8),
+) needs Alloc {
     if not opts.verify and opts.dump.len is 0 { return }
     name := m.syms[f.sym].name;
-    if opts.dump.len > 0 and (str.contains(name, opts.dump)) { text.extend(str.format("== {} {} after {}\n{}", at, name, pass, dump_fn(f))) }
+    if opts.dump.len > 0 and (str.contains(name, opts.dump)) {
+        text.extend(str.format("== {} {} after {}\n{}", at, name, pass, dump_fn(f)))
+    }
     if opts.verify and pass is not "select_instructions" {
-        if wrong? = check_fn(f) { trap(str.format("native back end: {} ({}) after {}: {}\n{}", name, at, pass, wrong, dump_fn(f))) }
+        if wrong? = check_fn(f) {
+            trap(str.format(
+                "native back end: {} ({}) after {}: {}\n{}",
+                name, at, pass, wrong, dump_fn(f),
+            ))
+        }
     }
 }
 
 /// The machine code of `f`.
-compile_fn :: fn(m: ^Module, f: ^Fn, opts: ^const Options, at: usize, text: ^List(u8)) -> Code needs Alloc {
+compile_fn :: fn(
+    m: ^Module,
+    f: ^Fn,
+    opts: ^const Options,
+    at: usize,
+    text: ^List(u8),
+) -> Code needs Alloc {
     if opts.arch is .Wasm {
         c := emit_wasm(m, f);
         look(m, f, opts, at, "prepare_wasm", text);
@@ -246,7 +322,12 @@ compile_fn :: fn(m: ^Module, f: ^Fn, opts: ^const Options, at: usize, text: ^Lis
 
 /// Makes `main`, which leaves the start of the program to the runtime (`gm_nt_main`); in a Safe
 /// build, that gives the static objects in the table `objects` their capabilities.
-lower_main :: fn(g: ^Gen, entries: []const u32, select: bool, objects: u32) -> Unsup!() needs sema.Load {
+lower_main :: fn(
+    g: ^Gen,
+    entries: []const u32,
+    select: bool,
+    objects: u32,
+) -> Unsup!() needs sema.Load {
     table := g.new_table();
     for f in entries {
         s := g.m.add_sym(Sym(name: "entry", kind: .Code));
@@ -276,7 +357,11 @@ lower_main :: fn(g: ^Gen, entries: []const u32, select: bool, objects: u32) -> U
         d.put_ptr(NONE)
     }
     g.program = g.m.add_data("", d);
-    s := g.m.add_sym(Sym(name: if g.opts.arch is .Wasm => "__main_argc_argv" else "main", kind: .Code, global: true));
+    s := g.m.add_sym(Sym(
+        name: if g.opts.arch is .Wasm => "__main_argc_argv" else "main",
+        kind: .Code,
+        global: true,
+    ));
     b := new_body(g, s);
     b.f.c = true;
     b.f.ret = .S32;
@@ -332,31 +417,51 @@ choose_driver :: fn(g: ^Gen) needs Alloc {
 lower_exports :: fn(g: ^Gen, fibers: bool) needs Alloc {
     for (code, k) in g.exports {
         at := 0;
-        for j, f in enumerate(g.funcs.items) { if f.sym is code { at = j } }
+        for j, f in enumerate(g.funcs.items) {
+            if f.sym is code { at = j }
+        }
         params := copied(g.funcs[at].params.items);
         ret := g.funcs[at].ret;
         d := new_data(16, false);
         d.size = u64(params.len + 1) * 16;
         cells := g.m.add_data("", d);
-        cell :: fn(b: ^Body, i: usize) -> u32 needs Alloc => b.add(Ins(op: .Sym, x: cells, imm: i.to(i64) * 16));
+        cell :: fn(b: ^Body, i: usize) -> u32 needs Alloc =>
+            b.add(Ins(op: .Sym, x: cells, imm: i.to(i64) * 16));
         runner := g.m.add_sym(Sym(name: str.format("{} (run)", g.s.exports[k]), kind: .Code));
         r := new_body(g, runner);
         r.f.c = true;
         r.f.ret = .S32;
         _ = r.param(g.ptr_mt());
         args := list(u32);
-        for i, t in enumerate(params.items) { args.push(r.add(Ins(op: .Load, ty: t, a: cell(&r, i))) | type_flag(t, true)) }
+        for i, t in enumerate(params.items) {
+            args.push(r.add(Ins(op: .Load, ty: t, a: cell(&r, i))) | type_flag(t, true))
+        }
         v := r.call_c(code, ret, args.items);
         if ret is not .None { _ = r.add(Ins(op: .Store, ty: ret, a: cell(&r, params.len), c: v)) }
         r.end(Ins(op: .Ret, ty: .I64, a: r.int(0)));
         g.add_fn(&r.f);
-        b := new_body(g, g.m.add_sym(Sym(name: g.s.exports[k], kind: .Code, global: true, exported: true)));
+        b := new_body(g, g.m.add_sym(
+            Sym(name: g.s.exports[k], kind: .Code, global: true, exported: true),
+        ));
         b.f.c = true;
         b.f.ret = ret;
-        for i, t in enumerate(params.items) { _ = b.add(Ins(op: .Store, ty: t, a: cell(&b, i), c: b.param(t))) }
+        for i, t in enumerate(params.items) {
+            _ = b.add(Ins(op: .Store, ty: t, a: cell(&b, i), c: b.param(t)))
+        }
         run := g.m.extern(if fibers => "gm_run_export_fibers" else "gm_run_export");
-        b.do_rt("gm_nt_export", [_]u32(b.sym_addr(runner), b.sym_addr(run), b.int(if g.opts.debug => 1 else 0))[..]);
-        if ret is .None { b.end(Ins(op: .Ret, ty: .None)) } else { b.end(Ins(op: .Ret, ty: if is_float_mt(ret) => ret else .I64, a: b.add(Ins(op: .Load, ty: ret, a: cell(&b, params.len))))) }
+        b.do_rt(
+            "gm_nt_export",
+            [_]u32(b.sym_addr(runner), b.sym_addr(run), b.int(if g.opts.debug => 1 else 0))[..],
+        );
+        if ret is .None {
+            b.end(Ins(op: .Ret, ty: .None))
+        } else {
+            b.end(Ins(
+                op: .Ret,
+                ty: if is_float_mt(ret) => ret else .I64,
+                a: b.add(Ins(op: .Load, ty: ret, a: cell(&b, params.len))),
+            ))
+        }
         g.add_fn(&b.f)
     }
 }
@@ -369,7 +474,12 @@ lower_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
     b.f.ret = .S32;
     cx := b.param(g.ptr_mt());
     ret := g.prog.func(f).ret;
-    r := b.invoke(Target(sym: g.fn_sym(f), hidden: not g.is_plain(f), cx: cx), empty_slice(Val), empty_slice(Ty), ret);
+    r := b.invoke(
+        Target(sym: g.fn_sym(f), hidden: not g.is_plain(f), cx: cx),
+        empty_slice(Val),
+        empty_slice(Ty),
+        ret,
+    );
     // What the runtime has to know of the value (`gm_nt_result`).
     d := g.new_table();
     out := &d.bytes;
@@ -394,7 +504,9 @@ lower_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
     } else if g.s.tys.is_integer(ret) and g.rep_of(ret) is not .Unit {
         kind = 1
     }
-    for x in (kind, is_err, payload, if g.has_caps(ret) => g.dist_of(ret) else 0) { put_int(out, x, 8) }
+    for x in (kind, is_err, payload, if g.has_caps(ret) => g.dist_of(ret) else 0) {
+        put_int(out, x, 8)
+    }
     d.put_ptr(err);
     d.put_ptr(name);
     put_int(out, name_len, 8);
@@ -440,7 +552,12 @@ lower_c_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
                 if skip { _ = b.param(.I64) }
                 vs := list(u32);
                 // (Of a small integer in WebAssembly, C may leave the high bits as they are.)
-                for w in ws { vs.push(b.param(if g.opts.arch is .Wasm and type_flag(w.mt, true) is WORD32_ARG => .U32 else w.mt)) }
+                for w in ws {
+                    vs.push(b.param(
+                        if g.opts.arch is .Wasm and type_flag(w.mt, true) is WORD32_ARG => .U32
+                        else w.mt,
+                    ))
+                }
                 vals.push(b.from_words(t, ws, vs.items, true))
             }
             .Stack(n, skip) => {
@@ -469,12 +586,18 @@ lower_c_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
             stacked();
             b.set_mem(.I64, area, b.param(.I64), k * 8)
         }
-        for (k, at, copy) in packed { vals[k] = if copy => .At(b.get_mem(.I64, area, at)) else b.value_at(tys[k], area, at) }
+        for (k, at, copy) in packed {
+            vals[k] = if copy => .At(b.get_mem(.I64, area, at)) else b.value_at(tys[k], area, at)
+        }
     }
     state := NONE;
     if g.opts.safe {
         // The thread uses the program's memory from here on: C may have started it.
-        state = b.add(Ins(op: .Ext, ty: .S32, a: b.call_rt("gm_safe_enter", .I64, empty_slice(u32))));
+        state = b.add(Ins(
+            op: .Ext,
+            ty: .S32,
+            a: b.call_rt("gm_safe_enter", .I64, empty_slice(u32)),
+        ));
         for k in 0..vals.len { vals[k] = b.from_c(tys[k], vals[k], b.int(0), 0) }
     }
     // An exit in progress is the caller's to look for.
@@ -488,12 +611,21 @@ lower_c_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
         .Address => {
             if .At(a) = r { r = .At(b.bare(b.canonical(def.ret, a))) }
             b.store_at(def.ret, out, r);
-            b.end(if g.opts.arch is .Wasm => Ins(op: .Ret, ty: .None) else Ins(op: .Ret, ty: .I64, a: out))
+            b.end(
+                if g.opts.arch is .Wasm => Ins(op: .Ret, ty: .None)
+                else Ins(op: .Ret, ty: .I64, a: out),
+            )
         }
         .Words(ws) => {
             if ws.len > 2 {
                 b.f.inline = false;
-                b.end(Ins(op: .Ret, ty: .None, c: b.addr_of(def.ret, r), scale: ws.len.to(u8), ty2: float_of_size(ws[0].n)));
+                b.end(Ins(
+                    op: .Ret,
+                    ty: .None,
+                    c: b.addr_of(def.ret, r),
+                    scale: ws.len.to(u8),
+                    ty2: float_of_size(ws[0].n),
+                ));
                 return if u? = b.failed => !u else g.add_fn(&b.f)
             }
             got := list(u32);

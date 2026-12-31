@@ -191,14 +191,48 @@ lir_compile :: fn(m: ^Machine, info: ^FnInfo, lb: LirBody) -> ^Code needs Alloc 
     an := lb.an;
     if info.cost > sema.MAX_FRAME {
         // Never run: a call is refused for its frame's size before it starts.
-        return new(Code(ins: m.lir_ret_only(), bc: empty_slice(Bc), frameless: false, locals_size: 0, hidden: empty_slice(u32), info: info, env_reg: NO_REG, sites: empty_slice(CallSite), regs_off: 0, size: 8, loops: empty_slice(VmLoop), consts: empty_slice(u64)))
+        return new(Code(
+            ins: m.lir_ret_only(),
+            bc: empty_slice(Bc),
+            frameless: false,
+            locals_size: 0,
+            hidden: empty_slice(u32),
+            info: info,
+            env_reg: NO_REG,
+            sites: empty_slice(CallSite),
+            regs_off: 0,
+            size: 8,
+            loops: empty_slice(VmLoop),
+            consts: empty_slice(u64),
+        ))
     }
     sbase := (info.store_size + 7) / 8 * 8;
     rbase := ((sbase + an.slots + 7) / 8).to(u32);
     const_at := hash_map.hash_map(u64, u32);
     for i, v in enumerate(an.consts.items) { const_at.put(v, rbase + i.to(u32)) }
     first := rbase + an.consts.len.to(u32);
-    c := Lc(m: m, info: info, f: func, ins: list(Ins), reg: list(u32), owned: list(bool), an: an, free_regs: list(u32), top: first, max: first, const_at: const_at, pending: list(struct { ins: u32, label: u32 }), pos: 0, joined: 0, sbase: sbase.to(u32), cur: 0, scratch_used: 0, open: list(LcScope), loops: list(VmLoop), subs: list(^Code));
+    c := Lc(
+        m: m,
+        info: info,
+        f: func,
+        ins: list(Ins),
+        reg: list(u32),
+        owned: list(bool),
+        an: an,
+        free_regs: list(u32),
+        top: first,
+        max: first,
+        const_at: const_at,
+        pending: list(struct { ins: u32, label: u32 }),
+        pos: 0,
+        joined: 0,
+        sbase: sbase.to(u32),
+        cur: 0,
+        scratch_used: 0,
+        open: list(LcScope),
+        loops: list(VmLoop),
+        subs: list(^Code),
+    );
     for _ in 0..func.temps.len {
         c.reg.push(NO_REG);
         c.owned.push(false)
@@ -208,7 +242,21 @@ lir_compile :: fn(m: ^Machine, info: ^FnInfo, lb: LirBody) -> ^Code needs Alloc 
     regs_off := u64(rbase) * 8;
     nregs := u64((c.max - rbase).max(1));
     size := regs_off + 8 * nregs;
-    code := new(Code(ins: c.ins.items, bc: empty_slice(Bc), frameless: false, locals_size: info.store_size, hidden: empty_slice(u32), info: info, env_reg: NO_REG, sites: empty_slice(CallSite), regs_off: regs_off, size: size, loops: c.loops.items, consts: an.consts.items, subs: c.subs.items));
+    code := new(Code(
+        ins: c.ins.items,
+        bc: empty_slice(Bc),
+        frameless: false,
+        locals_size: info.store_size,
+        hidden: empty_slice(u32),
+        info: info,
+        env_reg: NO_REG,
+        sites: empty_slice(CallSite),
+        regs_off: regs_off,
+        size: size,
+        loops: c.loops.items,
+        consts: an.consts.items,
+        subs: c.subs.items,
+    ));
     for s in c.subs {
         s.regs_off = regs_off;
         s.size = size;
@@ -242,8 +290,28 @@ lir_assemble_subs :: fn(m: ^Machine, info: ^FnInfo, code: ^Code) needs Alloc {
 
 /// Numbers the instructions of `func`, finds where each temporary lives (and gives the
 /// larger ones slots) and checks that every instruction is one this compiler covers.
-lir_analyze :: fn(m: ^Machine, info: ^const FnInfo, func: ^const lir.Func) -> ^LirAnalysis needs Alloc {
-    an := new(LirAnalysis(def: list(u32), uses: list(u32), last: list(u32), release: list(u32), dying: list(List(u32)), stores: list(List(u32)), consts: list(u64), count: 0, slot: list(u32), need: list(u32), until: list(u32), scratch: list(u32), slots: 0, defers: false, withs: false));
+lir_analyze :: fn(
+    m: ^Machine,
+    info: ^const FnInfo,
+    func: ^const lir.Func,
+) -> ^LirAnalysis needs Alloc {
+    an := new(LirAnalysis(
+        def: list(u32),
+        uses: list(u32),
+        last: list(u32),
+        release: list(u32),
+        dying: list(List(u32)),
+        stores: list(List(u32)),
+        consts: list(u64),
+        count: 0,
+        slot: list(u32),
+        need: list(u32),
+        until: list(u32),
+        scratch: list(u32),
+        slots: 0,
+        defers: false,
+        withs: false,
+    ));
     for _ in func.temps {
         an.def.push(0);
         an.uses.push(0);
@@ -274,7 +342,15 @@ LirLoop :: struct {
 
 /// Numbers the instructions `insts` for `lir_analyze`. `withs` holds, for each `With`
 /// being numbered, the temporaries its `Install`s read: they live as long as it does.
-lir_walk :: fn(m: ^Machine, info: ^const FnInfo, func: ^const lir.Func, an: ^LirAnalysis, loops: ^List(LirLoop), withs: ^List(List(u32)), insts: []const lir.Inst) needs Alloc {
+lir_walk :: fn(
+    m: ^Machine,
+    info: ^const FnInfo,
+    func: ^const lir.Func,
+    an: ^LirAnalysis,
+    loops: ^List(LirLoop),
+    withs: ^List(List(u32)),
+    insts: []const lir.Inst,
+) needs Alloc {
     for i in 0..insts.len {
         inst := &insts[i];
         p := an.count;
@@ -420,10 +496,14 @@ lir_slots :: fn(m: ^Machine, func: ^const lir.Func, an: ^LirAnalysis) needs Allo
         if need > 0 { an.scratch[p] = take(u64(need)).to(u32) }
         for t in an.dying[p] {
             s := an.slot[t];
-            if s is not NO_REG { free.push((at: u64(s), size: (m.size(func.temps[t]) + 7) / 8 * 8)) }
+            if s is not NO_REG {
+                free.push((at: u64(s), size: (m.size(func.temps[t]) + 7) / 8 * 8))
+            }
         }
         if need > 0 { later[an.until[p]].push(p) }
-        for q in later[p] { free.push((at: u64(an.scratch[q]), size: (u64(an.need[q]) + 7) / 8 * 8)) }
+        for q in later[p] {
+            free.push((at: u64(an.scratch[q]), size: (u64(an.need[q]) + 7) / 8 * 8))
+        }
     }
     an.slots = top
 }
@@ -449,7 +529,9 @@ lir_scratch_need :: fn(m: ^Machine, func: ^const lir.Func, op: ^const lir.Op) ->
         n += 8
     }
     match op^ {
-        .Check(.Unwrap(_, p, _)) => if t? = lir.place_type(m.s, func, &p) { n += (m.size(t) + 7) / 8 * 8 }
+        .Check(.Unwrap(_, p, _)) => if t? = lir.place_type(m.s, func, &p) {
+            n += (m.size(t) + 7) / 8 * 8
+        }
         .TagIs(_, p, _) => if t? = lir.place_type(m.s, func, &p) {
             if lir_tag(m, t) is null { n += (m.size(t) + 7) / 8 * 8 }
         }
@@ -518,7 +600,8 @@ lir_tag :: fn(m: ^Machine, t: Ty) -> ?struct { size: u32, values: []u64 } needs 
 /// How many positions instruction `i` takes: one, and for an instruction with lists those
 /// of its lists and one after them.
 lir_positions :: fn(i: ^const lir.Inst) -> u32 => match i.op {
-    .Block(_, body) => .Loop(_, body) => .Defer(_, body) => .DebugOnly(body) => 2 + lir_list_positions(body),
+    .Block(_, body) => .Loop(_, body) => .Defer(_, body) => .DebugOnly(body) =>
+        2 + lir_list_positions(body),
     .If(_, then, else_) => 2 + lir_list_positions(then) + lir_list_positions(else_),
     .With(_, _, install, _, body) => 2 + lir_list_positions(install) + lir_list_positions(body),
     _ => 1,
@@ -576,13 +659,21 @@ lir_bin :: fn(m: ^Machine, t: Ty, rt: Ty, op: tir.BinOp) -> ?LirBin needs Alloc 
 
 /// How an implicit coercion of a word of type `from` to `to` compiles: `true` for the same
 /// word, else the integer conversion.
-lir_coerce :: fn(m: ^Machine, kind: tir.Coercion, from: Ty, to: Ty) -> ?struct { same: bool, from: IntW, to: IntW } needs Alloc {
+lir_coerce :: fn(
+    m: ^Machine,
+    kind: tir.Coercion,
+    from: Ty,
+    to: Ty,
+) -> ?struct { same: bool, from: IntW, to: IntW } needs Alloc {
     if kind is .IntWiden {
         a := int_w(m, from) or return null;
         b := int_w(m, to) or return null;
         return (same: false, from: a, to: b)
     }
-    if kind in (.PtrToPtr, .TupleRename, .FnPtrWiden) and m.size(from) is m.size(to) and m.size(to) <= 8 {
+    if kind in (.PtrToPtr, .TupleRename, .FnPtrWiden)
+        and m.size(from) is m.size(to)
+        and m.size(to) <= 8
+    {
         w := IntW(signed: false, bits: 64);
         return (same: true, from: w, to: w)
     }

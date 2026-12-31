@@ -38,10 +38,22 @@ pub refusal :: fn(grants: []const Grant, root, dir: string) -> ?Refusal needs Al
     for g in grants {
         if g.from is root and not g.native and (g.to is dir or reaches(grants, g.to, dir)) {
             through := if g.to is dir => "" else str.format(", which allows it for `{}`", name);
-            return Refusal(name: name, advice: str.format("{}; if you trust the package, add `foreign = true` to the dependency `{}` in {}{}", WHY, g.name, manifest, through))
+            return Refusal(
+                name: name,
+                advice: str.format(
+                    "{}; if you trust the package, add `foreign = true` to the dependency `{}` in {}{}",
+                    WHY, g.name, manifest, through,
+                ),
+            )
         }
     }
-    Refusal(name: name, advice: str.format("{}; if you trust the package, list it in the [dependencies] of {} too, with `foreign = true`", WHY, manifest))
+    Refusal(
+        name: name,
+        advice: str.format(
+            "{}; if you trust the package, list it in the [dependencies] of {} too, with `foreign = true`",
+            WHY, manifest,
+        ),
+    )
 }
 
 /// Whether a chain of entries that all say `foreign = true` leads from the package in `from`
@@ -93,7 +105,10 @@ pub report_native_uses :: fn(l: ^Loader) needs Alloc + Fs {
         grants = known;
         why := refusal(known, l.packages[root].root, package) or continue;
         reported.push(package);
-        d := diag.error(u.at, str.format("the dependency `{}` {}, which gamma.toml does not allow", why.name, u.what));
+        d := diag.error(u.at, str.format(
+            "the dependency `{}` {}, which gamma.toml does not allow",
+            why.name, u.what,
+        ));
         d.add_note(why.advice);
         l.diags.push(d)
     }
@@ -105,7 +120,12 @@ grants :: fn(l: ^const Loader) -> []const Grant needs Alloc + Fs {
     for p in l.packages {
         for d in p.deps {
             dir := canonicalize(d.dir) or continue;
-            out.push(Grant(from: p.root, to: package_root(dir) or dir, name: d.name, native: d.native))
+            out.push(Grant(
+                from: p.root,
+                to: package_root(dir) or dir,
+                name: d.name,
+                native: d.native,
+            ))
         }
     }
     out.items
@@ -134,17 +154,29 @@ test "chains of dependencies that are allowed" {
     a := arena.new();
     defer a.deinit();
     with a.allocator() {
-        edge :: fn(from, to: string, native: bool) -> Grant => Grant(from: from, to: to, name: to[1..], native: native);
+        edge :: fn(from, to: string, native: bool) -> Grant =>
+            Grant(from: from, to: to, name: to[1..], native: native);
         advice :: fn(grants: []const Grant, dir: string) -> string needs Alloc {
             r := refusal(grants, "/app", dir) or return "";
             r.advice
         };
-        gs := [_]Grant(edge("/app", "/a", true), edge("/a", "/b", true), edge("/a", "/c", false), edge("/app", "/d", false), edge("/d", "/e", true), edge("/e", "/d", true));
+        gs := [_]Grant(
+            edge("/app", "/a", true),
+            edge("/a", "/b", true),
+            edge("/a", "/c", false),
+            edge("/app", "/d", false),
+            edge("/d", "/e", true),
+            edge("/e", "/d", true),
+        );
         expect_eq(advice(gs[..], "/app"), "");
         expect_eq(advice(gs[..], "/a"), "");
         expect_eq(advice(gs[..], "/b"), "");
-        expect(advice(gs[..], "/c").ends_with("list it in the [dependencies] of /app/gamma.toml too, with `foreign = true`"));
-        expect(advice(gs[..], "/d").ends_with("add `foreign = true` to the dependency `d` in /app/gamma.toml"));
+        expect(advice(gs[..], "/c").ends_with(
+            "list it in the [dependencies] of /app/gamma.toml too, with `foreign = true`",
+        ));
+        expect(advice(gs[..], "/d").ends_with(
+            "add `foreign = true` to the dependency `d` in /app/gamma.toml",
+        ));
         expect(advice(gs[..], "/e").ends_with("add `foreign = true` to the dependency `d` in /app/gamma.toml, which allows it for `e`"))
     }
 }

@@ -89,18 +89,26 @@ code_block :: fn(info, code, cur_out: string) -> string needs Alloc {
     match first_word {
         "gamma" => {
             extra := if second_word is "error" => " error" else "";
-            pre := str.format("<pre class=\"code gamma{}\"><code>{}</code></pre>\n", extra, highlight.highlight(body));
+            pre := str.format(
+                "<pre class=\"code gamma{}\"><code>{}</code></pre>\n",
+                extra, highlight.highlight(body),
+            );
             if info is "gamma" and has_main_line(body) {
-                href := str.format("{}playground.html#code={}", links.root_prefix(cur_out), base64url(body));
+                href := str.format(
+                    "{}playground.html#code={}",
+                    links.root_prefix(cur_out), base64url(body),
+                );
                 return str.format(
                     "<div class=\"runnable\">{}<a class=\"try\" href=\"{}\">Run in the playground</a></div>\n",
-                    pre,
-                    href,
+                    pre, href,
                 )
             }
             pre
         }
-        "output" => str.format("<pre class=\"code output\"><code>{}</code></pre>\n", highlight.escape(body)),
+        "output" => str.format(
+            "<pre class=\"code output\"><code>{}</code></pre>\n",
+            highlight.escape(body),
+        ),
         "" => str.format("<pre class=\"code\"><code>{}</code></pre>\n", highlight.escape(body)),
         _ => {
             safe := list(u8);
@@ -109,8 +117,7 @@ code_block :: fn(info, code, cur_out: string) -> string needs Alloc {
             }
             str.format(
                 "<pre class=\"code lang-{}\"><code>{}</code></pre>\n",
-                safe.items,
-                highlight.escape(body),
+                safe.items, highlight.escape(body),
             )
         }
     }
@@ -153,7 +160,8 @@ with_arena :: fn(body: fn() needs Alloc + Fs) needs Alloc + Fs {
     with a.allocator() { body() }
 }
 
-render_str :: fn(md: string) -> Rendered needs Alloc + Fs => render(md, Context(src: "docs/guide/a.md", out: "guide/a.html", root: ""))
+render_str :: fn(md: string) -> Rendered needs Alloc + Fs =>
+    render(md, Context(src: "docs/guide/a.md", out: "guide/a.html", root: ""))
 
 test "slugs" {
     with_arena(fn() {
@@ -186,7 +194,10 @@ test "base64" {
 test "headings and anchors" {
     with_arena(fn() {
         r := render_str("# T\n\n## One `x`\n\n## One `x`\n\n##### Deep\n");
-        expect(str.contains(r.html, "<h2 id=\"one-x\">One <code>x</code><a class=\"anchor\" href=\"#one-x\">#</a></h2>"));
+        expect(str.contains(
+            r.html,
+            "<h2 id=\"one-x\">One <code>x</code><a class=\"anchor\" href=\"#one-x\">#</a></h2>",
+        ));
         expect(str.contains(r.html, "id=\"one-x-1\""));
         expect(str.contains(r.html, "<h5 id=\"deep\">Deep</h5>"));
         expect_eq(r.headings.len, 4)
@@ -195,9 +206,7 @@ test "headings and anchors" {
 
 test "code blocks" {
     with_arena(fn() {
-        r := render_str(
-            "```gamma\nmain :: fn() {}\n```\n\n```output\n<hi>\n```\n\n```sh\nls\n```\n\n```gamma error\nx\n```\n",
-        );
+        r := render_str("```gamma\nmain :: fn() {}\n```\n\n```output\n<hi>\n```\n\n```sh\nls\n```\n\n```gamma error\nx\n```\n");
         expect(str.contains(r.html, "<div class=\"runnable\"><pre class=\"code gamma\">"));
         expect(str.contains(r.html, "href=\"../playground.html#code=bWFpbiA6OiBmbigpIHt9\""));
         expect(str.contains(r.html, "&lt;hi&gt;"));
@@ -261,13 +270,19 @@ test "lists" {
 test "block quotes and rules" {
     with_arena(fn() {
         r := render_str("> q\n> r\n\n---\n\ntext\ncontinued\n");
-        expect_eq(r.html, "<blockquote>\n<p>q\nr</p>\n</blockquote>\n<hr />\n<p>text\ncontinued</p>\n")
+        expect_eq(
+            r.html,
+            "<blockquote>\n<p>q\nr</p>\n</blockquote>\n<hr />\n<p>text\ncontinued</p>\n",
+        )
     })
 }
 
 test "reference links" {
     with_arena(fn() {
         r := render_str("see [spec][s] and [s]\n\n[s]: ../../gamma-spec.md#x\n");
-        expect(str.contains(r.html, "<a href=\"../spec.html#x\">spec</a> and <a href=\"../spec.html#x\">s</a>"))
+        expect(str.contains(
+            r.html,
+            "<a href=\"../spec.html#x\">spec</a> and <a href=\"../spec.html#x\">s</a>",
+        ))
     })
 }

@@ -41,20 +41,29 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
     names := list(string);
     cases_dir := kit.join(cfg.root, "tests/examples");
     entries := kit.list_dir(cases_dir) or err => {
-        out.push(kit.Test(name: "examples_run", run: cannot_list, param: str.format("{}: {}", cases_dir, err)));
+        out.push(kit.Test(
+            name: "examples_run",
+            run: cannot_list,
+            param: str.format("{}: {}", cases_dir, err),
+        ));
         return
     };
     for e in entries {
         if stem? = str.strip_suffix(e.name, ".run") { names.push(stem) }
     }
     for name in names {
-        out.push(kit.Test(name: str.format("examples_run/{}", name), run: examples_run, param: name))
+        out.push(kit.Test(
+            name: str.format("examples_run/{}", name),
+            run: examples_run,
+            param: name,
+        ))
     }
     out.push(kit.Test(name: "every_example_has_a_case", run: every_example_has_a_case));
     out.push(kit.Test(name: "examples_are_formatted", run: examples_are_formatted))
 }
 
-cannot_list :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run => !t.fail("cannot list the cases: {}", t.param)
+cannot_list :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run =>
+    !t.fail("cannot list the cases: {}", t.param)
 
 /// One run of an example.
 Case :: struct {
@@ -83,7 +92,8 @@ parse_case :: fn(t: ^kit.T, name: string) -> kit.Fail!Case needs Alloc + Fs {
         n += 1;
         line_text := str.trim(line);
         if line_text.len is 0 or line_text[0] is '#' { continue }
-        sp := str.split_once(line_text, ":") or return !t.fail("{}:{}: expected `key: value`", file, n);
+        sp := str.split_once(line_text, ":")
+            or return !t.fail("{}:{}: expected `key: value`", file, n);
         value := str.trim(sp.after);
         match str.trim(sp.before) {
             "example" => { case.example = value }
@@ -93,7 +103,8 @@ parse_case :: fn(t: ^kit.T, name: string) -> kit.Fail!Case needs Alloc + Fs {
             }
             "stdin" => { case.stdin = value }
             "exit" => {
-                case.exit = str.parse_int(u32, value) or return !t.fail("{}:{}: `exit` takes a number", file, n)
+                case.exit = str.parse_int(u32, value)
+                    or return !t.fail("{}:{}: `exit` takes a number", file, n)
             }
             "backend" where value is "interp" => { case.compiled = false }
             "os" where value in ("unix", "windows", "wasi") => { case.os = value }
@@ -120,7 +131,12 @@ examples_run :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if problems.len > 0 { return !t.fail("{}", string(problems.items)) }
 }
 
-run_lane :: fn(t: ^kit.T, case: ^const Case, backend: string, problems: ^List(u8)) -> kit.Fail!() needs kit.Run {
+run_lane :: fn(
+    t: ^kit.T,
+    case: ^const Case,
+    backend: string,
+    problems: ^List(u8),
+) -> kit.Fail!() needs kit.Run {
     lane := match backend {
         "c" => "[C back end]",
         "native" => "[native back end]",
@@ -129,7 +145,9 @@ run_lane :: fn(t: ^kit.T, case: ^const Case, backend: string, problems: ^List(u8
     c := t.gamma([_]string(case.command));
     c.dir = examples_dir(t);
     // `run` goes through C by default.
-    if backend is not "interp" or case.command is "run" { c.arg(str.format("--backend={}", backend)) }
+    if backend is not "interp" or case.command is "run" {
+        c.arg(str.format("--backend={}", backend))
+    }
     c.arg(case.example);
     c.args(case.args.items);
     if file? = case.stdin { c.stdin(try t.read(kit.join(examples_dir(t), file))) }
@@ -139,9 +157,14 @@ run_lane :: fn(t: ^kit.T, case: ^const Case, backend: string, problems: ^List(u8
     // Only the interpreter's output becomes the expected one: the others must agree with it.
     if t.cfg.bless and backend is "interp" { try t.bless(golden, out.out) }
     if out.code() is not case.exit {
-        problems.write("{} exit status {} (expected {})\nstderr:\n{}\n", lane, out.status, case.exit, out.err)
+        problems.write(
+            "{} exit status {} (expected {})\nstderr:\n{}\n",
+            lane, out.status, case.exit, out.err,
+        )
     }
-    if d? = try t.golden_diff(str.format("{} output", lane), golden, out.out) { problems.write("{}\n", d) }
+    if d? = try t.golden_diff(str.format("{} output", lane), golden, out.out) {
+        problems.write("{}\n", d)
+    }
 }
 
 /// Every `.gm` file and module directory directly in `examples/` has a case.
@@ -180,7 +203,11 @@ every_example_has_a_case :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if not found { missing.push(dupe(e.name)) }
     }
     missing.items.sort();
-    try t.check(missing.len is 0, "examples without a case in tests/examples/: {}", str.join(missing.items, ", "))
+    try t.check(
+        missing.len is 0,
+        "examples without a case in tests/examples/: {}",
+        str.join(missing.items, ", "),
+    )
 }
 
 /// The examples are formatted as `gamma fmt` formats them.

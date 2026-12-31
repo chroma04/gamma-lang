@@ -10,7 +10,7 @@
 //!     defer t.deinit();
 //!     a := t.intern("alpha");
 //!     b := t.intern("beta");
-//!     expect_eq(t.intern("alpha"), a);           // the same string, the same id
+//!     expect_eq(t.intern("alpha"), a); // the same string, the same id
 //!     expect(a is not b);
 //!     expect_eq(t.text(b), "beta");
 //!     expect(t.lookup("gamma") is null)
@@ -20,9 +20,7 @@
 hm :: import "std/collections/hash_map"
 
 /// An id of an interned string.
-pub Id :: struct {
-    pub index: u32,
-}
+pub Id :: struct { pub index: u32 }
 
 /// Interned strings and their ids.
 pub Interner :: struct {
@@ -53,7 +51,7 @@ pub len :: fn(t: ^const Interner) -> usize => t.strings.len
 
 store :: fn(t: ^Interner, s: string) -> string needs Alloc {
     if t.chunks.len is 0 or t.used + s.len > t.chunks.last()?.len {
-        t.chunks.reserve(1);                    // so that the chunk cannot be lost
+        t.chunks.reserve(1); // so that the chunk cannot be lost
         t.chunks.push(make(u8, s.len.max(CHUNK)));
         t.used = 0
     }
@@ -69,7 +67,7 @@ pub intern :: fn(t: ^Interner, s: string) -> Id needs Alloc {
     if i? = t.ids.get(s) { return Id(index: i) }
     kept := t.store(s);
     i := t.strings.len.to(u32);
-    t.strings.reserve(1);                       // so that both get the string or neither
+    t.strings.reserve(1); // so that both get the string or neither
     t.ids.put(kept, i);
     t.strings.push(kept);
     Id(index: i)

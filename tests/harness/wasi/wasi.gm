@@ -13,12 +13,21 @@ str :: import "std/str"
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     // With both back ends that make WebAssembly.
     for b in ("c", "native") {
-        name :: fn(test_: string) -> string needs Alloc => if b is "c" => test_ else str.format("{}_{}", test_, b);
+        name :: fn(test_: string) -> string needs Alloc =>
+            if b is "c" => test_ else str.format("{}_{}", test_, b);
         out.push(kit.Test(name: name("services"), run: services, param: b));
         out.push(kit.Test(name: name("fibers"), run: fibers, param: b));
         out.push(kit.Test(name: name("exports_without_main"), run: exports_without_main, param: b));
-        out.push(kit.Test(name: name("run_and_test_use_wasmtime"), run: run_and_test_use_wasmtime, param: b));
-        out.push(kit.Test(name: name("traps_and_stack_overflow"), run: traps_and_stack_overflow, param: b));
+        out.push(kit.Test(
+            name: name("run_and_test_use_wasmtime"),
+            run: run_and_test_use_wasmtime,
+            param: b,
+        ));
+        out.push(kit.Test(
+            name: name("traps_and_stack_overflow"),
+            run: traps_and_stack_overflow,
+            param: b,
+        ));
         out.push(kit.Test(name: name("debug_information"), run: debug_information, param: b))
     }
     out.push(kit.Test(name: "loops_use_vectors_native", run: loops_use_vectors));
@@ -27,11 +36,14 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
 }
 
 /// A fresh directory for test `name`.
-tmp :: fn(t: ^kit.T, name: string) -> kit.Fail!string needs Alloc + Fs => t.scratch(kit.join("wasi", name))
+tmp :: fn(t: ^kit.T, name: string) -> kit.Fail!string needs Alloc + Fs =>
+    t.scratch(kit.join("wasi", name))
 
 /// Whether the tools are there.
 available :: fn(t: ^kit.T) -> kit.Fail!bool needs kit.Run {
-    if not kit.runs("wasm-opt") or not kit.runs("wasmtime") or not kit.runs("clang") { return false }
+    if not kit.runs("wasm-opt") or not kit.runs("wasmtime") or not kit.runs("clang") {
+        return false
+    }
     dir := try tmp(t, str.format("probe-{}", t.name.len));
     c := kit.join(dir, "probe.c");
     try t.write(c, "#include <stdio.h>\nint main(void) { puts(\"ok\"); return 0; }\n");
@@ -52,7 +64,11 @@ gamma :: fn(t: ^kit.T, dir: string, args: []const string) -> kit.Command needs A
 
 /// Writes `src` as `main.gm` in a fresh directory and builds it for WASI with the extra
 /// `args`, by the back end that the test is for; returns the directory and the module.
-build :: fn(t: ^kit.T, name, src: string, args: []const string) -> kit.Fail! struct { dir: string, module: string } needs kit.Run {
+build :: fn(
+    t: ^kit.T,
+    name, src: string,
+    args: []const string,
+) -> kit.Fail!struct { dir: string, module: string } needs kit.Run {
     dir := try tmp(t, str.format("{}-{}", name, t.param));
     try t.write(kit.join(dir, "main.gm"), src);
     c := gamma(t, dir, [_]string("build", "--target=wasm32-wasi", backend(t)));
@@ -68,14 +84,35 @@ build :: fn(t: ^kit.T, name, src: string, args: []const string) -> kit.Fail! str
 /// Loops over arrays are done on vectors, whose counters have 32 bits here: the output of the
 /// programs, which the `wasi-native` lane checks, is right without that, too.
 loops_use_vectors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    if not (try available(t)) { return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime") }
+    if not (try available(t)) {
+        return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime")
+    }
     dir := try tmp(t, "vectors");
-    for x in [_](struct { file, name, mode: string })((file: "rounds", name: "relax", mode: "fast"), (file: "rounds", name: "find", mode: "fast"), (file: "checks", name: "add_all", mode: "checked"), (file: "checks", name: "row", mode: "checked")) {
-        c := gamma(t, dir, [_]string("build", "--target=wasm32-wasi", "--backend=native", str.format("--mode={}", x.mode), "-o", kit.join(dir, "out.wasm"), t.repo(str.format("tests/conformance/run/optimized_{}.gm", x.file))));
+    for x in [_](struct { file, name, mode: string })(
+        (file: "rounds", name: "relax", mode: "fast"),
+        (file: "rounds", name: "find", mode: "fast"),
+        (file: "checks", name: "add_all", mode: "checked"),
+        (file: "checks", name: "row", mode: "checked"),
+    ) {
+        c := gamma(t, dir, [_]string(
+            "build",
+            "--target=wasm32-wasi",
+            "--backend=native",
+            str.format("--mode={}", x.mode),
+            "-o",
+            kit.join(dir, "out.wasm"),
+            t.repo(str.format("tests/conformance/run/optimized_{}.gm", x.file)),
+        ));
         c.set("GAMMA_CACHE_DIR", kit.join(dir, "cache"));
         c.set("GAMMA_NATIVE_DUMP", x.name);
         dump := (try t.run_ok(c)).err;
-        try t.check(str.contains(dump, ".Load.V128"), "`{}` of optimized_{}.gm loads no vectors for WebAssembly:\n{}", x.name, x.file, dump)
+        try t.check(
+            str.contains(dump, ".Load.V128"),
+            "`{}` of optimized_{}.gm loads no vectors for WebAssembly:\n{}",
+            x.name,
+            x.file,
+            dump,
+        )
     }
 }
 
@@ -144,12 +181,16 @@ SERVICES ::
     \\}
 
 services :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    if not try available(t) { return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime") }
+    if not try available(t) {
+        return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime")
+    }
     b := try build(t, "services", SERVICES, empty_slice(string));
     try t.write(kit.join(b.dir, "input.txt"), "hello from the host\n");
     // No fibers: the module is left as the linker made it.
     try t.check(not try asyncified(t, b.module), "a module without fibers was transformed");
-    out := try t.run(wasmtime(b.dir, [_]string("run", "--dir=.", "--env", "GAMMA_WASI_TEST=set", b.module, "one", "two words")));
+    out := try t.run(wasmtime(b.dir, [_]string(
+        "run", "--dir=.", "--env", "GAMMA_WASI_TEST=set", b.module, "one", "two words",
+    )));
     try t.check(out.code() is 7, "exit status {}:\n{}{}", out.status, out.out, out.err);
     try t.expect_text(
         "the output",
@@ -216,7 +257,9 @@ FIBERS ::
     \\}
 
 fibers :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    if not try available(t) { return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime") }
+    if not try available(t) {
+        return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime")
+    }
     for mode in ("--mode=debug", "--mode=fast") {
         b := try build(t, "fibers", FIBERS, [_]string(mode));
         try t.check(try asyncified(t, b.module), "{}: the module was not transformed", mode);
@@ -248,7 +291,12 @@ STOPPED ::
 /// information.
 lldb :: fn(t: ^kit.T, module: string, commands: []const string) -> kit.Fail!string needs kit.Run {
     c := kit.command("lldb");
-    c.args([_]string("--batch", "--no-lldbinit", "-o", "settings set plugin.jit-loader.gdb.enable on"));
+    c.args([_]string(
+        "--batch",
+        "--no-lldbinit",
+        "-o",
+        "settings set plugin.jit-loader.gdb.enable on",
+    ));
     for x in commands { c.args([_]string("-o", x)) }
     c.args([_]string("--", "wasmtime", "run", "-D", "debug-info", "-O", "opt-level=0", module));
     out := try t.run(c);
@@ -256,7 +304,9 @@ lldb :: fn(t: ^kit.T, module: string, commands: []const string) -> kit.Fail!stri
 }
 
 debug_information :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    if not try available(t) { return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime") }
+    if not try available(t) {
+        return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime")
+    }
     // `wasm-opt` changes the debug information of a program with fibers, and must know its form.
     f := try build(t, "debug-fibers", FIBERS, [_]string("-g"));
     // (It is not optimized, so its frames are large.)
@@ -272,12 +322,31 @@ debug_information :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
             c := kit.command("llvm-dwarfdump");
             c.args([_]string("--verify", b.module));
             checked := try t.run(c);
-            try t.check(str.contains(checked.out, "No errors."), "{}: the debug information has errors:\n{}{}", mode, checked.out, checked.err)
+            try t.check(
+                str.contains(checked.out, "No errors."),
+                "{}: the debug information has errors:\n{}{}",
+                mode,
+                checked.out,
+                checked.err,
+            )
         }
     }
     if t.param is "c" or not kit.runs("lldb") { return }
-    text := try lldb(t, module, [_]string("breakpoint set --file main.gm --line 13", "run", "expression -- total", "expression -- pair.a", "frame variable text some", "bt")[..]);
-    if not str.contains(text, "stop reason = breakpoint") { return !t.skip("lldb cannot run the program here:\n{}", text) }
+    text := try lldb(
+        t,
+        module,
+        [_]string(
+            "breakpoint set --file main.gm --line 13",
+            "run",
+            "expression -- total",
+            "expression -- pair.a",
+            "frame variable text some",
+            "bt",
+        )[..],
+    );
+    if not str.contains(text, "stop reason = breakpoint") {
+        return !t.skip("lldb cannot run the program here:\n{}", text)
+    }
     for e in ("= 6\n", "= 11\n", "len = 3", "`main at main.gm:13") {
         try t.check(str.contains(text, e), "lldb did not print `{}`:\n{}", str.trim_end(e), text)
     }
@@ -294,7 +363,9 @@ EXPORTS ::
     \\}
 
 exports_without_main :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    if not try available(t) { return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime") }
+    if not try available(t) {
+        return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime")
+    }
     b := try build(t, "exports", str.format("{}{}", FIBERS, EXPORTS), empty_slice(string));
     out := try t.run(wasmtime(b.dir, [_]string("run", "--invoke", "fibers_sum", b.module)));
     try t.check(out.success(), "{}", out.err);
@@ -302,13 +373,22 @@ exports_without_main :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 }
 
 run_and_test_use_wasmtime :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    if not try available(t) { return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime") }
+    if not try available(t) {
+        return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime")
+    }
     dir := try tmp(t, str.format("run-test-{}", t.param));
-    try t.write(kit.join(dir, "main.gm"), "main :: fn() needs Out + Env {\n    print(\"{}\\n\", Env.args().len)\n}\n\ntest \"arithmetic\" {\n    expect(1 + 1 is 2)\n}\n");
-    out := try t.run(gamma(t, dir, [_]string("run", backend(t), "--target=wasm32-wasi", "main.gm", "a", "b")));
+    try t.write(
+        kit.join(dir, "main.gm"),
+        "main :: fn() needs Out + Env {\n    print(\"{}\\n\", Env.args().len)\n}\n\ntest \"arithmetic\" {\n    expect(1 + 1 is 2)\n}\n",
+    );
+    out := try t.run(gamma(t, dir, [_]string(
+        "run", backend(t), "--target=wasm32-wasi", "main.gm", "a", "b",
+    )));
     try t.check(out.success(), "{}", out.err);
     try t.expect_text("the output", "3\n", out.out);
-    out = try t.run(gamma(t, dir, [_]string("test", backend(t), "--target=wasm32-wasi", "main.gm")));
+    out = try t.run(gamma(t, dir, [_]string(
+        "test", backend(t), "--target=wasm32-wasi", "main.gm",
+    )));
     try t.check(out.success(), "{}{}", out.out, out.err);
     try t.expect_contains("the output", out.out, "arithmetic")
 }
@@ -316,13 +396,21 @@ run_and_test_use_wasmtime :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 TRAPS :: "down :: fn(n: u64) -> u64 {\n    big: [256]u8 = ---;\n    big[n % 256] = 1;\n    return down(n + 1) + u64(big[3])\n}\n\nmain :: fn() needs Out + Env {\n    if Env.args().len > 1 { print(\"{}\\n\", down(0)) }\n    x: [3]u8 = ---;\n    i := Env.args().len + 5;\n    x[i] = 1\n}\n"
 
 traps_and_stack_overflow :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    if not try available(t) { return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime") }
+    if not try available(t) {
+        return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime")
+    }
     b := try build(t, "traps", TRAPS, empty_slice(string));
     out := try t.run(wasmtime(b.dir, [_]string("run", b.module)));
     try t.check(out.code() is 134, "exit status {}: {}", out.status, out.err);
-    try t.check(str.strip_prefix(out.err, "trap: index 6 out of bounds for length 3") is not null, "{}", out.err);
+    try t.check(
+        str.strip_prefix(out.err, "trap: index 6 out of bounds for length 3") is not null,
+        "{}",
+        out.err,
+    );
     // Wasmtime's own stack for WebAssembly frames must be the larger, as `gamma run` makes it.
-    out = try t.run(wasmtime(b.dir, [_]string("run", "-W", "max-wasm-stack=268435456", b.module, "deep")));
+    out = try t.run(wasmtime(b.dir, [_]string(
+        "run", "-W", "max-wasm-stack=268435456", b.module, "deep",
+    )));
     try t.check(out.code() is 134, "exit status {}: {}", out.status, out.err);
     try t.check(str.strip_prefix(out.err, "trap: stack overflow") is not null, "{}", out.err)
 }
@@ -330,9 +418,24 @@ traps_and_stack_overflow :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 /// The runtime as WebAssembly assembly, which declares each function with its type; `define` is an
 /// option for the C compiler.
 runtime_assembly :: fn(t: ^kit.T, dir, define: string) -> kit.Fail!string needs kit.Run {
-    try t.write(kit.join(dir, "rt.c"), "#define GM_NATIVE_CODE 1\n#define GM_RT_SEPARATE 1\n#include \"gm_rt.h\"\n#include \"gm_rt.c\"\n#include \"rt_native.c\"\n");
+    try t.write(
+        kit.join(dir, "rt.c"),
+        "#define GM_NATIVE_CODE 1\n#define GM_RT_SEPARATE 1\n#include \"gm_rt.h\"\n#include \"gm_rt.c\"\n#include \"rt_native.c\"\n",
+    );
     cc := kit.command("clang");
-    cc.args([_]string("--target=wasm32-wasi", "-std=gnu11", "-w", "-O1", define, "-S", "-I", kit.join(t.cfg.root, "runtime"), "-o", kit.join(dir, "rt.s"), kit.join(dir, "rt.c")));
+    cc.args([_]string(
+        "--target=wasm32-wasi",
+        "-std=gnu11",
+        "-w",
+        "-O1",
+        define,
+        "-S",
+        "-I",
+        kit.join(t.cfg.root, "runtime"),
+        "-o",
+        kit.join(dir, "rt.s"),
+        kit.join(dir, "rt.c"),
+    ));
     out := try t.run(cc);
     try t.check(out.success(), "{}", out.err);
     t.read(kit.join(dir, "rt.s"))
@@ -344,7 +447,11 @@ declared_type :: fn(text, name: string) -> ?string needs Alloc {
     at := str.find(text, str.format(".functype\t{} (", name)) or return null;
     (decl, _) := str.split_once(text[at..], "\n") or return null;
     want := list(u8);
-    for w in str.fields(str.replace_alloc(str.replace_alloc(str.replace_alloc(decl[(name.len + 11)..], "->", ":"), "(", " "), ")", " ")) {
+    for w in str.fields(str.replace_alloc(
+        str.replace_alloc(str.replace_alloc(decl[(name.len + 11)..], "->", ":"), "(", " "),
+        ")",
+        " ",
+    )) {
         for part in str.split(w, ",") {
             match part {
                 "i32" => want.push('i'),
@@ -363,11 +470,17 @@ declared_type :: fn(text, name: string) -> ?string needs Alloc {
 /// Safe builds, are what the C compiler makes of them. (A call with another type stops a module only
 /// where it runs.)
 runtime_types :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    if not try available(t) { return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime") }
+    if not try available(t) {
+        return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime")
+    }
     dir := try tmp(t, "types");
     usual := try runtime_assembly(t, dir, "-UGM_SAFE");
     safe := try runtime_assembly(t, dir, "-DGM_SAFE=1");
-    (first, second) := str.split_once(try t.read(kit.join(t.cfg.root, "compiler/native/runtime_types.gm")), "SAFE_SIGS ::") or return !t.fail("no table for Safe builds");
+    (first, second) := str.split_once(
+        try t.read(kit.join(t.cfg.root, "compiler/native/runtime_types.gm")),
+        "SAFE_SIGS ::",
+    )
+        or return !t.fail("no table for Safe builds");
     seen: usize = 0;
     check :: fn(table, text: string, others: string) -> kit.Fail!() needs kit.Run {
         for line in str.split(table, "\n") {
@@ -378,10 +491,20 @@ runtime_types :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
             if str.contains(others, str.format("(\"{}\", ", name)) { continue }
             want := declared_type(text, name) or {
                 // (Safe builds have other functions for some.)
-                try t.check(not name.starts_with("gm_") or others.len > 0, "the runtime has no function `{}`", name);
+                try t.check(
+                    not name.starts_with("gm_") or others.len > 0,
+                    "the runtime has no function `{}`",
+                    name,
+                );
                 continue
             };
-            try t.check(want is sig, "`{}` has the type {} in the runtime, not {}", name, want, sig);
+            try t.check(
+                want is sig,
+                "`{}` has the type {} in the runtime, not {}",
+                name,
+                want,
+                sig,
+            );
             seen += 1
         }
     };
@@ -393,10 +516,17 @@ runtime_types :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 /// A WebAssembly compiler without WASI targets no operating system.
 freestanding_wasm :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    if not try available(t) { return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime") }
+    if not try available(t) {
+        return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime")
+    }
     dir := try tmp(t, "freestanding");
-    try t.write(kit.join(dir, "lib.gm"), "#export(\"add\")\nadd :: fn(a, b: i32) -> i32 => a + b\n");
-    out := try t.run(gamma(t, dir, [_]string("build", "--target=wasm32-unknown-unknown", "lib.gm")));
+    try t.write(
+        kit.join(dir, "lib.gm"),
+        "#export(\"add\")\nadd :: fn(a, b: i32) -> i32 => a + b\n",
+    );
+    out := try t.run(gamma(t, dir, [_]string(
+        "build", "--target=wasm32-unknown-unknown", "lib.gm",
+    )));
     try t.check(out.success(), "{}", out.err);
     try t.check(fs.exists(kit.join(dir, "lib.o")), "no lib.o")
 }

@@ -40,7 +40,8 @@ pub Result :: struct {
 }
 
 /// Whether two outcomes are the same.
-same :: fn(a, b: ^const Outcome) -> bool => a.code is b.code and a.stdout is b.stdout and a.stderr is b.stderr
+same :: fn(a, b: ^const Outcome) -> bool =>
+    a.code is b.code and a.stdout is b.stdout and a.stderr is b.stderr
 
 /// The name of the native back end where a C compiler's may stand.
 pub NATIVE :: "native"
@@ -57,7 +58,11 @@ pub NATIVE_WASI :: "native-wasi"
 /// Runs `argv` with the changes `env` (`NAME=value`) to its environment and collects its
 /// output. A program that runs longer than `timeout_s` seconds is killed, together with
 /// everything it started, which would otherwise keep the pipes open.
-run_with_timeout :: fn(argv: []const string, env: []const string, timeout_s: u64) -> Outcome needs Alloc + Clock + Proc + Sys {
+run_with_timeout :: fn(
+    argv: []const string,
+    env: []const string,
+    timeout_s: u64,
+) -> Outcome needs Alloc + Clock + Proc + Sys {
     opts := process.SpawnOptions(stdin: .Null, env: env, group: true);
     o := process.output_within(argv, Duration(ns: timeout_s * 1_000_000_000), opts) or {
         return Outcome(stdout: "", stderr: "cannot run the process", code: -2)
@@ -73,19 +78,34 @@ run_with_timeout :: fn(argv: []const string, env: []const string, timeout_s: u64
 /// Runs `file` with the interpreter (`cc` is null), the native back end (`NATIVE`) or the C
 /// back end compiled by `cc`;
 /// `keep_checks` keeps the checks that lowering would remove.
-run_one :: fn(cfg: ^const Config, file: string, cc: ?string, keep_checks: bool) -> Outcome needs Alloc + Clock + Proc + Sys {
+run_one :: fn(
+    cfg: ^const Config,
+    file: string,
+    cc: ?string,
+    keep_checks: bool,
+) -> Outcome needs Alloc + Clock + Proc + Sys {
     argv := list(string);
     argv.push(cfg.gamma);
     argv.push("run");
     argv.push(str.format("--mode={}", cfg.mode));
-    argv.push(if cc is null => "--backend=interp" else if cc in (NATIVE, NATIVE_A64, NATIVE_WINDOWS, NATIVE_WASI) => "--backend=native" else "--backend=c");
+    argv.push(
+        if cc is null => "--backend=interp"
+        else if cc in (NATIVE, NATIVE_A64, NATIVE_WINDOWS, NATIVE_WASI) => "--backend=native"
+        else "--backend=c",
+    );
     argv.push("--diag-format=short");
     env := list(string);
     if c? = cc {
-        if c in (NATIVE, NATIVE_A64, NATIVE_WINDOWS, NATIVE_WASI) { env.push("GAMMA_NATIVE_CHECK=1") } else { env.push(str.format("CC={}", c)) }
+        if c in (NATIVE, NATIVE_A64, NATIVE_WINDOWS, NATIVE_WASI) {
+            env.push("GAMMA_NATIVE_CHECK=1")
+        } else {
+            env.push(str.format("CC={}", c))
+        }
         if c is NATIVE_A64 {
             argv.push("--target=aarch64-linux-gnu");
-            env.extend([_]string("CC=aarch64-linux-gnu-gcc", "CFLAGS=-static", "GAMMA_RUNNER=qemu-aarch64")[..])
+            env.extend([_]string(
+                "CC=aarch64-linux-gnu-gcc", "CFLAGS=-static", "GAMMA_RUNNER=qemu-aarch64",
+            )[..])
         }
         if c is NATIVE_WASI { argv.push("--target=wasm32-wasi") }
         // (Wine 9 aborts where `TMPDIR` is set.)
@@ -123,7 +143,9 @@ widen_index :: fn(report: string) -> string needs Alloc {
 /// `gamma check` of `file`.
 pub check :: fn(cfg: ^const Config, file: string) -> Outcome needs Alloc + Clock + Proc + Sys {
     argv := [_]string(cfg.gamma, "check", "--diag-format=short", file);
-    env := [_]string(str.format("GAMMA_CACHE_DIR={}", path.join_alloc([_]string(cfg.work, "cache"))));
+    env := [_]string(str.format("GAMMA_CACHE_DIR={}", path.join_alloc(
+        [_]string(cfg.work, "cache"),
+    )));
     run_with_timeout(argv[..], env[..], cfg.timeout_s)
 }
 
@@ -145,7 +167,10 @@ pub error_lines :: fn(o: ^const Outcome, file: string) -> List(u32) needs Alloc 
 
 /// The outcomes of every configuration: the interpreter with every check kept first (the
 /// reference), then the interpreter as it usually runs, then each of `cfg.ccs`.
-pub run_all :: fn(cfg: ^const Config, file: string) -> List(Result) needs Alloc + Clock + Proc + Sys {
+pub run_all :: fn(
+    cfg: ^const Config,
+    file: string,
+) -> List(Result) needs Alloc + Clock + Proc + Sys {
     v := list(Result);
     v.push(Result(name: "interp", outcome: run_one(cfg, file, null, true)));
     v.push(Result(name: "interp-elided", outcome: run_one(cfg, file, null, false)));
@@ -166,7 +191,8 @@ pub disagreement :: fn(results: []const Result) -> ?string needs Alloc {
 
 /// Whether the compiler rejected the program, which is a bug of the generator (or of the
 /// compiler).
-pub rejected :: fn(base: ^const Outcome) -> bool => base.code is 1 and base.stdout.len is 0 and str.contains(base.stderr, "error")
+pub rejected :: fn(base: ^const Outcome) -> bool =>
+    base.code is 1 and base.stdout.len is 0 and str.contains(base.stderr, "error")
 
 /// All the outcomes, for a report.
 pub describe :: fn(results: []const Result) -> string needs Alloc {

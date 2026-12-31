@@ -18,8 +18,14 @@ vector_decls :: fn(g: ^const Gen) -> string needs Alloc {
     s.write("MV :: #vec [3]{}\n", tn);
     s.write("SP :: struct {{ a: {}, b: {} }}\n", tn, fb);
     s.write("vi_rev :: fn(v: VI) -> VI => v.shuffle({})\n", reversed_lanes(g.vi_n));
-    s.write("sp_fold :: fn(s: #soa []const SP) -> {} {{\n    t: {} = 0;\n    for p in s {{ t = (t *% 3) +% p.a }}\n    return t\n}}\n", tn, tn);
-    s.write("sp_floats :: fn(s: #soa []const SP) -> {} {{\n    t: {} = 0;\n    for p in s {{ t = t + p.b }}\n    return t\n}}\n", fb, fb);
+    s.write(
+        "sp_fold :: fn(s: #soa []const SP) -> {} {{\n    t: {} = 0;\n    for p in s {{ t = (t *% 3) +% p.a }}\n    return t\n}}\n",
+        tn, tn,
+    );
+    s.write(
+        "sp_floats :: fn(s: #soa []const SP) -> {} {{\n    t: {} = 0;\n    for p in s {{ t = t + p.b }}\n    return t\n}}\n",
+        fb, fb,
+    );
     s.extend("apply2 :: fn(x: i64, f: fn(i64) -> i64) -> i64 => f(f(x))\n");
     s.extend("Tk :: effect {\n    tk: fn(x: i64) -> i64,\n    tq: esc(x: i64) -> never,\n}\n");
     s.items
@@ -182,7 +188,8 @@ vector_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
                 _ => {
                     f := g.rng.pick(ROUNDINGS);
                     lo := if t.signed => "-100.0" else "0.0";
-                    if g.rng.chance(g.trap_bias) => format("{}.{}({})", x, f, tn) else format("{}.min(100.0).max({}).{}({})", x, lo, f, tn)
+                    if g.rng.chance(g.trap_bias) => format("{}.{}({})", x, f, tn)
+                    else format("{}.min(100.0).max({}).{}({})", x, lo, f, tn)
                 }
             }
         }
@@ -199,7 +206,9 @@ vector_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
         _ => {
             v := g.vi_expr(vd);
             w := g.vi_expr(vd);
-            f := if vt.signed and g.rng.chance(g.trap_bias) => format("{}.abs()", v) else format("{}.max({})", v, w);
+            f :=
+                if vt.signed and g.rng.chance(g.trap_bias) => format("{}.abs()", v)
+                else format("{}.max({})", v, w);
             g.conv(vt, t, format("{}[{}]", f, g.rng.below(g.vi_n)))
         }
     }
@@ -279,8 +288,20 @@ vector_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             e := g.int_expr(g.vi_t, 1);
             out.write("{}{}[{}].a = {};\n", ind, s, k, e);
             f := g.flt_expr(g.vf_bits, 1);
-            out.write("{}{}[{}] = SP(a: {}[{}].a +% (1{}), b: {});\n", ind, s, n - 1 - k, s, k, tn, f);
-            out.write("{}print(\"soa {{}} {{}} {{}}\\n\", sp_fold(&{}), sp_floats(&{}), {}[{}]);\n", ind, s, s, s, g.rng.below(n))
+            out.write(
+                "{}{}[{}] = SP(a: {}[{}].a +% (1{}), b: {});\n",
+                ind,
+                s,
+                n - 1 - k,
+                s,
+                k,
+                tn,
+                f,
+            );
+            out.write(
+                "{}print(\"soa {{}} {{}} {{}}\\n\", sp_fold(&{}), sp_floats(&{}), {}[{}]);\n",
+                ind, s, s, s, g.rng.below(n),
+            )
         }
         1 => {
             // Each closure captures the loop's variable and a local, and is called twice.
@@ -293,7 +314,10 @@ vector_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             y := g.int_expr(It(bits: 64, signed: true), 1);
             op := g.rng.pick([_]string("+%", "-%", "~", "*%")[..]);
             out.write("{}{}: i64 = {};\n{}{}: i64 = {};\n", ind, c, x, ind, k, y);
-            out.write("{}for {} in 0..{} {{\n{}    {} = apply2({}, fn({}) => (({} {} {}) +% i64({})));\n{}}}\n", ind, i, n, ind, c, c, p, p, op, k, i, ind);
+            out.write(
+                "{}for {} in 0..{} {{\n{}    {} = apply2({}, fn({}) => (({} {} {}) +% i64({})));\n{}}}\n",
+                ind, i, n, ind, c, c, p, p, op, k, i, ind,
+            );
             out.write("{}print(\"closures {{}}\\n\", {});\n", ind, c)
         }
         2 => {
@@ -306,11 +330,17 @@ vector_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             x := g.int_expr(It(bits: 64, signed: true), 1);
             stop := g.rng.below(6);
             q := g.fresh("hx");
-            out.write("{}{}: i64 = {}: with (handler Tk {{ tk({}) => {} +% 1, tq({}) => break {} }}) {{\n", ind, r, lbl, q, q, q, q);
+            out.write(
+                "{}{}: i64 = {}: with (handler Tk {{ tk({}) => {} +% 1, tq({}) => break {} }}) {{\n",
+                ind, r, lbl, q, q, q, q,
+            );
             out.write("{}    {}: i64 = {};\n{}    for {} in 0..6 {{\n", ind, a, x, ind, i);
             out.write("{}        if {} is {} {{ break {} ({} *% 2) }}\n", ind, i, stop, lbl, a);
             out.write("{}        if {} > {} {{ Tk.tq({}) }}\n", ind, a, lim, a);
-            out.write("{}        {} = Tk.tk({} +% i64({}))\n{}    }}\n{}    {}\n{}}};\n", ind, a, a, i, ind, ind, a, ind);
+            out.write(
+                "{}        {} = Tk.tk({} +% i64({}))\n{}    }}\n{}    {}\n{}}};\n",
+                ind, a, a, i, ind, ind, a, ind,
+            );
             out.write("{}print(\"with {{}}\\n\", {});\n", ind, r)
         }
         _ => {
@@ -322,10 +352,19 @@ vector_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             x := g.int_expr(It(bits: 64, signed: true), 1);
             y := g.int_expr(It(bits: 64, signed: true), 1);
             q := g.fresh("hx");
-            out.write("{}{}: i64 = {}: with (handler Tk {{ tk({}) => {} *% 3, tq({}) => break {} }}) {{\n", ind, r, lbl, q, q, q, q);
-            out.write("{}    {} := with (handler Tk {{ tk({}) => {} ~ 5, tq({}) => break {} ({} -% 1) }}) {{\n", ind, inner, q, q, q, lbl, q);
+            out.write(
+                "{}{}: i64 = {}: with (handler Tk {{ tk({}) => {} *% 3, tq({}) => break {} }}) {{\n",
+                ind, r, lbl, q, q, q, q,
+            );
+            out.write(
+                "{}    {} := with (handler Tk {{ tk({}) => {} ~ 5, tq({}) => break {} ({} -% 1) }}) {{\n",
+                ind, inner, q, q, q, lbl, q,
+            );
             k := g.fresh("lk");
-            out.write("{}        {} := Tk.tk({});\n{}        if {} < {} {{ Tk.tq({}) }}\n{}        {} +% Tk.tk({})\n{}    }};\n", ind, k, x, ind, k, lim, k, ind, k, y, ind);
+            out.write(
+                "{}        {} := Tk.tk({});\n{}        if {} < {} {{ Tk.tq({}) }}\n{}        {} +% Tk.tk({})\n{}    }};\n",
+                ind, k, x, ind, k, lim, k, ind, k, y, ind,
+            );
             out.write("{}    Tk.tk({})\n{}}};\n", ind, inner, ind);
             out.write("{}print(\"nested {{}}\\n\", {});\n", ind, r)
         }

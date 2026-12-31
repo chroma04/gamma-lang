@@ -94,7 +94,12 @@ Parser :: struct {
 
 /// Parses one lexed file into a syntax tree, reporting syntax errors to `diags`. `ids`
 /// is the next free node id.
-pub parse_file :: fn(file: source.FileId, lexed: ^const syntax.LexOutput, ids: ^ast.NodeId, diags: ^diag.Diagnostics) -> ast.File needs Alloc {
+pub parse_file :: fn(
+    file: source.FileId,
+    lexed: ^const syntax.LexOutput,
+    ids: ^ast.NodeId,
+    diags: ^diag.Diagnostics,
+) -> ast.File needs Alloc {
     toks := lexed.tokens.items;
     p := Parser(
         file: file,
@@ -127,7 +132,8 @@ tok :: fn(p: ^const Parser) -> ^const syntax.Token => &p.toks[p.pos.min(p.toks.l
 
 kind :: fn(p: ^const Parser) -> syntax.TokenKind => p.tok().kind
 
-nth :: fn(p: ^const Parser, n: usize) -> syntax.TokenKind => p.toks[(p.pos + n).min(p.toks.len - 1)].kind
+nth :: fn(p: ^const Parser, n: usize) -> syntax.TokenKind =>
+    p.toks[(p.pos + n).min(p.toks.len - 1)].kind
 
 span :: fn(p: ^const Parser) -> source.Span => p.tok().span
 
@@ -145,7 +151,8 @@ bump :: fn(p: ^Parser) -> syntax.Token {
 }
 
 /// The span from `start` to the end of the last consumed token.
-span_from :: fn(p: ^const Parser, start: u32) -> source.Span => source.Span(file: p.file, lo: start, hi: p.last_hi.max(start))
+span_from :: fn(p: ^const Parser, start: u32) -> source.Span =>
+    source.Span(file: p.file, lo: start, hi: p.last_hi.max(start))
 
 at :: fn(p: ^const Parser, x: syntax.Punct) -> bool => p.kind() is .Punct(x)
 
@@ -261,7 +268,8 @@ report_diag :: fn(p: ^Parser, d: diag.Diagnostic) needs Alloc {
 
 /// Reports an error and returns the `Abort` for the caller to return. A second error at
 /// the token of the previous one is dropped: it is almost always a cascade.
-fail :: fn(p: ^Parser, at: source.Span, message: string) -> Abort needs Alloc => p.fail_diag(diag.error(at, message))
+fail :: fn(p: ^Parser, at: source.Span, message: string) -> Abort needs Alloc =>
+    p.fail_diag(diag.error(at, message))
 
 /// `fail` with the error `d`.
 fail_diag :: fn(p: ^Parser, d: diag.Diagnostic) -> Abort needs Alloc {
@@ -357,7 +365,13 @@ speculate :: fn(T: type, p: ^Parser, f: fn() -> Abort!T needs Alloc) -> ?T needs
 /// leaves the level with `defer p.leave()`.
 enter :: fn(p: ^Parser) -> Abort!() needs Alloc {
     if p.depth >= MAX_DEPTH {
-        return !p.fail(p.span(), str.format("this is nested more than {} levels deep, the limit of this implementation (§23.5)", MAX_DEPTH))
+        return !p.fail(
+            p.span(),
+            str.format(
+                "this is nested more than {} levels deep, the limit of this implementation (§23.5)",
+                MAX_DEPTH,
+            ),
+        )
     }
     p.depth += 1
 }
@@ -376,7 +390,8 @@ next_id :: fn(p: ^Parser) -> ast.NodeId {
     id
 }
 
-mk_expr :: fn(p: ^Parser, k: ast.ExprKind, at: source.Span) -> ast.Expr => ast.Expr(id: p.next_id(), kind: k, span: at)
+mk_expr :: fn(p: ^Parser, k: ast.ExprKind, at: source.Span) -> ast.Expr =>
+    ast.Expr(id: p.next_id(), kind: k, span: at)
 
 error_expr :: fn(p: ^Parser, at: source.Span) -> ast.Expr => p.mk_expr(.Error, at)
 
@@ -397,11 +412,7 @@ parse_file_items :: fn(p: ^Parser) -> []ast.Item needs Alloc {
             _ = p.bump();
             continue
         }
-        if item! = p.parse_item() {
-            items.push(item);
-        } else {
-            p.recover_to_declaration()
-        }
+        if item! = p.parse_item() { items.push(item) } else { p.recover_to_declaration() }
         if p.pos is before { _ = p.bump() }
     }
     items.items
@@ -422,7 +433,13 @@ end_member :: fn(p: ^Parser, sep: syntax.Punct, block_like: bool, what: string) 
         }
         return
     }
-    _ = p.fail(p.span(), str.format("expected `{}` after {}, found {}", syntax.punct_text(sep), what, syntax.describe(p.kind())));
+    _ = p.fail(
+        p.span(),
+        str.format(
+            "expected `{}` after {}, found {}",
+            syntax.punct_text(sep), what, syntax.describe(p.kind()),
+        ),
+    );
     p.recover_element()
 }
 
@@ -442,11 +459,14 @@ stray_operator :: fn(p: ^Parser) -> Abort needs Alloc => p.fail(
 )
 
 /// Whether the last token consumed is a `}`.
-after_brace :: fn(p: ^const Parser) -> bool => p.pos > 0 and p.toks[p.pos - 1].kind is .Punct(.RBrace)
+after_brace :: fn(p: ^const Parser) -> bool =>
+    p.pos > 0 and p.toks[p.pos - 1].kind is .Punct(.RBrace)
 
 /// Skips the rest of a malformed element or member: through the next `;` or `,` outside
 /// brackets, or to an unmatched closing bracket (not consumed) or the end of the file.
-recover_element :: fn(p: ^Parser) { p.recover_from(p.pos, true) }
+recover_element :: fn(p: ^Parser) {
+    p.recover_from(p.pos, true)
+}
 
 /// Like `recover_element`, for an element that began at token `start`: the brackets it
 /// opened and left open are skipped to their ends first, so that an error inside them
@@ -468,7 +488,9 @@ recover_from :: fn(p: ^Parser, start: usize, comma: bool) {
         } else if k? = closer_kind(kind) {
             if open[k] is 0 { return }
             open[k] -= 1
-        } else if open[0] + open[1] + open[2] is 0 and (kind is .Punct(.Semi) or (comma and kind is .Punct(.Comma))) {
+        } else if open[0] + open[1] + open[2] is 0
+            and (kind is .Punct(.Semi) or (comma and kind is .Punct(.Comma)))
+        {
             _ = p.bump();
             return
         }

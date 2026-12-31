@@ -53,7 +53,8 @@ replacen1 :: fn(text: string, from: string, to: string) -> string needs Alloc {
 gen_fn :: fn(g: ^Gen, f: u32, spec: ?u32) -> Unsup!() needs sema.Load {
     def := g.prog.func(f);
     if def.kind is .Foreign(_) { return g.foreign_decl(f) }
-    body := def.body or return !unsupported(def.span, str.format("the function `{}` has no body", def.name));
+    body := def.body
+        or return !unsupported(def.span, str.format("the function `{}` has no body", def.name));
     if g.frame_done(f) { return gen_body(g, f, def, body, spec) }
     in_frame := g.frame_locals(f);
     saddr: []bool = if g.opts.safe => g.safe_addressed(f) else empty_slice(bool);
@@ -73,7 +74,10 @@ gen_fn :: fn(g: ^Gen, f: u32, spec: ?u32) -> Unsup!() needs sema.Load {
         if g.opts.safe and i < saddr.len and saddr[i] {
             sz := g.ty.size(l.ty);
             al := g.safe_object_align(sz, g.ty.align(l.ty));
-            frame.write("    uint8_t l{}[{}] __attribute__((aligned({}))); /* {} */\n    gm_safe_frame_cap fc_l{};\n", i, sz.max(1), al, l.name, i);
+            frame.write(
+                "    uint8_t l{}[{}] __attribute__((aligned({}))); /* {} */\n    gm_safe_frame_cap fc_l{};\n",
+                i, sz.max(1), al, l.name, i,
+            );
             continue
         }
         c := g.ty.cty(l.ty);
@@ -100,7 +104,10 @@ gen_fn :: fn(g: ^Gen, f: u32, spec: ?u32) -> Unsup!() needs sema.Load {
                 lt := lf.locals[i].ty;
                 sz := g.ty.size(lt);
                 al := g.safe_object_align(sz, g.ty.align(lt));
-                frame.write("    uint8_t l{}[{}] __attribute__((aligned({})));\n    gm_safe_frame_cap fc_l{};\n", i, sz.max(1), al, i)
+                frame.write(
+                    "    uint8_t l{}[{}] __attribute__((aligned({})));\n    gm_safe_frame_cap fc_l{};\n",
+                    i, sz.max(1), al, i,
+                )
             } else {
                 frame.write("    {} l{};\n", g.ty.cty(lf.locals[i].ty), i)
             }
@@ -109,15 +116,19 @@ gen_fn :: fn(g: ^Gen, f: u32, spec: ?u32) -> Unsup!() needs sema.Load {
     frame.write("    {} ret;\n", g.ty.cty(def.ret));
     withs := list(WithSlot);
     collect_withs(body, &withs);
-    for w in withs {
-        frame.write("    {} w{};\n", g.ty.cty(w.ty), w.label)
-    }
+    for w in withs { frame.write("    {} w{};\n", g.ty.cty(w.ty), w.label) }
     frame.extend("};\n");
     g.frames.extend(frame.items);
     gen_body(g, f, def, body, spec)
 }
 
-gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Unsup!() needs sema.Load {
+gen_body :: fn(
+    g: ^Gen,
+    f: u32,
+    def: ^const Func,
+    body: ^Expr,
+    spec: ?u32,
+) -> Unsup!() needs sema.Load {
     // The signature: plain functions have the C calling convention (decisions in
     // docs/architecture.md); the others take the hidden env, cx and inst first.
     plain := g.is_plain(f);
@@ -145,7 +156,11 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
     for i, p in enumerate(def.params) {
         t := def.locals[p].ty;
         c := "";
-        if plain and not g.opts.safe and not g.ty.by_ref(t) { c = g.ty.plain_cty(t) } else { c = g.ty.param_cty(t) }
+        if plain and not g.opts.safe and not g.ty.by_ref(t) {
+            c = g.ty.plain_cty(t)
+        } else {
+            c = g.ty.param_cty(t)
+        }
         params.push(str.format("{} a{}", c, i))
     }
     if params.len is 0 { params.push("void") }
@@ -169,7 +184,10 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
     }
     cname := "";
     if sp? = spec { cname = g.spec_name(f, sp) } else { cname = g.fn_name(f) }
-    sig := str.format("static __attribute__((aligned(4))) {}{}{} {}({})", hint_attrs(def.hints), conv_attr(def.win64), ret, cname, str.join(params.items, ", "));
+    sig := str.format(
+        "static __attribute__((aligned(4))) {}{}{} {}({})",
+        hint_attrs(def.hints), conv_attr(def.win64), ret, cname, str.join(params.items, ", "),
+    );
     g.protos.write("{};\n", sig);
     // A frame that no stack can hold makes every call a stack overflow: the body is only
     // the trap, which names the function and its frame as the interpreter's does.
@@ -205,7 +223,10 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
             fg.temp_bytes += sz;
             if g.opts.safe and i < saddr.len and saddr[i] {
                 al := g.safe_object_align(sz, g.ty.align(l.ty));
-                fg.linef("uint8_t gm_l{}[{}] __attribute__((aligned({}))); /* {} */", i, sz.max(1), al, l.name)
+                fg.linef(
+                    "uint8_t gm_l{}[{}] __attribute__((aligned({}))); /* {} */",
+                    i, sz.max(1), al, l.name,
+                )
             } else {
                 c := fg.g.ty.cty(l.ty);
                 fg.linef("{} gm_l{}; /* {} */", c, i, l.name)
@@ -254,7 +275,10 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
             if fg.in_frame[i] {
                 fg.linef("(void)gm_safe_stack_push(&F.fc_l{}, F.l{}, {});", i, i, sz)
             } else {
-                fg.linef("gm_safe_frame_cap gm_fc_{}; uint64_t gm_cap_l{} = gm_safe_stack_push(&gm_fc_{}, gm_l{}, {});", i, i, i, i, sz)
+                fg.linef(
+                    "gm_safe_frame_cap gm_fc_{}; uint64_t gm_cap_l{} = gm_safe_stack_push(&gm_fc_{}, gm_l{}, {});",
+                    i, i, i, i, sz,
+                )
             }
         }
     }
@@ -270,8 +294,16 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
         t := def.locals[p].ty;
         if fg.borrowed[i] { continue }
         if fg.g.opts.safe and usize(p) < saddr.len and saddr[p] {
-            sp := SafePlace.Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", fg.local_lv(p), fg.safe_local_cap(p)), whole(""));
-            val_expr := if fg.g.ty.by_ref(t) => str.format("(*(const {} *)a{})", fg.g.ty.cty(t), i) else str.format("a{}", i);
+            sp := SafePlace.Mem(
+                str.format(
+                    "((gm_sptr){{(uintptr_t){}, {}}})",
+                    fg.local_lv(p), fg.safe_local_cap(p),
+                ),
+                whole(""),
+            );
+            val_expr :=
+                if fg.g.ty.by_ref(t) => str.format("(*(const {} *)a{})", fg.g.ty.cty(t), i)
+                else str.format("a{}", i);
             fg.safe_store(sp, t, val_expr, def.span);
             continue
         }
@@ -299,7 +331,10 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
     if fg.g.opts.debug { kill = str.format("{}{}gm_poison(&F, 0xDD, sizeof F); ", kill, pop) }
     if out_ret {
         // `gm_fdone`: a `return` that wrote its value to `gm_out` itself.
-        fg.out.write("gm_fret:\n    memcpy(gm_out, &F.ret, sizeof F.ret);\ngm_fdone:\n    {}return;\ngm_fprop:\n    {}return;\n}}\n", kill, kill)
+        fg.out.write(
+            "gm_fret:\n    memcpy(gm_out, &F.ret, sizeof F.ret);\ngm_fdone:\n    {}return;\ngm_fprop:\n    {}return;\n}}\n",
+            kill, kill,
+        )
     } else if void_ret {
         fg.out.write("gm_fret:\n    {}return;\ngm_fprop:\n    {}return;\n}}\n", kill, kill)
     } else if kill.len is 0 {
@@ -329,7 +364,10 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
     }
     // `optnone` conflicts with `always_inline` (an `#inline` hint, which such a function
     // will hardly carry).
-    if fg.names > LONG_FN_NAMES and header.starts_with("static ") and not str.contains(header, "always_inline") {
+    if fg.names > LONG_FN_NAMES
+        and header.starts_with("static ")
+        and not str.contains(header, "always_inline")
+    {
         header = replacen1(header, "static ", "static GM_LONG_FN ")
     }
     g.bodies.extend(header);
@@ -370,7 +408,10 @@ pub SHALLOW_FRAME: u64 : 256
 
 // The unprobed frames below the last probe, at most one per level of `SHALLOW_DEPTH` and
 // the function itself, fit in the space kept below a fiber stack's limit.
-@static_assert(u64(SHALLOW_DEPTH + 1) * SHALLOW_FRAME <= sema.STACK_RESERVE, "unprobed frames must fit in the stack reserve")
+@static_assert(
+    u64(SHALLOW_DEPTH + 1) * SHALLOW_FRAME <= sema.STACK_RESERVE,
+    "unprobed frames must fit in the stack reserve",
+)
 
 /// The mark in `Gen.depth_memo` of a function whose calls have no known depth.
 DEPTH_UNKNOWN: u8 : 255
@@ -403,7 +444,8 @@ expr_call_depth :: fn(g: ^Gen, e: ^Expr) -> u32 needs Alloc {
             .Fn(c) => { depth = call_depth(g, c) +| 1 }
             _ => return u32(DEPTH_UNKNOWN),
         }
-        .Write(_) => .WriteDeferred(_) => .SoaDeferred(_) => .Resume(_) => .Cancel(_) => .With(_) => return u32(DEPTH_UNKNOWN),
+        .Write(_) => .WriteDeferred(_) => .SoaDeferred(_) => .Resume(_) => .Cancel(_) => .With(_) =>
+            return u32(DEPTH_UNKNOWN),
         .Builtin(op, _) => if op in (.Fiber, .Asm(_), .Sys(_)) { return u32(DEPTH_UNKNOWN) }
         _ => {}
     }
@@ -471,7 +513,10 @@ c_abi_wrapper :: fn(g: ^Gen, f: u32, def: ^const Func) needs Alloc {
         ret = g.ty.plain_cty(def.ret);
         body = str.format("return {};", call)
     }
-    sig := str.format("static __attribute__((aligned(4))) {}{} {}_c({})", conv_attr(def.win64), ret, g.fn_name(f), str.join(params.items, ", "));
+    sig := str.format(
+        "static __attribute__((aligned(4))) {}{} {}_c({})",
+        conv_attr(def.win64), ret, g.fn_name(f), str.join(params.items, ", "),
+    );
     g.protos.write("{};\n", sig);
     g.bodies.write("{} {{ {} }}\n", sig, body)
 }
@@ -480,7 +525,8 @@ c_abi_wrapper :: fn(g: ^Gen, f: u32, def: ^const Func) needs Alloc {
 hint_attrs :: fn(h: Hints) -> string needs Alloc {
     s := list(u8);
     if x? = h.inline {
-        if x => s.extend("__attribute__((always_inline)) inline ") else s.extend("__attribute__((noinline)) ")
+        if x => s.extend("__attribute__((always_inline)) inline ")
+        else s.extend("__attribute__((noinline)) ")
     }
     if h.cold { s.extend("__attribute__((cold)) ") }
     if h.fast_math { s.extend("GM_FAST_MATH_ATTR ") }
@@ -599,7 +645,9 @@ tmp_uninit :: fn(fg: ^FnGen, t: Ty) -> string needs Alloc {
 zero :: fn(fg: ^FnGen, t: Ty) -> string needs Alloc {
     if fg.g.opts.safe and fg.g.ty.repr(t) is .Ptr { return "GM_SPTR_NULL" }
     cty := fg.g.ty.cty(t);
-    if fg.g.ty.repr(t) in (.Int(_, _, _), .Float(_), .Bool, .Ptr) { return str.format("(({})0)", cty) }
+    if fg.g.ty.repr(t) in (.Int(_, _, _), .Float(_), .Bool, .Ptr) {
+        return str.format("(({})0)", cty)
+    }
     str.format("GM_ZERO({})", cty)
 }
 
@@ -731,13 +779,19 @@ ladder_target :: fn(fg: ^FnGen) -> (string, ?usize) needs Alloc {
 }
 
 /// A new block scope.
-block_scope :: fn(fg: ^FnGen, inst: ?^const lir.Inst) -> Scope needs Alloc => Scope(kind: .Block, id: fg.fresh(), defers: list(Defer), inst: inst)
+block_scope :: fn(fg: ^FnGen, inst: ?^const lir.Inst) -> Scope needs Alloc =>
+    Scope(kind: .Block, id: fg.fresh(), defers: list(Defer), inst: inst)
 
 /// A new loop scope.
-loop_scope :: fn(fg: ^FnGen, label: u32, brk: string, cont_: string) -> Scope needs Alloc => Scope(kind: .Loop(LoopLabels(label: label, brk: brk, cont: cont_)), id: fg.fresh(), defers: list(Defer))
+loop_scope :: fn(fg: ^FnGen, label: u32, brk: string, cont_: string) -> Scope needs Alloc => Scope(
+    kind: .Loop(LoopLabels(label: label, brk: brk, cont: cont_)),
+    id: fg.fresh(),
+    defers: list(Defer),
+)
 
 /// A new `with` scope.
-with_scope :: fn(fg: ^FnGen, label: u32, end: string) -> Scope needs Alloc => Scope(kind: .With(WithLabels(label: label, end: end)), id: fg.fresh(), defers: list(Defer))
+with_scope :: fn(fg: ^FnGen, label: u32, end: string) -> Scope needs Alloc =>
+    Scope(kind: .With(WithLabels(label: label, end: end)), id: fg.fresh(), defers: list(Defer))
 
 /// Emits the rung of the ladder for scope `s`, just popped, if an exit uses it: it runs the
 /// scope's part of the ladder and jumps to the rung of the enclosing scope. `fallthrough`
@@ -776,7 +830,10 @@ end_scope :: fn(fg: ^FnGen, s: Scope, fallthrough: bool) needs sema.Load {
         }
         .With(w) => {
             fg.label(str.format("gm_ll{}", s.id));
-            fg.linef("if (gm_unw.kind == GM_BREAK && gm_unw.frame == &F.h && gm_unw.label == {}) {{", w.label);
+            fg.linef(
+                "if (gm_unw.kind == GM_BREAK && gm_unw.frame == &F.h && gm_unw.label == {}) {{",
+                w.label,
+            );
             fg.safe_landed(s.inst);
             fg.linef("gm_unw.kind = GM_NONE; goto {}; }}", w.end)
         }
@@ -803,11 +860,7 @@ defer_body :: fn(fg: ^FnGen, guard: ?string, d: Defer, unwinding: bool) needs se
 }
 
 defer_body_inner :: fn(fg: ^FnGen, guard: ?string, d: Defer, unwinding: bool) needs sema.Load {
-    if g? = guard {
-        fg.linef("if ({}) {{", g)
-    } else {
-        fg.line("{")
-    }
+    if g? = guard { fg.linef("if ({}) {{", g) } else { fg.line("{") }
     fg.indent += 1;
     if unwinding { fg.line("gm_unwind gm_saved = gm_unw; gm_unw.kind = GM_NONE;") }
     // A defer body cannot fail to translate here if it translated before; errors are
@@ -819,7 +872,9 @@ defer_body_inner :: fn(fg: ^FnGen, guard: ?string, d: Defer, unwinding: bool) ne
         skip := str.format("gm_ls{}", fg.fresh());
         fg.linef("goto {};", skip);
         fg.label(str.format("gm_lt{}", s.id));
-        fg.linef("gm_trap(\"an exit left a deferred statement (§8.8)\", {});", fg.g.src_loc(d.span));
+        fg.linef("gm_trap(\"an exit left a deferred statement (§8.8)\", {});", fg.g.src_loc(
+            d.span,
+        ));
         fg.label(skip)
     }
     if unwinding { fg.line("gm_unw = gm_saved;") }
@@ -842,9 +897,18 @@ exit_c_name :: fn(k: ExitKind) -> string => match k {
 
 /// Starts an exit of `kind` to the frame `frame` (a C expression) at `label` (a C
 /// expression; 0 for none); `is_err` (C) is set for a `return` of an error.
-start_exit :: fn(fg: ^FnGen, kind: ExitKind, frame: string, label: string, is_err: string) needs Alloc {
+start_exit :: fn(
+    fg: ^FnGen,
+    kind: ExitKind,
+    frame: string,
+    label: string,
+    is_err: string,
+) needs Alloc {
     if frame is "(&F.h)" and not fg.outlined and fg.local_exit(kind, label, is_err) { return }
-    fg.linef("gm_unw.kind = {}; gm_unw.frame = {}; gm_unw.label = {}; gm_unw.is_err = {};", exit_c_name(kind), frame, label, is_err);
+    fg.linef(
+        "gm_unw.kind = {}; gm_unw.frame = {}; gm_unw.label = {}; gm_unw.is_err = {};",
+        exit_c_name(kind), frame, label, is_err,
+    );
     fg.ladder()
 }
 
@@ -854,8 +918,7 @@ start_exit :: fn(fg: ^FnGen, kind: ExitKind, frame: string, label: string, is_er
 /// target is not statically known.
 local_exit :: fn(fg: ^FnGen, kind: ExitKind, label: string, is_err: string) -> bool needs Alloc {
     target: ?usize = null;
-    if kind is .Return {
-    } else if kind in (.Break, .Continue) {
+    if kind is .Return {} else if kind in (.Break, .Continue) {
         found: ?usize = null;
         i := fg.scopes.len;
         while i > 0 {
@@ -964,7 +1027,8 @@ captured_locals :: fn(g: ^Gen) -> hash_map.HashMap((u32, u32), bool) needs Alloc
 /// Whether the locals that LIR adds to function `f` (of body `body`) live in the frame:
 /// with its other locals, when code that reaches them may be a C function of its own (the
 /// body of a `with … on`, a run of a long function).
-lir_framed :: fn(g: ^Gen, f: u32, body: ^Expr) -> bool needs sema.Load => has_fiber_with(body) or outlines(g, f) or g.opts.debug or g.opts.debug_info
+lir_framed :: fn(g: ^Gen, f: u32, body: ^Expr) -> bool needs sema.Load =>
+    has_fiber_with(body) or outlines(g, f) or g.opts.debug or g.opts.debug_info
 
 /// Whether `e` contains a `with … on` (excluding nested functions).
 has_fiber_with :: fn(e: ^Expr) -> bool {
@@ -981,7 +1045,12 @@ has_cancel :: fn(e: ^Expr) -> bool {
 }
 
 /// Adds the locals of enclosing functions that `e`, in the body of `f`, refers to.
-collect_upvars :: fn(prog: ^Prog, f: u32, e: ^Expr, out: ^hash_map.HashMap((u32, u32), bool)) needs Alloc {
+collect_upvars :: fn(
+    prog: ^Prog,
+    f: u32,
+    e: ^Expr,
+    out: ^hash_map.HashMap((u32, u32), bool),
+) needs Alloc {
     if .Upvar(levels, local) = e.kind {
         owner := f;
         for _ in 0..levels {

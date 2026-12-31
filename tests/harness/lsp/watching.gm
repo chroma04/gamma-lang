@@ -4,7 +4,9 @@
 kit :: import "../kit"
 str :: import "std/str"
 
-file_watchers_are_registered_and_changes_on_disk_refresh_importers :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+file_watchers_are_registered_and_changes_on_disk_refresh_importers :: fn(
+    t: ^kit.T,
+) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch("lsp-file_watchers");
     util := try put(t, dir, "util/util.gm", "pub double :: fn(n: i32) -> i32 => n * 2\n");
     text := "util :: import \"./util\"\n\nmain :: fn() {\n    x := util.double(2);\n    _ = x\n}\n";
@@ -13,12 +15,24 @@ file_watchers_are_registered_and_changes_on_disk_refresh_importers :: fn(t: ^kit
     defer l.stop();
     try l.initialize_watching();
     reg := try l.server_request();
-    try expect_string(t, "the method of the request", field(reg, "method"), "client/registerCapability");
+    try expect_string(
+        t,
+        "the method of the request",
+        field(reg, "method"),
+        "client/registerCapability",
+    );
     r := dig(reg, "params.registrations.0");
-    try expect_string(t, "the registered method", field(r, "method"), "workspace/didChangeWatchedFiles");
+    try expect_string(
+        t,
+        "the registered method",
+        field(r, "method"),
+        "workspace/didChangeWatchedFiles",
+    );
     watchers := elements(dig(r, "registerOptions.watchers"));
     try t.expect_text("the globs", "**/*.gm,**/gamma.toml", names_of(watchers, "globPattern"));
-    try l.send_raw(str.format("{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":null}}", show(field(reg, "id"))));
+    try l.send_raw(str.format("{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":null}}", show(
+        field(reg, "id"),
+    )));
 
     try l.open(main, text);
     try expect_clean(t, try l.diagnostics(main, 1));
@@ -47,7 +61,11 @@ no_watchers_are_registered_without_client_support :: fn(t: ^kit.T) -> kit.Fail!(
     try l.open(main, "main :: fn() {}\n");
     _ = try l.diagnostics(main, 1);
     for m in l.queued {
-        try t.check(not text_is(field(m, "method"), "client/registerCapability"), "the server registered a capability: {}", show(m))
+        try t.check(
+            not text_is(field(m, "method"), "client/registerCapability"),
+            "the server registered a capability: {}",
+            show(m),
+        )
     }
     // The notification is accepted all the same.
     try l.notify("workspace/didChangeWatchedFiles", changed(main, 2));

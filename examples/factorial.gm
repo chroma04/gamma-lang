@@ -23,9 +23,7 @@ str :: import "std/str"
 /// N!, in memory from the current allocator.
 factorial :: fn(n: u32) -> big.Int needs Alloc {
     f := big.from_i64(1);
-    for i in 2..=n {
-        f.mul_i64(i64(i))
-    }
+    for i in 2..=n { f.mul_i64(i64(i)) }
     f
 }
 
@@ -98,7 +96,10 @@ main :: fn() -> u8 needs Alloc + Out + Err + Env {
     defer free(text);
     if not summary { print("{}! = {}\n", n, text) }
     d := describe(text);
-    print("{}! has {} digits, {} trailing zeros (Legendre: {}), digit sum {}\n", n, d.digits, d.zeros, legendre_zeros(n), d.sum);
+    print(
+        "{}! has {} digits, {} trailing zeros (Legendre: {}), digit sum {}\n",
+        n, d.digits, d.zeros, legendre_zeros(n), d.sum,
+    );
     // A sanity check that needs no big numbers.
     if u64(d.zeros) is not legendre_zeros(n) {
         eprint("factorial: the trailing zeros disagree with Legendre's formula\n");
@@ -117,7 +118,7 @@ test "small factorials agree with u128 arithmetic" {
     }
     f35 := factorial(35);
     defer f35.deinit();
-    expect(f35.to_u128() is null);               // 35! no longer fits
+    expect(f35.to_u128() is null); // 35! no longer fits
     expect_eq(f35.compare_i64(0), 1)
 }
 

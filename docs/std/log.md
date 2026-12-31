@@ -13,10 +13,10 @@ into the handler, so logging allocates nothing, truncates nothing and keeps no g
 log :: import "std/log"
 
 main :: fn() needs Err {
-    sink := log.ErrLog(min: .Warn);             // records of level Warn and up
-    with &sink {                                // installed by address, since it has state
-        log.info("starting");                   // dropped: below the minimum
-        log.warn("slow request: {} ms", 250)    // WARN slow request: 250 ms
+    sink := log.ErrLog(min: .Warn); // records of level Warn and up
+    with &sink {                             // installed by address, since it has state
+        log.info("starting");                // dropped: below the minimum
+        log.warn("slow request: {} ms", 250) // WARN slow request: 250 ms
     }
 }
 ```

@@ -89,8 +89,16 @@ member_name :: fn(name: string) -> ?string needs Alloc {
         if not (alpha or (i > 0 and c in '0'..='9')) { return null }
     }
     // Reserved identifiers, and the back end's and runtime's own prefixes.
-    if name.starts_with("__") or (name[0] is '_' and name.len > 1 and name[1] in 'A'..='Z') { return null }
-    if name.len >= 3 and (name[0] is 'g' or name[0] is 'G') and (name[1] is 'm' or name[1] is 'M') and name[2] is '_' { return null }
+    if name.starts_with("__") or (name[0] is '_' and name.len > 1 and name[1] in 'A'..='Z') {
+        return null
+    }
+    if name.len >= 3
+        and (name[0] is 'g' or name[0] is 'G')
+        and (name[1] is 'm' or name[1] is 'M')
+        and name[2] is '_'
+    {
+        return null
+    }
     // The frame's own members (`h`, `ret`, `lN`, `wN`) and the macros generated code
     // relies on inside the guarded declarations.
     for p in [5]u8('l', 'w', 'f', 'a', 'b') {
@@ -111,25 +119,39 @@ member_name :: fn(name: string) -> ?string needs Alloc {
     name
 }
 
-OWN :: [13]string("h", "ret", "b", "F", "B", "NULL", "offsetof", "bool", "true", "false", "uint8_t", "_Bool", "size_t")
+OWN :: [13]string(
+    "h", "ret", "b", "F", "B", "NULL", "offsetof", "bool", "true", "false", "uint8_t", "_Bool",
+    "size_t",
+)
 
 KEYWORDS :: [43]string(
-    "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern", "float",
-    "for", "goto", "if", "inline", "int", "long", "register", "restrict", "return", "short", "signed", "sizeof", "static",
-    "struct", "switch", "typedef", "union", "unsigned", "void", "volatile", "while", "asm", "typeof", "alignas", "alignof",
-    "noreturn", "static_assert", "thread_local", "complex", "imaginary",
+    "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum",
+    "extern", "float", "for", "goto", "if", "inline", "int", "long", "register", "restrict",
+    "return", "short", "signed", "sizeof", "static", "struct", "switch", "typedef", "union",
+    "unsigned", "void", "volatile", "while", "asm", "typeof", "alignas", "alignof", "noreturn",
+    "static_assert", "thread_local", "complex", "imaginary",
 )
 
 /// Picks member names for `names` (in order): the Gamma name where `member_name` accepts
 /// it and no other member has it, else none. `taken` holds names already in use in the
 /// same struct and receives the chosen ones.
-unique_members :: fn(names: []const string, taken: ^hash_map.HashMap(string, bool)) -> []?string needs Alloc => unique_with(names, taken, false)
+unique_members :: fn(
+    names: []const string,
+    taken: ^hash_map.HashMap(string, bool),
+) -> []?string needs Alloc => unique_with(names, taken, false)
 
 /// `unique_members` for the members of a debugger view (`views`), where the names of a
 /// frame's own members are free.
-unique_view_members :: fn(names: []const string, taken: ^hash_map.HashMap(string, bool)) -> []?string needs Alloc => unique_with(names, taken, true)
+unique_view_members :: fn(
+    names: []const string,
+    taken: ^hash_map.HashMap(string, bool),
+) -> []?string needs Alloc => unique_with(names, taken, true)
 
-unique_with :: fn(names: []const string, taken: ^hash_map.HashMap(string, bool), view: bool) -> []?string needs Alloc {
+unique_with :: fn(
+    names: []const string,
+    taken: ^hash_map.HashMap(string, bool),
+    view: bool,
+) -> []?string needs Alloc {
     count := hash_map.hash_map(string, u32);
     for n in names {
         c := count.get(n) or 0;
@@ -175,11 +197,7 @@ pub absolute :: fn(p: string) -> string needs Alloc + Fs {
     buf: [4096]u8 = ---;
     n := Fs.cwd(buf[..]) or return p;
     path := loader.normalize(loader.join(buf[0..n], p));
-    when @target.os is .Windows {
-        return str.replace_alloc(path, "\\", "/")
-    } else {
-        return path
-    }
+    when @target.os is .Windows { return str.replace_alloc(path, "\\", "/") } else { return path }
 }
 
 /// The directory part of the executable `exe`, `.` if it has none.
@@ -203,9 +221,10 @@ pub write_lldb_formatters :: fn(exe: string, formatters: string) -> bool needs A
 test "member names" {
     expect_eq(member_name("count") or "", "count");
     expect_eq(member_name("st_mtime") or "", "st_mtime");
-    for bad in [14]string("", "1x", "héllo", "int", "l3", "w0", "ret", "h", "__x", "_Foo", "gm_x", "GM_LD", "<tmp>", "NULL") {
-        expect(member_name(bad) is null)
-    }
+    for bad in [14]string(
+        "", "1x", "héllo", "int", "l3", "w0", "ret", "h", "__x", "_Foo", "gm_x", "GM_LD", "<tmp>",
+        "NULL",
+    ) { expect(member_name(bad) is null) }
     expect_eq(member_name("l") or "", "l");
     expect_eq(member_name("l_2") or "", "l_2")
 }
@@ -230,6 +249,9 @@ test "every mapped line keeps its source line" {
     defer a.deinit();
     with a.allocator() {
         code := str.format("a\n#line 3 \"x.gm\"\nb\nc\n{}\nd\n", LINE_RESET);
-        expect_eq(resolve_lines(code, "out.c"), "a\n#line 3 \"x.gm\"\nb\n#line 3 \"x.gm\"\nc\n#line 7 \"out.c\"\nd\n")
+        expect_eq(
+            resolve_lines(code, "out.c"),
+            "a\n#line 3 \"x.gm\"\nb\n#line 3 \"x.gm\"\nc\n#line 7 \"out.c\"\nd\n",
+        )
     }
 }

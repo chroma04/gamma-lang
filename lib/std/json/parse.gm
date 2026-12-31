@@ -112,6 +112,7 @@ hex4 :: fn(p: ^Parser, at: usize) -> ParseError!u32 {
 // Sixteen bytes, compared at once. A string literal holds every byte verbatim but
 // control characters (below SPACE), QUOTE and BACKSLASH.
 B16 :: #simd [16]u8
+
 SPACE :: B16(..0x20)
 QUOTE :: B16(..'"')
 BACKSLASH :: B16(..'\\')
@@ -120,7 +121,7 @@ NON_ASCII :: B16(..0x80)
 // Reads the string whose opening quote is at `p.pos`, checking it. Returns the offset of
 // the closing quote and the decoded length. When `buf` is not empty the decoded bytes are
 // stored in it (it holds at least that length: this is the second pass).
-read_string :: fn(p: ^Parser, buf: []u8) -> ParseError! struct { end: usize, len: usize } {
+read_string :: fn(p: ^Parser, buf: []u8) -> ParseError!struct { end: usize, len: usize } {
     t := p.text;
     i := p.pos + 1;
     n: usize = 0;
@@ -132,7 +133,13 @@ read_string :: fn(p: ^Parser, buf: []u8) -> ParseError! struct { end: usize, len
         if i >= scalar_end {
             while i + 16 <= t.len {
                 v := B16.load(t[i..]);
-                if not (v.lanes_ge(SPACE) & v.lanes_lt(NON_ASCII) & v.lanes_ne(QUOTE) & v.lanes_ne(BACKSLASH)).all() { break }
+                if not (v.lanes_ge(SPACE)
+                    & v.lanes_lt(NON_ASCII)
+                    & v.lanes_ne(QUOTE)
+                    & v.lanes_ne(BACKSLASH)).all()
+                {
+                    break
+                }
                 if buf.len > 0 { v.store(buf[n..]) }
                 n += 16;
                 i += 16

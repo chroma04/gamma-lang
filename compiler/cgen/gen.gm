@@ -186,10 +186,18 @@ pub generate_object :: fn(p: ^Prog, opts: Options) -> Unsup!Generated needs sema
 /// Translates the program to C source whose `main` runs one of `entries`, chosen by the
 /// decimal index in its first command-line argument (`gamma test`). Each entry runs
 /// exactly as the entry of `generate` does.
-pub generate_tests :: fn(p: ^Prog, entries: []const u32, opts: Options) -> Unsup!Generated needs sema.Load =>
-    generate_entries(p, entries, true, opts)
+pub generate_tests :: fn(
+    p: ^Prog,
+    entries: []const u32,
+    opts: Options,
+) -> Unsup!Generated needs sema.Load => generate_entries(p, entries, true, opts)
 
-generate_entries :: fn(p: ^Prog, entries: []const u32, select: bool, opts: Options) -> Unsup!Generated needs sema.Load {
+generate_entries :: fn(
+    p: ^Prog,
+    entries: []const u32,
+    select: bool,
+    opts: Options,
+) -> Unsup!Generated needs sema.Load {
     g := Gen(
         prog: p,
         ty: ctypes(p.s, p.target, opts.safe),
@@ -254,8 +262,12 @@ generate_entries :: fn(p: ^Prog, entries: []const u32, select: bool, opts: Optio
     exports := try g.gen_exports();
     // A freestanding program has no `main`: its exports start it (§3.7.1).
     freestanding := p.target.os is "Freestanding";
-    if freestanding { exports = str.format("{}{}{}", g.gen_start(), exports, try g.gen_trap_hook()) }
-    if p.target.os is "Wasi" and p.s.exports.len > 0 { exports = str.format("{}{}", g.gen_start(), exports) }
+    if freestanding {
+        exports = str.format("{}{}{}", g.gen_start(), exports, try g.gen_trap_hook())
+    }
+    if p.target.os is "Wasi" and p.s.exports.len > 0 {
+        exports = str.format("{}{}", g.gen_start(), exports)
+    }
     main: string = if freestanding => "" else try g.gen_main(entries, select);
     checks := str.format("GM_API int gm_checks = {};\n", if opts.checks => 1 else 0);
     head := list(u8);
@@ -268,11 +280,16 @@ generate_entries :: fn(p: ^Prog, entries: []const u32, select: bool, opts: Optio
     head.extend(guard(names, g.ty.mirror_text()));
     head.extend(guard(names, g.ty.view_defs()));
     // The gdb pretty printers are embedded in the executable.
-    gdb: string = if opts.debug_info and opts.gdb_printers.len > 0 => gdb_script_section(opts.gdb_printers) else "";
+    gdb: string =
+        if opts.debug_info and opts.gdb_printers.len > 0 => gdb_script_section(opts.gdb_printers)
+        else "";
     data := list(u8);
     data.extend(g.ty.descriptors());
     for id in g.loc_files {
-        data.write("static const char {}[] = {};\n", g.src_name(id), c_string(g.prog.s.l.sm.file(id).path))
+        data.write(
+            "static const char {}[] = {};\n",
+            g.src_name(id), c_string(g.prog.s.l.sm.file(id).path),
+        )
     }
     data.extend(g.static_defs.items);
     frames := guard(names, g.frames.items);
@@ -295,19 +312,37 @@ generate_entries :: fn(p: ^Prog, entries: []const u32, select: bool, opts: Optio
     out.extend(g.bodies.items);
     // The text of the program's string literals is data, not code: a program that writes C
     // (this compiler) holds names such as `_Float16` and `gm_with_go(` without using them.
-    code_has :: fn(needle: string) -> bool => str.contains(out[0..data_lo], needle) or str.contains(out[data_hi..], needle);
+    code_has :: fn(needle: string) -> bool =>
+        str.contains(out[0..data_lo], needle) or str.contains(out[data_hi..], needle);
     if not p.target.f16 and code_has("_Float16") {
-        return !unsupported(source.DUMMY, "`f16` needs a C compiler with `_Float16`, which this target's compiler lacks")
+        return !unsupported(
+            source.DUMMY,
+            "`f16` needs a C compiler with `_Float16`, which this target's compiler lacks",
+        )
     }
-    if freestanding and code_has("gm_with_go(") and p.target.arch not in ("X86_64", "Aarch64", "S390x", "Arm", "Riscv32", "Riscv64") {
-        return !Unsup(message: str.format("fibers (`with … on`) need a context switch, which the runtime has only for x86-64, AArch64, s390x, Arm and RISC-V; this freestanding target ({}) has none", p.target.arch), span: source.DUMMY)
+    if freestanding
+        and code_has("gm_with_go(")
+        and p.target.arch not in ("X86_64", "Aarch64", "S390x", "Arm", "Riscv32", "Riscv64")
+    {
+        return !Unsup(
+            message: str.format(
+                "fibers (`with … on`) need a context switch, which the runtime has only for x86-64, AArch64, s390x, Arm and RISC-V; this freestanding target ({}) has none",
+                p.target.arch,
+            ),
+            span: source.DUMMY,
+        )
     }
     // A program that switches fibers runs its entry under the runtime's fiber support.
     fibers := code_has("gm_with_go(");
     run_main := if fibers => "gm_run_main_fibers" else "gm_run_main";
-    main_text: string = if main.len is 0 => "" else str.format("#define GM_RUN_MAIN {}\n{}", run_main, main);
+    main_text: string =
+        if main.len is 0 => "" else str.format("#define GM_RUN_MAIN {}\n{}", run_main, main);
     if p.target.os is "Wasi" and exports.len > 0 {
-        exports = str.format("#define GM_RUN_EXPORT {}\n{}", if fibers => "gm_run_export_fibers" else "gm_run_export", exports)
+        exports = str.format(
+            "#define GM_RUN_EXPORT {}\n{}",
+            if fibers => "gm_run_export_fibers" else "gm_run_export",
+            exports,
+        )
     }
     out.extend(exports);
     out.extend(main_text);
@@ -316,7 +351,10 @@ generate_entries :: fn(p: ^Prog, entries: []const u32, select: bool, opts: Optio
     // A split by file prunes the types (with `-g`, the debugger views too) and frames of
     // each unit.
     split_support: string = SUPPORT;
-    split_types: string = str.format("{}{}{}{}", g.ty.blob_typedefs(), consts.types, g.ty.mirror_text(), g.ty.view_defs());
+    split_types: string = str.format(
+        "{}{}{}{}",
+        g.ty.blob_typedefs(), consts.types, g.ty.mirror_text(), g.ty.view_defs(),
+    );
     split_frames: string = g.frames.items;
     parts := Parts(
         head: str.format("{}{}", head.items, frames),
@@ -333,7 +371,14 @@ generate_entries :: fn(p: ^Prog, entries: []const u32, select: bool, opts: Optio
         // function (see `split`), so the tail starts with one of its own.
         tail: str.format("{}{}{}{}", reset, consts.init, exports, main_text),
     );
-    Generated(code: out.items, parts: parts, libs: g.libs.items, freestanding: freestanding, trap_hook: freestanding and p.s.trap_hook is not null, safe_statics: g.safe_statics.len)
+    Generated(
+        code: out.items,
+        parts: parts,
+        libs: g.libs.items,
+        freestanding: freestanding,
+        trap_hook: freestanding and p.s.trap_hook is not null,
+        safe_statics: g.safe_statics.len,
+    )
 }
 
 // ---------------------------------------------------------------------------------
@@ -413,7 +458,9 @@ owner_of :: fn(g: ^Gen, f: u32) -> Owner needs Alloc {
     span := g.prog.func(root).span;
     if span is source.DUMMY { return NO_OWNER }
     group: u32 = 0;
-    if g.prog.s.fns[root].instance is not null { group = 1 + (hash64(g.fn_key(root)) % INSTANCE_GROUPS).wrap(u32) }
+    if g.prog.s.fns[root].instance is not null {
+        group = 1 + (hash64(g.fn_key(root)) % INSTANCE_GROUPS).wrap(u32)
+    }
     Owner(file: span.file, group: group)
 }
 
@@ -451,7 +498,9 @@ owned :: fn(g: ^Gen) -> []Owned needs Alloc {
         pieces[i].push(string(g.bodies[m.at..end]))
     }
     out := list(Owned);
-    for i, p in enumerate(paths.items) { out.push(Owned(owner: p, text: string(str.join(pieces[i].items, "")))) }
+    for i, p in enumerate(paths.items) {
+        out.push(Owned(owner: p, text: string(str.join(pieces[i].items, ""))))
+    }
     out.items
 }
 
@@ -520,18 +569,36 @@ template_table :: fn(g: ^Gen, t: ^const tir.TemplateTable) -> string needs Alloc
     specs := list(string);
     for i in 0..t.specs.len {
         index.push(str.format("{}u", t.index[i]));
-        specs.push(if tir.is_default_spec(&t.specs[i]) => "NULL" else str.format("&{}", spec_literal(t.specs[i])))
+        specs.push(
+            if tir.is_default_spec(&t.specs[i]) => "NULL"
+            else str.format("&{}", spec_literal(t.specs[i])),
+        )
     }
     n := t.specs.len;
-    text := str.format("{}|{}|{}", str.join(pieces.items, ", "), str.join(index.items, ", "), str.join(specs.items, ", "));
+    text := str.format(
+        "{}|{}|{}",
+        str.join(pieces.items, ", "), str.join(index.items, ", "), str.join(specs.items, ", "),
+    );
     if name? = g.tables.get(text) { return name }
     name := content_name("gm_tpl", text);
     g.tables.put(text, name);
-    g.static_defs.write("static const gm_tmpl_piece {}_p[] = {{{}}};\n", name, str.join(pieces.items, ", "));
+    g.static_defs.write("static const gm_tmpl_piece {}_p[] = {{{}}};\n", name, str.join(
+        pieces.items,
+        ", ",
+    ));
     if n > 0 {
-        g.static_defs.write("static const uint32_t {}_i[] = {{{}}};\n", name, str.join(index.items, ", "));
-        g.static_defs.write("static const gm_spec *const {}_s[] = {{{}}};\n", name, str.join(specs.items, ", "));
-        g.static_defs.write("static const gm_tmpl {} = {{{}u, {}_p, {}_i, {}_s}};\n", name, n, name, name, name)
+        g.static_defs.write("static const uint32_t {}_i[] = {{{}}};\n", name, str.join(
+            index.items,
+            ", ",
+        ));
+        g.static_defs.write("static const gm_spec *const {}_s[] = {{{}}};\n", name, str.join(
+            specs.items,
+            ", ",
+        ));
+        g.static_defs.write(
+            "static const gm_tmpl {} = {{{}u, {}_p, {}_i, {}_s}};\n",
+            name, n, name, name, name,
+        )
     } else {
         g.static_defs.write("static const gm_tmpl {} = {{0u, {}_p, NULL, NULL}};\n", name, name)
     }
@@ -548,7 +615,8 @@ src_loc :: fn(g: ^Gen, span: source.Span) -> string needs Alloc {
 }
 
 /// The name of the static string holding the path of source file `file`.
-src_name :: fn(g: ^const Gen, file: u32) -> string needs Alloc => content_name("gm_src", g.prog.s.l.sm.file(file).path)
+src_name :: fn(g: ^const Gen, file: u32) -> string needs Alloc =>
+    content_name("gm_src", g.prog.s.l.sm.file(file).path)
 
 /// A `#line` directive for the start of `span`, with debug information on and the span in a
 /// file on disk.
@@ -581,7 +649,10 @@ spec_handler_table :: fn(g: ^Gen, h: u32, s: u32) -> string needs Alloc {
         for c in g.prog.handler_lit(h).clauses {
             names.push(str.format("(void *){}", g.queue_spec(c, s)))
         }
-        g.handler_tables.write("static void *const {}[] = {{{}}};\n", name, str.join(names.items, ", "))
+        g.handler_tables.write("static void *const {}[] = {{{}}};\n", name, str.join(
+            names.items,
+            ", ",
+        ))
     }
     name
 }
@@ -595,7 +666,10 @@ handler_table :: fn(g: ^Gen, h: u32) -> string needs Alloc {
             g.queue(c);
             names.push(str.format("(void *){}", g.fn_name(c)))
         }
-        g.handler_tables.write("static void *const {}[] = {{{}}};\n", g.handler_name(h), str.join(names.items, ", "))
+        g.handler_tables.write(
+            "static void *const {}[] = {{{}}};\n",
+            g.handler_name(h), str.join(names.items, ", "),
+        )
     }
     g.handler_name(h)
 }
@@ -625,7 +699,8 @@ spec_decl_table :: fn(g: ^Gen, d: u32, s: u32) -> Unsup!string needs Alloc {
 emit_decl_table :: fn(g: ^Gen, d: u32, table_name: string, suffix: string, spec: ?u32) needs Alloc {
     names := list(string);
     for k, c in enumerate(g.prog.handler_decl(d).clauses) {
-        callee := if s? = spec => g.queue_spec(c, s) else {
+        callee := if s? = spec => g.queue_spec(c, s)
+        else {
             g.queue(c);
             g.fn_name(c)
         };
@@ -637,7 +712,8 @@ emit_decl_table :: fn(g: ^Gen, d: u32, table_name: string, suffix: string, spec:
         params := list(string);
         params.extend([3]string("void *env", "gm_node *cx", "gm_node *inst")[..]);
         // `self` is passed by address when large, and `env` is that address.
-        self_arg: string = if g.ty.by_ref(ptys[0]) => "env" else str.format("GM_LD({}, env)", self_ty);
+        self_arg: string =
+            if g.ty.by_ref(ptys[0]) => "env" else str.format("GM_LD({}, env)", self_ty);
         args := list(string);
         args.extend([4]string("NULL", "cx", "inst", self_arg)[..]);
         for i in 1..ptys.len {
@@ -654,10 +730,16 @@ emit_decl_table :: fn(g: ^Gen, d: u32, table_name: string, suffix: string, spec:
             ret_kw = ""
         }
         g.protos.write("static {} {}({});\n", ret, name, str.join(params.items, ", "));
-        g.bodies.write("static {} {}({}) {{ {}{}({}); }}\n", ret, name, str.join(params.items, ", "), ret_kw, callee, str.join(args.items, ", "));
+        g.bodies.write(
+            "static {} {}({}) {{ {}{}({}); }}\n",
+            ret, name, str.join(params.items, ", "), ret_kw, callee, str.join(args.items, ", "),
+        );
         names.push(str.format("(void *){}", name))
     }
-    g.handler_tables.write("static void *const {}[] = {{{}}};\n", table_name, str.join(names.items, ", "))
+    g.handler_tables.write("static void *const {}[] = {{{}}};\n", table_name, str.join(
+        names.items,
+        ", ",
+    ))
 }
 
 /// Exported functions (§19.4): external C-ABI wrappers under their symbols.
@@ -691,10 +773,13 @@ gen_exports :: fn(g: ^Gen) -> Unsup!string needs sema.Load {
                 args.push(a)
             } else {
                 // The function takes mirrors itself (it has the plain convention).
-                args.push(if g.ty.mirror(t) is not null => a else str.format("({}){}", g.ty.cty(t), a))
+                args.push(
+                    if g.ty.mirror(t) is not null => a else str.format("({}){}", g.ty.cty(t), a),
+                )
             }
         }
-        target_fn := if g.opts.safe => g.safe_c_callback_wrapper(f) or g.fn_name(f) else g.addr_name(f);
+        target_fn :=
+            if g.opts.safe => g.safe_c_callback_wrapper(f) or g.fn_name(f) else g.addr_name(f);
         call := str.format("{}({})", target_fn, str.join(args.items, ", "));
         param_text: string = if params.len is 0 => "void" else str.join(params.items, ", ");
         // A freestanding program has no `main`, and a WASI module's host may call an
@@ -704,17 +789,30 @@ gen_exports :: fn(g: ^Gen) -> Unsup!string needs sema.Load {
         value := "";
         if not g.ty.is_unit(def.ret) {
             ret = try g.c_abi_type(def.ret, def.span);
-            value = if g.opts.safe or g.ty.mirror(def.ret) is not null => call else str.format("({}){}", ret, call)
+            value =
+                if g.opts.safe or g.ty.mirror(def.ret) is not null => call
+                else str.format("({}){}", ret, call)
         }
-        body: string = if value.len is 0 => str.format("{}{};", start, call) else str.format("{}return {};", start, value);
+        body: string =
+            if value.len is 0 => str.format("{}{};", start, call)
+            else str.format("{}return {};", start, value);
         if wasi {
             result := str.format("gm_xr{}", k);
             if value.len is 0 {
-                out.write("static int gm_xt{}(gm_node *cx) {{ (void)cx; {}; return 0; }}\n", k, call);
+                out.write(
+                    "static int gm_xt{}(gm_node *cx) {{ (void)cx; {}; return 0; }}\n",
+                    k, call,
+                );
                 body = str.format("{}{}GM_RUN_EXPORT(gm_xt{});", start, stores.items, k)
             } else {
-                out.write("static {} {};\nstatic int gm_xt{}(gm_node *cx) {{ (void)cx; {} = {}; return 0; }}\n", ret, result, k, result, value);
-                body = str.format("{}{}GM_RUN_EXPORT(gm_xt{}); return {};", start, stores.items, k, result)
+                out.write(
+                    "static {} {};\nstatic int gm_xt{}(gm_node *cx) {{ (void)cx; {} = {}; return 0; }}\n",
+                    ret, result, k, result, value,
+                );
+                body = str.format(
+                    "{}{}GM_RUN_EXPORT(gm_xt{}); return {};",
+                    start, stores.items, k, result,
+                )
             }
         }
         cc := conv_attr(def.win64);
@@ -765,7 +863,10 @@ gen_main :: fn(g: ^Gen, entries: []const u32, select: bool) -> Unsup!string need
         eff := e or continue;
         r := EffectRef(eff: eff, args: empty_slice(types.GenericArg));
         id := g.effect_id(&r);
-        s.write("    static gm_node amb{}; amb{} = (gm_node){{.eff = {}, .kind = GM_NATIVE, .next = cx}}; cx = &amb{};\n", k, k, id, k)
+        s.write(
+            "    static gm_node amb{}; amb{} = (gm_node){{.eff = {}, .kind = GM_NATIVE, .next = cx}}; cx = &amb{};\n",
+            k, k, id, k,
+        )
     }
     if select {
         s.write("    switch (which) {{\n{}        default: return 2;\n    }}\n", calls.items)
@@ -810,7 +911,10 @@ gen_entry :: fn(g: ^Gen, entry: u32, n: usize) -> Unsup!string needs sema.Load {
             }
             if g.opts.safe {
                 view: string = if g.ty.safe_sb(ret) {
-                    str.format("gm_sview_at((gm_sview){{r.b, r.c, {}}}, {})", g.ty.safe_sb_words(ret), offs[1])
+                    str.format(
+                        "gm_sview_at((gm_sview){{r.b, r.c, {}}}, {})",
+                        g.ty.safe_sb_words(ret), offs[1],
+                    )
                 } else {
                     str.format("(gm_sview){{(const uint8_t *)&r + {}, NULL, 0}}", offs[1])
                 };
@@ -821,7 +925,10 @@ gen_entry :: fn(g: ^Gen, entry: u32, n: usize) -> Unsup!string needs sema.Load {
             s.extend("        gm_buf_push(&b, \"\\n\", 1);\n        gm_flush();\n");
             s.extend("        gm_write_err(b.data, b.len);\n        return 1;\n    }\n");
             if g.ty.is_integer(ok) {
-                s.write("    gm_flush();\n    return (uint8_t)GM_LD({}, (uint8_t *)&r + {});\n", g.ty.cty(ok), offs[1])
+                s.write(
+                    "    gm_flush();\n    return (uint8_t)GM_LD({}, (uint8_t *)&r + {});\n",
+                    g.ty.cty(ok), offs[1],
+                )
             } else {
                 s.extend("    gm_flush();\n    return 0;\n")
             }
@@ -882,11 +989,16 @@ foreign_decl :: fn(g: ^Gen, f: u32) -> Unsup!() needs Alloc {
     } else {
         try g.c_abi_type(def.ret, def.span)
     };
-    g.protos.write("extern {}{} {}({}) __asm__(GM_SYM({}));\n", conv_attr(def.win64), ret, g.fn_name(f), str.join(params.items, ", "), c_string(link_name))
+    g.protos.write(
+        "extern {}{} {}({}) __asm__(GM_SYM({}));\n",
+        conv_attr(def.win64), ret, g.fn_name(f), str.join(params.items, ", "), c_string(link_name),
+    )
 }
 
 /// The C type passed across the C ABI for `t`.
-c_abi_type :: fn(g: ^Gen, t: Ty, span: source.Span) -> Unsup!string needs Alloc => match g.ty.repr(t) {
+c_abi_type :: fn(g: ^Gen, t: Ty, span: source.Span) -> Unsup!string needs Alloc => match g.ty.repr(
+    t,
+) {
     .Bool => "_Bool",
     .Ptr => "void *",
     .Int(_) => .Float(_) => g.ty.cty(t),

@@ -24,7 +24,13 @@ LcPlace :: enum {
 /// The place `pl`, and its alignment, reached with the registers in `scratch` (given back
 /// by the caller after the access). With `regs`, a word of the frame's storage at a
 /// multiple of 8 is its register; without, it stays bytes of the storage (`At`).
-lc_place :: fn(c: ^Lc, pl: lir.Place, span: source.Span, scratch: ^List(u32), regs: bool) -> struct { where: LcPlace, align: u64 } needs Alloc {
+lc_place :: fn(
+    c: ^Lc,
+    pl: lir.Place,
+    span: source.Span,
+    scratch: ^List(u32),
+    regs: bool,
+) -> struct { where: LcPlace, align: u64 } needs Alloc {
     m := c.m;
     // The type at the place so far, and whether a packed struct was entered since the
     // last dereference (its fields may be unaligned).
@@ -52,7 +58,9 @@ lc_place :: fn(c: ^Lc, pl: lir.Place, span: source.Span, scratch: ^List(u32), re
                 // A local with memory of its own in its frame: reached through its address.
                 if us(outer) < m.infos.len {
                     if oi? = m.infos[us(outer)] {
-                        if usize(l) < oi.addressed.len and oi.addressed[l] { where = .Mem(c.lc_base(where, span, scratch), 0) }
+                        if usize(l) < oi.addressed.len and oi.addressed[l] {
+                            where = .Mem(c.lc_base(where, span, scratch), 0)
+                        }
                     }
                 }
             }
@@ -199,13 +207,22 @@ lc_base :: fn(c: ^Lc, w: LcPlace, span: source.Span, scratch: ^List(u32)) -> u32
 }
 
 /// Reads the word of `size` bytes aligned to `align` at place `w` into register `r`.
-lc_read :: fn(c: ^Lc, r: u32, w: LcPlace, size: u32, align: u32, t: Ty, span: source.Span) needs Alloc {
+lc_read :: fn(
+    c: ^Lc,
+    r: u32,
+    w: LcPlace,
+    size: u32,
+    align: u32,
+    t: Ty,
+    span: source.Span,
+) needs Alloc {
     match w {
         .Reg(x) => if x is not r { c.lc_emit(.Mov(r, x)) }
         .At(at) => c.lc_emit(.LocalAt(r, at, size)),
         .AtD(at, d) => c.lc_emit(.LocalAtD(r, at, d, size)),
         .Local(l, off) => c.lc_emit(.Local(r, l, off.to(u32), size)),
-        .Upvar(levels, l, rel) => c.lc_emit(.UpvarAt(r, levels, l, rel.to(u32), size, align, c.lc_node(t, span))),
+        .Upvar(levels, l, rel) =>
+            c.lc_emit(.UpvarAt(r, levels, l, rel.to(u32), size, align, c.lc_node(t, span))),
         .UpvarD(levels, l, rel, d) => {
             if c.m.word_locals {
                 c.lc_emit(.Const(r, 0));
@@ -232,7 +249,15 @@ lc_load :: fn(c: ^Lc, r: u32, pl: lir.Place, t: Ty, span: source.Span) needs All
 }
 
 /// Reads the `size` bytes `off` bytes into place `pl` (a flag or a tag) into register `r`.
-lc_load_at :: fn(c: ^Lc, r: u32, pl: lir.Place, off: u64, size: u64, t: Ty, span: source.Span) needs Alloc {
+lc_load_at :: fn(
+    c: ^Lc,
+    r: u32,
+    pl: lir.Place,
+    off: u64,
+    size: u64,
+    t: Ty,
+    span: source.Span,
+) needs Alloc {
     scratch := list(u32);
     w := c.lc_place(pl, span, &scratch, false);
     align: u64 = if off is 0 => w.align.min(size) else 1;
@@ -259,9 +284,26 @@ lc_store :: fn(c: ^Lc, pl: lir.Place, v: lir.Value, span: source.Span) needs All
         .At(at) => c.lc_emit(.SetLocalAt(at, size, rv)),
         .AtD(at, d) => c.lc_emit(.SetLocalAtD(at, d, size, rv)),
         .Local(l, off) => c.lc_emit(.SetLocal(l, off.to(u32), size, rv, c.lc_node(t, span))),
-        .Upvar(levels, l, rel) => c.lc_emit(.SetUpvarAt(levels, l, rel.to(u32), size, w.align.to(u32), rv, c.lc_node(t, span))),
-        .UpvarD(levels, l, rel, d) => c.lc_emit(.UpvarPut(levels, l, rel.to(u32), d, size, arg_at(c.lc_word_bytes(rv, u64(size))), c.lc_node(t, span))),
-        .Mem(b, off) => c.lc_emit(.Store(b, off.to(u32), size, w.align.to(u32), rv, c.lc_node(t, span))),
+        .Upvar(levels, l, rel) => c.lc_emit(.SetUpvarAt(
+            levels,
+            l,
+            rel.to(u32),
+            size,
+            w.align.to(u32),
+            rv,
+            c.lc_node(t, span),
+        )),
+        .UpvarD(levels, l, rel, d) => c.lc_emit(.UpvarPut(
+            levels,
+            l,
+            rel.to(u32),
+            d,
+            size,
+            arg_at(c.lc_word_bytes(rv, u64(size))),
+            c.lc_node(t, span),
+        )),
+        .Mem(b, off) =>
+            c.lc_emit(.Store(b, off.to(u32), size, w.align.to(u32), rv, c.lc_node(t, span))),
     }
     for x in scratch { c.lc_give(x) }
 }
@@ -269,7 +311,11 @@ lc_store :: fn(c: ^Lc, pl: lir.Place, v: lir.Value, span: source.Span) needs All
 /// For a word `t` at element `i` of the sequence a temporary points to (`*%p+[i]`, an
 /// element whose index is not checked or was proven): the registers of the pointer and
 /// the index, for one `StepLd` or `StepSt`.
-lc_step :: fn(c: ^Lc, pl: lir.Place, t: Ty) -> ?struct { p: u32, i: u32, esz: u64, size: u32, align: u32 } needs Alloc {
+lc_step :: fn(
+    c: ^Lc,
+    pl: lir.Place,
+    t: Ty,
+) -> ?struct { p: u32, i: u32, esz: u64, size: u32, align: u32 } needs Alloc {
     .Deref(pt) = pl.base else return null;
     if pl.proj.len is not 1 { return null }
     .Step(si, esz) = pl.proj[0] else return null;
@@ -314,7 +360,8 @@ lc_put :: fn(c: ^Lc, pl: lir.Place, src: u32, size: u64, span: source.Span) need
         .Reg(x) => c.lc_emit(.SlotW(x, src, n)),
         .At(a) => c.lc_emit(.CopySlot(a, src, n)),
         .AtD(a, d) => c.lc_emit(.SlotPutD(a, d, src, n)),
-        .Upvar(levels, l, rel) => c.lc_emit(.UpvarPut(levels, l, rel.to(u32), NO_REG, n, src, node)),
+        .Upvar(levels, l, rel) =>
+            c.lc_emit(.UpvarPut(levels, l, rel.to(u32), NO_REG, n, src, node)),
         .UpvarD(levels, l, rel, d) => c.lc_emit(.UpvarPut(levels, l, rel.to(u32), d, n, src, node)),
         .Mem(b, off) => c.lc_emit(.MemPut(b, off.to(u32), src, n, w.align.to(u32), node)),
         .Local(_) => {
@@ -341,7 +388,14 @@ lc_addr :: fn(c: ^Lc, r: u32, pl: lir.Place, span: source.Span) needs Alloc {
             c.lc_emit(.UpvarAddr(r, levels, l, c.lc_node(c.m.s.tys.usize_ty(), span)));
             if rel is not 0 { c.lc_emit(.AddK(r, rel)) }
         }
-        _ => c.lc_gen(.Fail("internal error: the address of a local without memory"), empty_slice(Arg), .None, c.m.s.tys.unit(), span, false),
+        _ => c.lc_gen(
+            .Fail("internal error: the address of a local without memory"),
+            empty_slice(Arg),
+            .None,
+            c.m.s.tys.unit(),
+            span,
+            false,
+        ),
     }
     for x in scratch { c.lc_give(x) }
 }
@@ -354,7 +408,8 @@ lc_addr :: fn(c: ^Lc, r: u32, pl: lir.Place, span: source.Span) needs Alloc {
 
 /// The bits of LIR's constant word `bits` of type `t` as a register holds them: its bytes as
 /// `rd_word` reads them (a signed integer is not sign-extended).
-word_bits :: fn(m: ^Machine, t: Ty, bits: u64) -> u64 needs Alloc => bits & mask64((8 * m.size(t)).min(64).wrap(u32))
+word_bits :: fn(m: ^Machine, t: Ty, bits: u64) -> u64 needs Alloc =>
+    bits & mask64((8 * m.size(t)).min(64).wrap(u32))
 
 /// The bits of an unspecified word of type `t` (`---`): `0xAA` bytes in Debug builds, else
 /// zero.

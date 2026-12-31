@@ -55,7 +55,11 @@ write_coff :: fn(o: ^Object) -> List(u8) needs Alloc {
     if arm => o.write_unwind_a64() else o.write_unwind();
     // The data without a name that a relocation names.
     used := make_fill(o.syms.len, false);
-    for s in o.secs { for r in s.relocs { if not r.section { used[r.sym] = true } } }
+    for s in o.secs {
+        for r in s.relocs {
+            if not r.section { used[r.sym] = true }
+        }
+    }
     // A symbol for each section, then those of the program. Long names are in a table.
     symtab := list(u8);
     strings := list(u8);
@@ -85,7 +89,9 @@ write_coff :: fn(o: ^Object) -> List(u8) needs Alloc {
         symtab.push(class);
         symtab.push(0)
     };
-    for k, s in enumerate(o.secs) { symbol(if k < COFF_SECTIONS.len => COFF_SECTIONS[k].0 else s.name, 0, k.to(u32), false, 3) }
+    for k, s in enumerate(o.secs) {
+        symbol(if k < COFF_SECTIONS.len => COFF_SECTIONS[k].0 else s.name, 0, k.to(u32), false, 3)
+    }
     count := o.secs.len.to(u32);
     index := make_fill(o.syms.len, NONE);
     for global in (false, true) {
@@ -94,7 +100,13 @@ write_coff :: fn(o: ^Object) -> List(u8) needs Alloc {
             if x.global is not global { continue }
             plain := x.name.len is 0 or (not global and p.section is not TEXT);
             if plain and not used[s] { continue }
-            symbol(if plain => "$d" else x.name, if p.section is NONE => 0 else p.at, p.section, p.section is TEXT, if global => 2 else 3);
+            symbol(
+                if plain => "$d" else x.name,
+                if p.section is NONE => 0 else p.at,
+                p.section,
+                p.section is TEXT,
+                if global => 2 else 3,
+            );
             index[s] = count;
             count += 1
         }
@@ -109,7 +121,9 @@ write_coff :: fn(o: ^Object) -> List(u8) needs Alloc {
     put_int(&out, 0, 4);
     at := u64(20 + 40 * o.secs.len);
     for k, s in enumerate(o.secs) {
-        (name, flags) := if k < COFF_SECTIONS.len => COFF_SECTIONS[k] else (s.name, if s.name in (".pdata", ".xdata") => u32(0x4000_0040) else 0x4200_0040);
+        (name, flags) :=
+            if k < COFF_SECTIONS.len => COFF_SECTIONS[k]
+            else (s.name, if s.name in (".pdata", ".xdata") => u32(0x4000_0040) else 0x4200_0040);
         n := s.relocs.len;
         put_name(&out, name, true);
         put_int(&out, 0, 8);
@@ -122,7 +136,15 @@ write_coff :: fn(o: ^Object) -> List(u8) needs Alloc {
         many := n >= 0xffff;
         put_int(&out, if many => 0xffff else u64(n), 2);
         put_int(&out, 0, 2);
-        put_int(&out, u64(flags | (@ctz(s.align.min(8192)).to(u32) + 1) << 20 | (if many => 0x0100_0000 else 0)), 4);
+        put_int(
+            &out,
+            u64(
+                flags
+                    | (@ctz(s.align.min(8192)).to(u32) + 1) << 20
+                    | (if many => 0x0100_0000 else 0),
+            ),
+            4,
+        );
         at += u64(n + (if many => 1 else 0)) * 10
     }
     for k in 0..o.secs.len {
@@ -133,7 +155,9 @@ write_coff :: fn(o: ^Object) -> List(u8) needs Alloc {
             old: u32 = 0;
             for j in 0..4 { old |= u32(s.bytes[at_ + j]) << u32(j.to(u32) * 8) }
             v := coff_place(&r, old);
-            for j in 0..coff_reloc(r.kind, o.arch).1 { s.bytes[at_ + j] = (v >> u64(8 * j)).wrap(u8) }
+            for j in 0..coff_reloc(r.kind, o.arch).1 {
+                s.bytes[at_ + j] = (v >> u64(8 * j)).wrap(u8)
+            }
         }
         out.extend(s.bytes.items);
         if s.relocs.len >= 0xffff {
@@ -174,14 +198,18 @@ write_unwind :: fn(o: ^Object) needs Alloc {
                 codes.push(op | info << 4)
             };
             if u.reg is NOREG {
-                if u.n <= 128 { put(2, (u.n / 8 - 1).to(u8)) } else if u.n < 8 * 0x1_0000 {
+                if u.n <= 128 {
+                    put(2, (u.n / 8 - 1).to(u8))
+                } else if u.n < 8 * 0x1_0000 {
                     put(1, 0);
                     put_int(&codes, (u.n / 8).to(u64), 2)
                 } else {
                     put(1, 1);
                     put_int(&codes, u.n.to(u64), 4)
                 }
-            } else if not is_xmm(u.reg) { put(0, u.reg) } else if u.n < 16 * 0x1_0000 {
+            } else if not is_xmm(u.reg) {
+                put(0, u.reg)
+            } else if u.n < 16 * 0x1_0000 {
                 put(8, u.reg - FLOAT0);
                 put_int(&codes, (u.n / 16).to(u64), 2)
             } else {
@@ -190,7 +218,9 @@ write_unwind :: fn(o: ^Object) needs Alloc {
             }
         }
         info := list(u8);
-        for x in (u8(1), c.unwinds[c.unwinds.len - 1].at.to(u8), (codes.len / 2).to(u8), u8(0)) { info.push(x) }
+        for x in (u8(1), c.unwinds[c.unwinds.len - 1].at.to(u8), (codes.len / 2).to(u8), u8(0)) {
+            info.push(x)
+        }
         info.extend(codes.items);
         pad_to(&info, 4);
         at := known.get(info.items) or {
@@ -201,7 +231,13 @@ write_unwind :: fn(o: ^Object) needs Alloc {
         };
         from := o.places[c.sym].at;
         for (sec, x) in ((TEXT, from), (TEXT, from + u64(c.bytes.len)), (xsec, at)) {
-            pdata.relocs.push(ObjReloc(at: u64(pdata.bytes.len), kind: .Rva, sym: sec, section: true, addend: x.to(i64)));
+            pdata.relocs.push(ObjReloc(
+                at: u64(pdata.bytes.len),
+                kind: .Rva,
+                sym: sec,
+                section: true,
+                addend: x.to(i64),
+            ));
             put_int(&pdata.bytes, 0, 4)
         }
     }
@@ -221,15 +257,30 @@ write_unwind_a64 :: fn(o: ^Object) needs Alloc {
         base := o.places[c.sym].at;
         size := c.bytes.len.to(u32);
         // One entry, for the code from `from` up to `to`.
-        entry :: fn(from, to: u32, codes: ^const List(u8), exits: []const u32, exit_code: usize) needs Alloc {
+        entry :: fn(
+            from, to: u32,
+            codes: ^const List(u8),
+            exits: []const u32,
+            exit_code: usize,
+        ) needs Alloc {
             for (sec, x) in ((TEXT, base + u64(from)), (xsec, u64(xdata.bytes.len))) {
-                pdata.relocs.push(ObjReloc(at: u64(pdata.bytes.len), kind: .Rva, sym: sec, section: true, addend: x.to(i64)));
+                pdata.relocs.push(ObjReloc(
+                    at: u64(pdata.bytes.len),
+                    kind: .Rva,
+                    sym: sec,
+                    section: true,
+                    addend: x.to(i64),
+                ));
                 put_int(&pdata.bytes, 0, 4)
             }
             words := (codes.len + 3) / 4;
             insist(words < 256 and exits.len < 0x1_0000);
             short := words < 32 and exits.len < 32;
-            put_int(&xdata.bytes, u64((to - from) / 4) | (if short => u64(exits.len) << 22 | u64(words) << 27 else 0), 4);
+            put_int(
+                &xdata.bytes,
+                u64((to - from) / 4) | (if short => u64(exits.len) << 22 | u64(words) << 27 else 0),
+                4,
+            );
             if not short { put_int(&xdata.bytes, u64(exits.len) | u64(words) << 16, 4) }
             for x in exits { put_int(&xdata.bytes, u64((x - from) / 4) | u64(exit_code) << 22, 4) }
             xdata.bytes.extend(codes.items);
@@ -264,12 +315,20 @@ write_unwind_a64 :: fn(o: ^Object) needs Alloc {
             // `end_c`: what follows is in place where this code starts.
             codes := list(u8);
             codes.push(0xe5);
-            if x.1 < 0 { unwind_code(&Unwind(at: 0, reg: FP, n: 16, two: true), &codes) } else {
+            if x.1 < 0 {
+                unwind_code(&Unwind(at: 0, reg: FP, n: 16, two: true), &codes)
+            } else {
                 unwind_code(&Unwind(at: 0, reg: LR, n: x.1), &codes);
                 unwind_codes(c.unwinds.items, true, &codes)
             }
             if x.1 < 0 { codes.push(0xe4) }
-            entry(x.0, if j + 1 < c.fails.len => c.fails[j + 1].0 else size, &codes, empty_slice(u32), 0)
+            entry(
+                x.0,
+                if j + 1 < c.fails.len => c.fails[j + 1].0 else size,
+                &codes,
+                empty_slice(u32),
+                0,
+            )
         }
     }
     o.secs.push(pdata);
@@ -311,5 +370,6 @@ unwind_code :: fn(u: ^const Unwind, out: ^List(u8)) needs Alloc {
     at := (u.n / 8).to(u32);
     if u.reg is FP { return out.push(if u.two => 0x80 | (at - 1).to(u8) else 0xe1) }
     insist(at < 64);
-    if is_xmm(u.reg) => two((if u.two => 0xd800 else 0xdc00) | u32(num(u.reg) - 8) << 6 | at) else two((if u.two => 0xc800 else 0xd000) | u32(u.reg - 19) << 6 | at)
+    if is_xmm(u.reg) => two((if u.two => 0xd800 else 0xdc00) | u32(num(u.reg) - 8) << 6 | at)
+    else two((if u.two => 0xc800 else 0xd000) | u32(u.reg - 19) << 6 | at)
 }

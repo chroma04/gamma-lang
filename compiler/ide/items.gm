@@ -132,7 +132,11 @@ type_lit :: fn(w: ^Walker, e: ^const ast.Expr, out: ^List(DocSymbol)) needs Allo
     }
 }
 
-struct_members :: fn(w: ^Walker, members: []const ast.StructMember, out: ^List(DocSymbol)) needs Alloc {
+struct_members :: fn(
+    w: ^Walker,
+    members: []const ast.StructMember,
+    out: ^List(DocSymbol),
+) needs Alloc {
     for i in 0..members.len {
         match members[i] {
             .Field(f) => {
@@ -161,7 +165,11 @@ struct_members :: fn(w: ^Walker, members: []const ast.StructMember, out: ^List(D
     }
 }
 
-union_members :: fn(w: ^Walker, members: []const ast.UnionMember, out: ^List(DocSymbol)) needs Alloc {
+union_members :: fn(
+    w: ^Walker,
+    members: []const ast.UnionMember,
+    out: ^List(DocSymbol),
+) needs Alloc {
     for i in 0..members.len {
         match members[i] {
             .Variant(v) => {
@@ -242,7 +250,12 @@ item :: fn(w: ^Walker, it: ^const ast.Item, out: ^List(DocSymbol)) needs Alloc {
     }
 }
 
-top_binding :: fn(w: ^Walker, it: ^const ast.Item, b: ^const ast.Binding, out: ^List(DocSymbol)) needs Alloc {
+top_binding :: fn(
+    w: ^Walker,
+    it: ^const ast.Item,
+    b: ^const ast.Binding,
+    out: ^List(DocSymbol),
+) needs Alloc {
     if t? = b.ty { w.expr(t) }
     if b.names.len is not 1 {
         w.expr(b.init);

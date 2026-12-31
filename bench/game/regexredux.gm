@@ -10,6 +10,7 @@ regex :: import "std/regex"
 thread :: import "std/thread"
 
 VARIANTS :: [_]string(
+    // fmt: grid 1
     "agggtaaa|tttaccct",
     "[cgt]gggtaaa|tttaccc[acg]",
     "a[act]ggtaaa|tttacc[agt]t",
@@ -29,7 +30,8 @@ SUBSTITUTIONS :: [_](string, string)(
     ("\\|[^|][^|]*\\|", "-"),
 )
 
-compile :: fn(pattern: string) -> regex.Regex needs Alloc => regex.compile(pattern) or trap("bad pattern")
+compile :: fn(pattern: string) -> regex.Regex needs Alloc =>
+    regex.compile(pattern) or trap("bad pattern")
 
 /// One count: the matches of `pattern` in `seq`.
 Count :: struct {

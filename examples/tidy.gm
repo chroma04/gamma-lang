@@ -114,7 +114,11 @@ read_rules :: fn(table: []toml.Entry, base: Rules, suffix: ?^string) -> Problem!
             } else {
                 return !Problem(at: e.at, message: "`suffix` must be a string")
             }
-            "override" => if suffix is null { true } else { return !Problem(at: e.at, message: "unknown setting") }
+            "override" => if suffix is null {
+                true
+            } else {
+                return !Problem(at: e.at, message: "unknown setting")
+            }
             _ => return !Problem(at: e.at, message: "unknown setting"),
         };
         if not good { return !Problem(at: e.at, message: "this setting must be `true` or `false`") }
@@ -127,12 +131,22 @@ read_config :: fn(root: toml.Value) -> Problem!Config needs Alloc {
     table := root.as_table()?;
     c := Config(base: try read_rules(table, Rules(), null), overrides: list(Override));
     if e? = root.entry("override") {
-        sections := e.value.as_array() or return !Problem(at: e.at, message: "`override` must be an array of tables (`[[override]]`)");
+        sections := e.value.as_array()
+            or return !Problem(
+                at: e.at,
+                message: "`override` must be an array of tables (`[[override]]`)",
+            );
         for s in sections {
-            fields := s.as_table() or return !Problem(at: e.at, message: "`override` must be an array of tables (`[[override]]`)");
+            fields := s.as_table()
+                or return !Problem(
+                    at: e.at,
+                    message: "`override` must be an array of tables (`[[override]]`)",
+                );
             suffix := "";
             rules := try read_rules(fields, c.base, &suffix);
-            if suffix.len is 0 { return !Problem(at: e.at, message: "an `[[override]]` needs a `suffix`") }
+            if suffix.len is 0 {
+                return !Problem(at: e.at, message: "an `[[override]]` needs a `suffix`")
+            }
             c.overrides.push(Override(suffix: suffix, rules: rules))
         }
     }
@@ -174,11 +188,7 @@ rule_entries :: fn(r: Rules, out: ^List(toml.Entry)) needs Alloc {
 width :: fn(line: string, tab: i64) -> i64 {
     w: i64 = 0;
     for c in line {
-        if c is '\t' {
-            w += tab - w % tab
-        } else if c & 0xC0 is not 0x80 {
-            w += 1
-        }
+        if c is '\t' { w += tab - w % tab } else if c & 0xC0 is not 0x80 { w += 1 }
     }
     w
 }
@@ -194,7 +204,10 @@ check :: fn(name, text: string, r: Rules) -> usize needs Out {
             print("{}:{}: line too long ({} > {} columns)\n", name, number, w, r.max_line);
             found += 1
         }
-        if r.trailing_space and line.len > 0 and (line[line.len - 1] is ' ' or line[line.len - 1] is '\t') {
+        if r.trailing_space
+            and line.len > 0
+            and (line[line.len - 1] is ' ' or line[line.len - 1] is '\t')
+        {
             print("{}:{}: trailing blanks\n", name, number);
             found += 1
         }
@@ -334,7 +347,10 @@ test "line checks" {
     cap := io.Capture(buf: out[..]);
     n := with &cap { check("f", "\tab  \nok\nlast", Rules(max_line: 5, tabs: false)) };
     expect_eq(n, 4);
-    expect_eq(cap.text(), "f:1: line too long (8 > 5 columns)\nf:1: trailing blanks\nf:1: tab in indentation\nf:3: no line feed at the end\n");
+    expect_eq(
+        cap.text(),
+        "f:1: line too long (8 > 5 columns)\nf:1: trailing blanks\nf:1: tab in indentation\nf:3: no line feed at the end\n",
+    );
     expect_eq(width("a\tb", 4), 5);
     expect_eq(width("héllo", 4), 5)
 }

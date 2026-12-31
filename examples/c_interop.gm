@@ -55,7 +55,11 @@ main :: fn() needs Out + Sys {
     greeting := c"hello from C land";
     print("strlen: {}\n", libc.strlen(greeting));
     print("to_string: {}\n", to_string(greeting));
-    print("strcmp: {} {} {}\n", sign(libc.strcmp(c"apple", c"banana")), sign(libc.strcmp(c"pear", c"pear")), sign(libc.strcmp(c"b", c"a")));
+    print(
+        "strcmp: {} {} {}\n",
+        sign(libc.strcmp(c"apple", c"banana")), sign(libc.strcmp(c"pear", c"pear")),
+        sign(libc.strcmp(c"b", c"a")),
+    );
 
     // Integers and structs by value.
     print("abs: {}\n", libc.abs(-42));

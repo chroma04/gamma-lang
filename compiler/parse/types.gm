@@ -29,10 +29,19 @@ parse_type :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 /// side of `!` is not an unparenthesized optional (§5.13).
 check_optional_error :: fn(p: ^Parser, err: ^const ast.Expr, ok: ^const ast.Expr) needs Alloc {
     if err.kind is not .OptionalType(_) { return }
-    d := diag.error(err.span.to(ok.span), "an optional error type needs parentheses: `?(E!T)` is an optional result, `(?E)!T` a result whose error is optional");
+    d := diag.error(
+        err.span.to(ok.span),
+        "an optional error type needs parentheses: `?(E!T)` is an optional result, `(?E)!T` a result whose error is optional",
+    );
     edits := list(diag.Edit);
-    edits.push(diag.Edit(span: source.Span(file: err.span.file, lo: err.span.lo, hi: err.span.lo), text: "("));
-    edits.push(diag.Edit(span: source.Span(file: err.span.file, lo: err.span.hi, hi: err.span.hi), text: ")"));
+    edits.push(diag.Edit(
+        span: source.Span(file: err.span.file, lo: err.span.lo, hi: err.span.lo),
+        text: "(",
+    ));
+    edits.push(diag.Edit(
+        span: source.Span(file: err.span.file, lo: err.span.hi, hi: err.span.hi),
+        text: ")",
+    ));
     d.add_fix_edits("write `(?E)!T`, its meaning before parentheses were required", edits.items);
     p.report_diag(d)
 }
@@ -67,7 +76,7 @@ parse_type_name :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
             e = p.mk_expr(.Field(base: box(e), name: name), p.span_from(start))
         } else if p.at(.LParen) {
             args := try p.parse_call_args();
-            e = p.mk_expr(.Call(callee: box(e), args: args.args, trailing_comma: args.trailing_comma), p.span_from(start))
+            e = p.mk_expr(.Call(callee: box(e), args: args), p.span_from(start))
         } else {
             break
         }
@@ -119,7 +128,10 @@ parse_type_prefix :: fn(p: ^Parser, mode: Mode) -> Abort!ast.Expr needs Alloc {
         _ = p.bump();
         _ = p.bump();
         elem := try p.parse_type_operand(mode);
-        return p.mk_expr(.ArrayType(ast.ArrayTypeExpr(len: null, elem: box(elem))), p.span_from(start))
+        return p.mk_expr(
+            .ArrayType(ast.ArrayTypeExpr(len: null, elem: box(elem))),
+            p.span_from(start),
+        )
     }
     length := box(try p.parse_expr_in(Restr()));
     if p.at(.Comma) {
@@ -160,10 +172,19 @@ parse_attrs :: fn(p: ^Parser) -> Abort![]ast.Attribute needs Alloc {
     while .Attribute(sym) = p.kind() {
         t := p.bump();
         // The tree marks an untagged union with `#c_union`, which is not written.
-        if sym is "c_union" { p.report(t.span, "an untagged union is written `union { … }`, without an attribute (§5.11.1)") }
+        if sym is "c_union" {
+            p.report(
+                t.span,
+                "an untagged union is written `union { … }`, without an attribute (§5.11.1)",
+            )
+        }
         args: ?[]ast.Expr = null;
         if p.at(.LParen) { args = try p.parse_attr_args() }
-        attrs.push(ast.Attribute(name: ast.Ident(name: sym, span: t.span), args: args, span: p.span_from(t.span.lo)))
+        attrs.push(ast.Attribute(
+            name: ast.Ident(name: sym, span: t.span),
+            args: args,
+            span: p.span_from(t.span.lo),
+        ))
     }
     attrs.items
 }
@@ -193,7 +214,13 @@ parse_fn_sig :: fn(p: ^Parser, is_foreign: bool) -> Abort!ast.FnSig needs Alloc 
     ret: ?^ast.Expr = null;
     if p.eat(.Arrow) { ret = box(try p.parse_type()) }
     effects := try p.parse_needs_opt(is_foreign);
-    ast.FnSig(params: params.params, variadic: params.variadic, ret: ret, effects: effects, span: p.span_from(start))
+    ast.FnSig(
+        params: params.params,
+        variadic: params.variadic,
+        ret: ret,
+        effects: effects,
+        span: p.span_from(start),
+    )
 }
 
 /// A function signature that is a type: `fn(A, B) -> R needs E`. That of a foreign
@@ -223,7 +250,9 @@ parse_fn_expr :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
         return p.mk_expr(.FnType(new(sig)), p.span_from(start))
     }
     for param in sig.params {
-        if param.names.len is 0 { p.report(param.span, "function literal parameters must be named") }
+        if param.names.len is 0 {
+            p.report(param.span, "function literal parameters must be named")
+        }
     }
     // A function body is a function of its own: no label outside it is in scope.
     saved := p.labels;
@@ -305,13 +334,23 @@ parse_param_group :: fn(p: ^Parser) -> Abort!ast.Param needs Alloc {
         if not (p.nth_is(k, .Comma) and p.nth_is_name(k + 1)) { break }
         k += 1
     }
-    named := names_found > 0 and p.nth(k) in (.Punct(.Colon), .Punct(.ColonColon), .Punct(.Comma), .Punct(.RParen), .Punct(.Assign));
+    named := names_found > 0
+        and p.nth(k) in (
+            .Punct(.Colon), .Punct(.ColonColon), .Punct(.Comma), .Punct(.RParen), .Punct(.Assign),
+        );
     if marked and not (named and p.nth_is(k, .Colon)) {
         return !p.expected("a typed parameter after `const`, like `const N: usize`")
     }
     if not named {
         ty := box(try p.parse_type());
-        return ast.Param(names: empty_slice(ast.Ident), comptime: false, rest: false, ty: ty, default: null, span: p.span_from(start))
+        return ast.Param(
+            names: empty_slice(ast.Ident),
+            comptime: false,
+            rest: false,
+            ty: ty,
+            default: null,
+            span: p.span_from(start),
+        )
     }
     names := list(ast.Ident);
     for i in 0..names_found {
@@ -336,16 +375,39 @@ parse_param_group :: fn(p: ^Parser) -> Abort!ast.Param needs Alloc {
     }
     default: ?^ast.Expr = null;
     if p.eat(.Assign) { default = box(try p.parse_expr()) }
-    ast.Param(names: names.items, comptime: comptime, rest: rest, ty: ty, default: default, span: p.span_from(start))
+    ast.Param(
+        names: names.items,
+        comptime: comptime,
+        rest: rest,
+        ty: ty,
+        default: default,
+        span: p.span_from(start),
+    )
 }
 
 /// `N :: usize` in a parameter list: a compile-time value parameter is `const N: usize`
 /// (§16.5); `x :: e` binds `x` to the value `e`, which a parameter's type is not.
-report_colon_param :: fn(p: ^Parser, names: []const ast.Ident, colons: source.Span, marked: bool) needs Alloc {
-    d := diag.error(colons, "a compile-time value parameter is written `const N: T`, not `N :: T` (§16.5)");
+report_colon_param :: fn(
+    p: ^Parser,
+    names: []const ast.Ident,
+    colons: source.Span,
+    marked: bool,
+) needs Alloc {
+    d := diag.error(
+        colons,
+        "a compile-time value parameter is written `const N: T`, not `N :: T` (§16.5)",
+    );
     edits := list(diag.Edit);
-    if not marked { edits.push(diag.Edit(span: source.Span(file: colons.file, lo: names[0].span.lo, hi: names[0].span.lo), text: "const ")) }
-    edits.push(diag.Edit(span: source.Span(file: colons.file, lo: names[names.len - 1].span.hi, hi: colons.hi), text: ":"));
+    if not marked {
+        edits.push(diag.Edit(
+            span: source.Span(file: colons.file, lo: names[0].span.lo, hi: names[0].span.lo),
+            text: "const ",
+        ))
+    }
+    edits.push(diag.Edit(
+        span: source.Span(file: colons.file, lo: names[names.len - 1].span.hi, hi: colons.hi),
+        text: ":",
+    ));
     d.add_fix_edits("write `const N: T`", edits.items);
     p.report_diag(d)
 }
@@ -359,11 +421,17 @@ parse_needs_opt :: fn(p: ^Parser, is_foreign: bool) -> Abort!?[]ast.Expr needs A
         at := p.span();
         _ = p.bump();
         if not is_foreign {
-            return !p.fail(at, "`needs not` is only for foreign functions (§19.2); a Gamma function without `needs` already needs nothing")
+            return !p.fail(
+                at,
+                "`needs not` is only for foreign functions (§19.2); a Gamma function without `needs` already needs nothing",
+            )
         }
         // The next declaration may follow: `name :: fn…`.
         if p.kind() is .Ident(_) and not p.nth_is(1, .ColonColon) {
-            return !p.fail(p.span(), "`needs not` ends the signature: it means the empty effect set, not \"everything but\" (§19.2)")
+            return !p.fail(
+                p.span(),
+                "`needs not` ends the signature: it means the empty effect set, not \"everything but\" (§19.2)",
+            )
         }
         return empty_slice(ast.Expr)
     }

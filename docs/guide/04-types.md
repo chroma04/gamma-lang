@@ -10,14 +10,14 @@ Gamma's data types will be familiar to a C programmer, with a few deliberate dif
 
 ```gamma
 arrays_demo :: fn() needs Out {
-    v := [_]i32(1, 2, 3);              // [_] lets the compiler count: [3]i32
+    v := [_]i32(1, 2, 3); // [_] lets the compiler count: [3]i32
     w := [_]i32(10, 20, 30);
-    sum := [3]i32(v[0] + w[0], v[1] + w[1], v[2] + w[2]);  // arrays have no arithmetic: [11, 22, 33]
+    sum := [3]i32(v[0] + w[0], v[1] + w[1], v[2] + w[2]); // arrays have no arithmetic: [11, 22, 33]
     zeros := [8]u8(..0);
-    copy := v;                         // a copy, not an alias
-    copy[0] = 99;                      // v[0] is still 1
+    copy := v;    // a copy, not an alias
+    copy[0] = 99; // v[0] is still 1
     print("{} {}\n", sum, zeros.len);
-    print("{}\n", copy is v)                // false: `is` compares arrays element by element
+    print("{}\n", copy is v) // false: `is` compares arrays element by element
 }
 ```
 
@@ -39,10 +39,10 @@ F4 :: #simd [4]f32
 vectors_demo :: fn() needs Out {
     a := F4(1, 2, 3, 4);
     b := F4(..2.5);
-    print("{}\n", a * b);                         // [2.5, 5, 7.5, 10]
-    big := a.lanes_gt(b);                          // a mask: [false, false, true, true]
-    print("{} {}\n", big.count(), big.select(a, b));  // 2 [2.5, 2.5, 3, 4]
-    print("{}\n", (a * a).reduce_sum())           // 30
+    print("{}\n", a * b);                            // [2.5, 5, 7.5, 10]
+    big := a.lanes_gt(b);                            // a mask: [false, false, true, true]
+    print("{} {}\n", big.count(), big.select(a, b)); // 2 [2.5, 2.5, 3, 4]
+    print("{}\n", (a * a).reduce_sum())              // 30
 }
 ```
 
@@ -66,9 +66,9 @@ lerp :: fn(a, b: Vec3, t: f32) -> Vec3 => a + (b - a) * t
 math_vec_demo :: fn() needs Out {
     ray := Vec3(1, -1, 0);
     up := Vec3(0, 1, 0);
-    print("{}\n", reflect(ray, up));               // [1, 1, 0]
-    print("{}\n", lerp(Vec3(..0), ray, 0.5));  // [0.5, -0.5, 0]
-    print("{} {}\n", ray.norm(), ray.cross(up))     // 1.4142135 [-0, 0, 1]
+    print("{}\n", reflect(ray, up));            // [1, 1, 0]
+    print("{}\n", lerp(Vec3(..0), ray, 0.5));   // [0.5, -0.5, 0]
+    print("{} {}\n", ray.norm(), ray.cross(up)) // 1.4142135 [-0, 0, 1]
 }
 ```
 
@@ -118,13 +118,13 @@ step :: fn(ps: Particles, dt: f32) {
 
 soa_demo :: fn() needs Alloc + Out {
     still := Particle(pos: V2(..0), vel: V2(1, 2), alive: false);
-    ps := Particles.make_fill(3, still);   // one block, one column per field
+    ps := Particles.make_fill(3, still); // one block, one column per field
     defer ps.free();
     ps[0].alive = true;
     ps[2].alive = true;
     step(ps, 0.5);
-    print("{}\n", ps.pos);                 // [[0.5, 1], [0, 0], [0.5, 1]]
-    print("{}\n", ps[2]);                  // Particle(pos: [0.5, 1], vel: [1, 2], alive: true)
+    print("{}\n", ps.pos); // [[0.5, 1], [0, 0], [0.5, 1]]
+    print("{}\n", ps[2]);  // Particle(pos: [0.5, 1], vel: [1, 2], alive: true)
     return
 }
 ```
@@ -159,9 +159,9 @@ That is how `std/collections/soa_list` is written: `SoaList(S)` is a growable li
 ```gamma
 slices_demo :: fn() needs Out {
     data := [_]i32(1, 2, 3, 4, 5, 6);
-    mid := data[1..4];                 // []i32 viewing 2, 3, 4
-    mid[0] = 20;                       // writes through: data[1] is now 20
-    head := data[..2];                 // open-ended bounds only appear in brackets
+    mid := data[1..4]; // []i32 viewing 2, 3, 4
+    mid[0] = 20;       // writes through: data[1] is now 20
+    head := data[..2]; // open-ended bounds only appear in brackets
     tail := data[4..];
     all := data[..];
     print("{} {} {} {}\n", mid, head, tail, all.len)
@@ -175,7 +175,7 @@ Useful methods on arrays and slices (full list in §21.3 of the [specification][
 ```gamma
 largest_two :: fn(scores: []i32) -> (i32, i32) {
     scores.sort();
-    n := scores.len;                   // traps below if there are fewer than two scores
+    n := scores.len; // traps below if there are fewer than two scores
     (scores[n - 1], scores[n - 2])
 }
 ```
@@ -187,7 +187,7 @@ A `string` is exactly a `[]const u8`: a length and a pointer to bytes, usually U
 ```gamma
 count_char :: fn(s: string, c: u8) -> usize {
     n := 0;
-    for b in bytes(s) {              // bytes(s) yields u8
+    for b in bytes(s) { // bytes(s) yields u8
         if b is c { n += 1 }
     }
     n
@@ -195,7 +195,7 @@ count_char :: fn(s: string, c: u8) -> usize {
 
 count_runes :: fn(s: string) -> usize {
     n := 0;
-    for r in runes(s) {              // runes(s) yields rune (u32), decoding UTF-8
+    for r in runes(s) { // runes(s) yields rune (u32), decoding UTF-8
         if r is not ' ' { n += 1 }
     }
     n
@@ -219,12 +219,12 @@ Tuples are anonymous, structural product types, and their elements are accessed 
 
 ```gamma
 tuples_demo :: fn() needs Out {
-    pair := (3, "three");                   // (i32, string)
-    point := (x: 1.5, y: 2.5);              // an anonymous struct; both fields default to f64
-    single := (7,);                         // a one-element tuple needs the comma
-    unit := ();                             // the empty tuple, also the type `()`
+    pair := (3, "three");      // (i32, string)
+    point := (x: 1.5, y: 2.5); // an anonymous struct; both fields default to f64
+    single := (7,);            // a one-element tuple needs the comma
+    unit := ();                // the empty tuple, also the type `()`
     print("{} {} {} {}\n", pair.0, pair.1, point.x, point.y);
-    (n, label) := pair;                       // destructure
+    (n, label) := pair; // destructure
     print("{} {}\n", n, label)
 }
 ```
@@ -254,10 +254,10 @@ Window :: struct {
 ```gamma continued
 structs_demo :: fn() needs Out {
     v := Vec2(x: 1.5, y: -2);
-    w := Window(title: "main");                   // size and open use defaults
-    w2 := Window(..w, title: "other");            // w with a different title
-    w2.open = false;                              // fields are assignable on a mutable variable
-    print("{}\n", v);                             // Vec2(x: 1.5, y: -2)
+    w := Window(title: "main");        // size and open use defaults
+    w2 := Window(..w, title: "other"); // w with a different title
+    w2.open = false;                   // fields are assignable on a mutable variable
+    print("{}\n", v);                  // Vec2(x: 1.5, y: -2)
     print("{} {}\n", w2.title, w2.open)
 }
 ```
@@ -287,7 +287,7 @@ Point :: struct { x, y: i32 }
 is_axis :: fn(p: Point) -> bool => match p {
     Point(x: 0) => true,
     Point(y: 0) => true,
-    _           => false,
+    _ => false,
 }
 ```
 
@@ -314,8 +314,8 @@ move_by :: fn(e: ^Entity, dx, dy: f32) {
 
 player_demo :: fn() {
     p := Player(base: Entity(id: 1, x: 0, y: 0), name: "ada");
-    move_by(&p, 1.5, 0);            // ^Player coerces to ^Entity for free
-    p.x += 1                        // `p.x` means `p.base.x`
+    move_by(&p, 1.5, 0); // ^Player coerces to ^Entity for free
+    p.x += 1             // `p.x` means `p.base.x`
 }
 ```
 
@@ -330,8 +330,8 @@ Ring :: struct {
 }
 
 put :: fn(r: ^Ring, x: u32) {
-    r[r.next] = x;                  // `r[i]` means `r.slots[i]`
-    r.next = (r.next + 1) % r.len   // `r.len` means `r.slots.len`
+    r[r.next] = x;                // `r[i]` means `r.slots[i]`
+    r.next = (r.next + 1) % r.len // `r.len` means `r.slots.len`
 }
 
 ring_demo :: fn() needs Out {
@@ -339,7 +339,7 @@ ring_demo :: fn() needs Out {
     r := Ring(slots: buf[..]);
     for x in 1..=4 { put(&r, x) }
     print("{} {}\n", r[..], 4 in r); // [4, 2, 3] true
-    r.sort()                        // a slice method
+    r.sort()                         // a slice method
 }
 ```
 
@@ -356,8 +356,13 @@ Shape :: enum {
     Empty,
 }
 
-Dir :: enum { N, E, S, W }                       // an enum
-Errno :: enum i32 { Ok = 0, Perm = 1, NoEnt = 2 }   // explicit tag type and values
+Dir :: enum { N, E, S, W } // an enum
+
+Errno :: enum i32 {
+    Ok = 0,
+    Perm = 1,
+    NoEnt = 2,
+} // explicit tag type and values
 ```
 
 Construct a variant with `.Name(payload)` when the enum type is known from context, or `Shape.Circle(1.0)` otherwise. A tuple payload's elements are written directly. Take values apart with `match`, `if pattern = e` or test them with `is`:
@@ -369,7 +374,7 @@ enums_demo :: fn(s: Shape) needs Out {
     if s is .Circle(_) { print("a circle\n") }
     if s is .Empty { print("nothing\n") }
     if .Rect(w, h) = box { print("{} by {}\n", w, h) }
-    print("{}\n", unit_circle)                     // .Circle(1)
+    print("{}\n", unit_circle) // .Circle(1)
 }
 
 turn_right :: fn(d: Dir) -> Dir => match d {
@@ -392,8 +397,8 @@ Rules that differ from C:
 errno_name :: fn(code: i32) -> string {
     e := ?Errno(code) or return "unknown";
     return match e {
-        .Ok    => "ok",
-        .Perm  => "permission denied",
+        .Ok => "ok",
+        .Perm => "permission denied",
         .NoEnt => "no such file",
     }
 }
@@ -408,7 +413,7 @@ NAMES :: [Dir]string(N: "north", E: "east", S: "south", W: "west")
 
 compass_demo :: fn() needs Out {
     visits := [Dir]u32(..0);
-    visits[.E] += 1;                               // `.E` is a `Dir`, from the index
+    visits[.E] += 1; // `.E` is a `Dir`, from the index
     visits[turn_right(.E)] += 2;
     for d in @variants(Dir) { print("{}: {}\n", NAMES[d], visits[d]) }
 }
@@ -444,7 +449,7 @@ swap_ints :: fn(a, b: ^i32) {
 pointers_demo :: fn() {
     x: i32 = 1;
     y: i32 = 2;
-    swap_ints(&x, &y)                 // x is 2, y is 1
+    swap_ints(&x, &y) // x is 2, y is 1
 }
 ```
 
@@ -459,7 +464,7 @@ Node :: struct {
 sum_list :: fn(head: ?^const Node) -> i32 {
     total := 0;
     cur := head;
-    while n? = cur {                  // n: ^const Node, definitely not null
+    while n? = cur { // n: ^const Node, definitely not null
         total += n.value;
         cur = n.next
     }
@@ -470,7 +475,7 @@ list_demo :: fn() -> i32 {
     c := Node(value: 3, next: null);
     b := Node(value: 2, next: &c);
     a := Node(value: 1, next: &b);
-    sum_list(&a)                      // 6
+    sum_list(&a) // 6
 }
 ```
 
@@ -479,7 +484,7 @@ A **many-pointer** `[^]T` is C's `T *` used as an array: it supports `p + n`, `p
 ```gamma
 sum_raw :: fn(p: [^]const i32, n: usize) -> i32 {
     total := 0;
-    for i in 0..n { total += p[i] }   // unchecked: you vouch for n
+    for i in 0..n { total += p[i] } // unchecked: you vouch for n
     total
 }
 ```
@@ -502,11 +507,11 @@ Because there are no implicit numeric conversions in expressions, you convert on
 
 ```gamma continued
 lossless_demo :: fn(a: u8, b: i16, flag: bool, d: Dir) {
-    w := u32(a);            // u8 -> u32
-    s := i32(b);            // i16 -> i32
-    f := f64(b);            // i16 fits in a 53-bit significand
-    n := u8(flag);          // true -> 1, false -> 0; f64(flag) works too
-    t := u8(d)              // an enum to its tag type
+    w := u32(a);   // u8 -> u32
+    s := i32(b);   // i16 -> i32
+    f := f64(b);   // i16 fits in a 53-bit significand
+    n := u8(flag); // true -> 1, false -> 0; f64(flag) works too
+    t := u8(d)     // an enum to its tag type
     // i8(a)                // error: not every u8 fits an i8
     // u32(b)               // error: a negative i16 does not fit
 }
@@ -529,14 +534,14 @@ An optional converts when its value does (`?u32(o)` with `o: ?u8`; `null` stays 
 
 ```gamma
 lossy_demo :: fn(big: u32, f: f64, g: f32) needs Out {
-    a := big.wrap(u8);                    // low 8 bits, always defined
-    b := big.checked(u8) or 255;        // 255 if it does not fit
-    c := big.sat(u8);                     // clamps to 255
-    d := f.trunc(i32);                    // 3.7 -> 3 (traps if out of range or NaN)
-    e := f.round(i32);                    // 3.7 -> 4
-    raw := g.bits(u32);                   // the IEEE bit pattern of an f32
+    a := big.wrap(u8);           // low 8 bits, always defined
+    b := big.checked(u8) or 255; // 255 if it does not fit
+    c := big.sat(u8);            // clamps to 255
+    d := f.trunc(i32);           // 3.7 -> 3 (traps if out of range or NaN)
+    e := f.round(i32);           // 3.7 -> 4
+    raw := g.bits(u32);          // the IEEE bit pattern of an f32
     print("{} {} {} {} {} {}\n", a, b, c, d, e, raw);
-    n := (big / 2).to(u16);               // traps if the value does not fit
+    n := (big / 2).to(u16); // traps if the value does not fit
     print("{}\n", n)
 }
 ```
@@ -556,7 +561,7 @@ Bytes :: []u8
 Matrix3 :: [3][3]f64
 
 alias_demo :: fn(xs: []const i32) {
-    Elem :: @type_of(xs[0]);            // a local alias: i32
+    Elem :: @type_of(xs[0]); // a local alias: i32
     total: Elem = 0;
     for x in xs { total += x }
 }
@@ -566,7 +571,10 @@ Only `struct`, `enum`, `union` and `effect` literals create new types. Effects a
 
 ```gamma
 summarize :: fn(xs: []const i32) needs Out {
-    Stats :: struct { min: i32, max: i32 };
+    Stats :: struct {
+        min: i32,
+        max: i32,
+    };
     s := Stats(min: xs[0], max: xs[0]);
     for x in xs {
         if x < s.min { s.min = x }

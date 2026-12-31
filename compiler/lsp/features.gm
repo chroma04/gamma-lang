@@ -54,12 +54,21 @@ hover :: fn(cx: ^const Ctx, file: source.FileId, off: u32) -> Value needs Alloc 
     o.value()
 }
 
-definition :: fn(cx: ^const Ctx, file: source.FileId, off: u32) -> Value needs Alloc + Env + Fs + Proc + Rand {
+definition :: fn(
+    cx: ^const Ctx,
+    file: source.FileId,
+    off: u32,
+) -> Value needs Alloc + Env + Fs + Proc + Rand {
     s := cx.a.index.definition_at(file, off) or return NULL;
     location(cx, s) or NULL
 }
 
-references :: fn(cx: ^const Ctx, file: source.FileId, off: u32, include_declaration: bool) -> Value needs Alloc + Env + Fs + Proc + Rand {
+references :: fn(
+    cx: ^const Ctx,
+    file: source.FileId,
+    off: u32,
+    include_declaration: bool,
+) -> Value needs Alloc + Env + Fs + Proc + Rand {
     def := cx.a.index.definition_at(file, off) or return array(empty_slice(Value));
     spans := cx.a.index.uses_of(def);
     out := list(Value);
@@ -181,9 +190,15 @@ members :: fn(cx: ^const Ctx, file: source.FileId, lo, hi: u32) -> ?List(Value) 
     if found is null {
         // `(a + b).`: the checker knows the expression inside the parentheses.
         t := cx.a.source_text(file);
-        if usize(lo) <= usize(hi) and usize(hi) <= t.len and is_char_boundary(t, usize(lo)) and is_char_boundary(t, usize(hi)) {
+        if usize(lo) <= usize(hi)
+            and usize(hi) <= t.len
+            and is_char_boundary(t, usize(lo))
+            and is_char_boundary(t, usize(hi))
+        {
             inner := t[lo..hi];
-            if inner.starts_with("(") and inner.ends_with(")") { found = ix.members_at(file, lo + 1, hi - 1) }
+            if inner.starts_with("(") and inner.ends_with(")") {
+                found = ix.members_at(file, lo + 1, hi - 1)
+            }
         }
     }
     items := found or return null;
@@ -284,7 +299,9 @@ call_context :: fn(t: string, off_in: usize) -> ?CallContext needs Alloc {
     start := open + 1;
     if c? = last_comma { start = c + 1 }
     seg := "";
-    if start <= off and is_char_boundary(t, start) and is_char_boundary(t, off) { seg = str.trim_start(t[start..off]) }
+    if start <= off and is_char_boundary(t, start) and is_char_boundary(t, off) {
+        seg = str.trim_start(t[start..off])
+    }
     named: ?string = null;
     if sp? = str.split_once(seg, ":") {
         n := str.trim(sp.before);
@@ -350,7 +367,9 @@ signature_help :: fn(cx: ^const Ctx, file: source.FileId, off: u32) -> Value nee
     }
     // A method call supplies the receiver and the type parameters itself.
     before_end := cc.end;
-    while before_end > 0 and (t[before_end - 1] >= 0x80 or source.is_ident_cont(t[before_end - 1])) { before_end -= 1 }
+    while before_end > 0
+        and (t[before_end - 1] >= 0x80 or source.is_ident_cont(t[before_end - 1]))
+    { before_end -= 1 }
     if before_end > 0 and t[before_end - 1] is '.' {
         kept := list(string);
         for p in params {
@@ -406,7 +425,10 @@ test "member completion finds the receiver" {
     defer a.deinit();
     with a.allocator() {
         text :: "x := foo.bar(1).ba";
-        mc := member_context(text, text.len) or { expect(false); return };
+        mc := member_context(text, text.len) or {
+            expect(false);
+            return
+        };
         expect_eq(mc.start, 5);
         expect_eq(mc.dot, 15);
         expect(member_context("a..b", 4) is null);
@@ -419,11 +441,17 @@ test "a call context counts the arguments" {
     defer a.deinit();
     with a.allocator() {
         text :: "f(a, g(b, c), d";
-        cc := call_context(text, text.len) or { expect(false); return };
+        cc := call_context(text, text.len) or {
+            expect(false);
+            return
+        };
         expect_eq(cc.end, 1);
         expect_eq(cc.active, 2);
         expect(cc.named is null);
-        named := call_context("f(x, count: ", 12) or { expect(false); return };
+        named := call_context("f(x, count: ", 12) or {
+            expect(false);
+            return
+        };
         expect_eq(named.active, 1);
         expect(named.named is "count");
         expect(call_context("f(a)", 4) is null)
@@ -434,7 +462,10 @@ test "a signature splits into its parameters" {
     a := arena.new();
     defer a.deinit();
     with a.allocator() {
-        sp := split_signature("fn(a: i32, b: fn(x: u8) -> bool) -> i32 needs Out") or { expect(false); return };
+        sp := split_signature("fn(a: i32, b: fn(x: u8) -> bool) -> i32 needs Out") or {
+            expect(false);
+            return
+        };
         expect_eq(sp.params.len, 2);
         expect(sp.params[0] is "a: i32");
         expect(sp.params[1] is "b: fn(x: u8) -> bool");

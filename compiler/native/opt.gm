@@ -94,7 +94,9 @@ simplify_once :: fn(f: ^Fn, m: ^const Module, late: bool) -> bool needs Alloc {
     for i in 0..o.rep.len { o.rep[i] = i.to(u32) }
     for b in o.dom.rpo {
         if b is not f.order[0] {
-            for p in f.blocks[b].preds { if o.goes(p, b) { o.live[b] = true } }
+            for p in f.blocks[b].preds {
+                if o.goes(p, b) { o.live[b] = true }
+            }
             if not o.live[b] { continue }
         }
         o.visit_block(b)
@@ -157,7 +159,9 @@ escaped_slots :: fn(f: ^const Fn) -> []bool needs Alloc {
     for b in f.order {
         for v in f.blocks[b].ins {
             i := &f.ins[v];
-            mark :: fn(x: u32) { if x is not NONE and f.ins[x].op is .Slot { out[f.ins[x].x] = true } };
+            mark :: fn(x: u32) {
+                if x is not NONE and f.ins[x].op is .Slot { out[f.ins[x].x] = true }
+            };
             match i.op {
                 .MemCopy => .MemZero => {}
                 .Load => if i.n is not 0 { mark(i.a) }
@@ -186,12 +190,28 @@ fits_type :: fn(f: ^const Fn, v: u32, t: Mt, depth: u32 = 0) -> bool {
         .Cmp => .Fcmp => true,
         .And => {
             if i.b is NONE and i.imm >= 0 and eval_ext(t, i.imm) is i.imm { return true }
-            if i.b is NONE { return i.imm >= 0 and t in (.U8, .U16, .U32) and depth < 6 and fits_type(f, i.a, t, depth + 1) }
+            if i.b is NONE {
+                return i.imm >= 0
+                    and t in (.U8, .U16, .U32)
+                    and depth < 6
+                    and fits_type(f, i.a, t, depth + 1)
+            }
             // The smaller of two that are not negative.
-            t in (.U8, .U16, .U32) and depth < 6 and (fits_type(f, i.a, t, depth + 1) or fits_type(f, i.b, t, depth + 1))
+            t in (.U8, .U16, .U32)
+                and depth < 6
+                and (fits_type(f, i.a, t, depth + 1) or fits_type(f, i.b, t, depth + 1))
         }
-        .Or => .Xor => depth < 6 and fits_type(f, i.a, t, depth + 1) and (if i.b is NONE => eval_ext(t, i.imm) is i.imm else fits_type(f, i.b, t, depth + 1)),
-        .Shr => i.b is NONE and ((i.imm >= 56 and t in (.U8, .U16, .U32, .S16, .S32)) or (i.imm >= 48 and t in (.U16, .U32, .S32)) or (i.imm >= 32 and t is .U32) or (depth < 6 and t in (.U8, .U16, .U32) and fits_type(f, i.a, t, depth + 1))),
+        .Or => .Xor =>
+            depth < 6
+                and fits_type(f, i.a, t, depth + 1)
+                and (if i.b is NONE => eval_ext(t, i.imm) is i.imm
+                    else fits_type(f, i.b, t, depth + 1)),
+        .Shr =>
+            i.b is NONE
+                and ((i.imm >= 56 and t in (.U8, .U16, .U32, .S16, .S32))
+                    or (i.imm >= 48 and t in (.U16, .U32, .S32))
+                    or (i.imm >= 32 and t is .U32)
+                    or (depth < 6 and t in (.U8, .U16, .U32) and fits_type(f, i.a, t, depth + 1))),
         .Sar => i.b is NONE and depth < 6 and fits_type(f, i.a, t, depth + 1),
         .RemU => .DivU => depth < 6 and t in (.U8, .U16, .U32) and fits_type(f, i.a, t, depth + 1),
         .Bsr => .Bsf => t not in (.S8, .None),
@@ -220,7 +240,10 @@ is_bool_val :: fn(f: ^const Fn, v: u32, depth: u32 = 0) -> bool {
         .Cmp => .Fcmp => true,
         .Iconst => i.imm is 0 or i.imm is 1,
         .And => .Or => .Xor => {
-            if i.b is NONE { return (i.imm is 0 or i.imm is 1) and (i.op is .And or (depth < 6 and is_bool_val(f, i.a, depth + 1))) }
+            if i.b is NONE {
+                return (i.imm is 0 or i.imm is 1)
+                    and (i.op is .And or (depth < 6 and is_bool_val(f, i.a, depth + 1)))
+            }
             depth < 6 and is_bool_val(f, i.a, depth + 1) and is_bool_val(f, i.b, depth + 1)
         }
         _ => false,
@@ -246,15 +269,23 @@ all_bools :: fn(s: ^BoolPhis, v, depth: u32) -> bool {
     i := &s.f.ins[v];
     match i.op {
         .Phi => {
-            for x in s.seen[..s.n] { if x is v { return true } }
+            for x in s.seen[..s.n] {
+                if x is v { return true }
+            }
             if s.n is s.seen.len or i.n > 8 { return false }
             s.seen[s.n] = v;
             s.n += 1;
-            for x in s.f.args_of(i) { if not s.all_bools(x, depth + 1) { return false } }
+            for x in s.f.args_of(i) {
+                if not s.all_bools(x, depth + 1) { return false }
+            }
             true
         }
         .Sel => s.all_bools(i.a, depth + 1) and s.all_bools(i.b, depth + 1),
-        .And => .Or => .Xor => is_bool_val(s.f, v) or (s.all_bools(i.a, depth + 1) and if i.b is NONE => i.imm is 0 or i.imm is 1 else s.all_bools(i.b, depth + 1)),
+        .And => .Or => .Xor =>
+            is_bool_val(s.f, v)
+                or (s.all_bools(i.a, depth + 1)
+                    and if i.b is NONE => i.imm is 0 or i.imm is 1
+                        else s.all_bools(i.b, depth + 1)),
         _ => is_bool_val(s.f, v),
     }
 }
@@ -331,7 +362,16 @@ decided :: fn(o: ^const Opt, b: u32) -> ?bool {
                     if i.op is .BrCmp and t.cc is negate_cc(i.cc) { return not yes }
                 }
                 // Not below a number, so not below a smaller one.
-                if i.op is .BrCmp and i.b is NONE and i.cc is .Ult and t.cc is .Ult and not yes and i.imm >= 0 and i.imm <= t.imm { return false }
+                if i.op is .BrCmp
+                    and i.b is NONE
+                    and i.cc is .Ult
+                    and t.cc is .Ult
+                    and not yes
+                    and i.imm >= 0
+                    and i.imm <= t.imm
+                {
+                    return false
+                }
             }
         }
         d = up
@@ -377,7 +417,9 @@ goes :: fn(o: ^const Opt, p: u32, b: u32) -> bool {
     if o.dom.num[p] >= o.dom.num[b] { return true }
     if not o.live[p] { return false }
     any := false;
-    for_each_target(o.f, terminator(o.f, p), fn(x: u32) { if x is b { any = true } });
+    for_each_target(o.f, terminator(o.f, p), fn(x: u32) {
+        if x is b { any = true }
+    });
     any
 }
 
@@ -401,7 +443,14 @@ visit_phi :: fn(o: ^Opt, v: u32, b: u32) -> bool {
             // Equal constants are one value.
             p := &f.ins[same];
             q := &f.ins[r];
-            if p.op is q.op and p.op in (.Iconst, .Fconst) and p.imm is q.imm and p.ty is q.ty and o.home[same] is o.home[r] { continue }
+            if p.op is q.op
+                and p.op in (.Iconst, .Fconst)
+                and p.imm is q.imm
+                and p.ty is q.ty
+                and o.home[same] is o.home[r]
+            {
+                continue
+            }
             return false
         }
         same = r
@@ -409,7 +458,13 @@ visit_phi :: fn(o: ^Opt, v: u32, b: u32) -> bool {
     if same is NONE { return false }
     // Where one way sets no value, the other's may not be there yet, or may be one of a later
     // round of a loop.
-    if unset and not (o.home[same] is not NONE and o.home[same] is not b and o.dom.dominates(o.home[same], b)) { return false }
+    if unset
+        and not (o.home[same] is not NONE
+            and o.home[same] is not b
+            and o.dom.dominates(o.home[same], b))
+    {
+        return false
+    }
     o.rep[v] = same;
     o.changed = true;
     true
@@ -438,7 +493,16 @@ lookup :: fn(o: ^Opt, v: u32, b: u32) -> ?u32 {
     w := o.heads[slot];
     while w is not NONE {
         j := &f.ins[w];
-        if j.op is i.op and j.ty is i.ty and j.a is i.a and j.b is i.b and j.c is i.c and j.imm is i.imm and j.cc is i.cc and (traps or j.x is i.x) and w is not v {
+        if j.op is i.op
+            and j.ty is i.ty
+            and j.a is i.a
+            and j.b is i.b
+            and j.c is i.c
+            and j.imm is i.imm
+            and j.cc is i.cc
+            and (traps or j.x is i.x)
+            and w is not v
+        {
             if o.dom.dominates(o.home[w], b) { return w }
         }
         w = o.prev[w]
@@ -452,13 +516,18 @@ lookup :: fn(o: ^Opt, v: u32, b: u32) -> ?u32 {
 /// Whether the `n` bytes at `k` may overlap the `m` bytes at `a + b * scale + imm`.
 may_alias :: fn(o: ^const Opt, k: ^const Known, a: u32, b: u32, imm: i64, m: u64) -> bool {
     f := o.f;
-    if k.a is a and k.b is NONE and b is NONE { return k.imm < imm + m.bits(i64) and imm < k.imm + mt_size(k.ty).bits(i64) }
+    if k.a is a and k.b is NONE and b is NONE {
+        return k.imm < imm + m.bits(i64) and imm < k.imm + mt_size(k.ty).bits(i64)
+    }
     if k.a is NONE or a is NONE { return true }
     x := &f.ins[k.a];
     y := &f.ins[a];
     if x.op is .Slot and y.op is .Slot {
         if x.x is not y.x { return false }
-        if k.b is NONE and b is NONE { return k.imm + x.imm < imm + y.imm + m.bits(i64) and imm + y.imm < k.imm + x.imm + mt_size(k.ty).bits(i64) }
+        if k.b is NONE and b is NONE {
+            return k.imm + x.imm < imm + y.imm + m.bits(i64)
+                and imm + y.imm < k.imm + x.imm + mt_size(k.ty).bits(i64)
+        }
         return true
     }
     if x.op is .Slot { return y.op is not .Sym and o.escaped[x.x] }
@@ -507,7 +576,12 @@ memory :: fn(o: ^Opt, v: u32, known: ^List(Known)) -> bool needs Alloc {
                 return false
             }
             for k in known {
-                if k.a is i.a and k.b is i.b and k.scale is i.scale and k.imm is i.imm and k.ty is i.ty {
+                if k.a is i.a
+                    and k.b is i.b
+                    and k.scale is i.scale
+                    and k.imm is i.imm
+                    and k.ty is i.ty
+                {
                     o.rep[v] = o.find(k.v);
                     return true
                 }
@@ -517,10 +591,21 @@ memory :: fn(o: ^Opt, v: u32, known: ^List(Known)) -> bool needs Alloc {
         .Store => {
             for k in known {
                 // What is there already.
-                if i.c is not NONE and k.v is i.c and k.a is i.a and k.b is i.b and k.scale is i.scale and k.imm is i.imm and k.ty is i.ty { return true }
+                if i.c is not NONE
+                    and k.v is i.c
+                    and k.a is i.a
+                    and k.b is i.b
+                    and k.scale is i.scale
+                    and k.imm is i.imm
+                    and k.ty is i.ty
+                {
+                    return true
+                }
             }
             o.kill(known, i.a, i.b, i.imm, mt_size(i.ty));
-            if i.c is not NONE { remember(known, Known(a: i.a, b: i.b, scale: i.scale, ty: i.ty, imm: i.imm, v: i.c)) }
+            if i.c is not NONE {
+                remember(known, Known(a: i.a, b: i.b, scale: i.scale, ty: i.ty, imm: i.imm, v: i.c))
+            }
         }
         .TlsStore => {
             // Thread-local storage is not in a slot or at a symbol's address.
@@ -548,13 +633,19 @@ load_const :: fn(m: ^const Module, sym: u32, off: i64, ty: Mt) -> ?Ins {
     if ty is .V128 {
         // Only zeros are constants that need no memory.
         if at + n > u64(d.bytes.len) { return null }
-        for x in d.bytes[at.to(usize)..(at + n).to(usize)] { if x is not 0 { return null } }
-        for r in d.relocs { if r.at < at + n and at < r.at + d.word { return null } }
+        for x in d.bytes[at.to(usize)..(at + n).to(usize)] {
+            if x is not 0 { return null }
+        }
+        for r in d.relocs {
+            if r.at < at + n and at < r.at + d.word { return null }
+        }
         return Ins(op: .Fconst, ty: ty)
     }
     if at + n > u64(d.bytes.len) { return null }
     for r in d.relocs {
-        if r.at is at and n is d.word and ty in (.I64, .U32) { return Ins(op: .Sym, x: r.sym, imm: r.addend) }
+        if r.at is at and n is d.word and ty in (.I64, .U32) {
+            return Ins(op: .Sym, x: r.sym, imm: r.addend)
+        }
         if r.at < at + n and at < r.at + d.word { return null }
     }
     x: u64 = 0;
@@ -580,8 +671,12 @@ low_lane :: fn(f: ^const Fn, v: u32) -> u32 {
 is_full :: fn(f: ^const Fn, v: u32, depth: u32 = 0) -> bool {
     i := &f.ins[v];
     if i.op is not .Vop or depth > 4 { return false }
-    if i.x in (PCMPEQB, PCMPEQB + 1, PCMPEQB + 2, PCMPGTB, PCMPGTB + 1, PCMPGTB + 2, CMPPD, CMPPS) { return true }
-    i.x in (PAND, POR, PACKSSDW, PACKSSWB, SHUFPS) and is_full(f, i.a, depth + 1) and is_full(f, i.b, depth + 1)
+    if i.x in (PCMPEQB, PCMPEQB + 1, PCMPEQB + 2, PCMPGTB, PCMPGTB + 1, PCMPGTB + 2, CMPPD, CMPPS) {
+        return true
+    }
+    i.x in (PAND, POR, PACKSSDW, PACKSSWB, SHUFPS)
+        and is_full(f, i.a, depth + 1)
+        and is_full(f, i.b, depth + 1)
 }
 
 /// The register with ones where the bytes of the mask `v` are 1, if `v` was made from it.
@@ -625,11 +720,15 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
     f := o.f;
     i := &f.ins[v];
     // Operations on scalar floats read only the first lane.
-    if i.ty is .F64 and i.op in (.Fadd, .Fsub, .Fmul, .Fdiv, .Fsqrt, .Fneg, .Fabs, .FToInt, .FToBits) {
+    if i.ty is .F64
+        and i.op in (.Fadd, .Fsub, .Fmul, .Fdiv, .Fsqrt, .Fneg, .Fabs, .FToInt, .FToBits)
+    {
         i.a = low_lane(f, i.a);
         if i.b is not NONE { i.b = low_lane(f, i.b) }
     }
-    copy :: fn(x: u32) { f.ins[v] = Ins(op: .Copy, ty: if is_float_val(&f.ins[x]) => .F64 else .I64, a: x) };
+    copy :: fn(x: u32) {
+        f.ins[v] = Ins(op: .Copy, ty: if is_float_val(&f.ins[x]) => .F64 else .I64, a: x)
+    };
     int :: fn(x: i64) { f.ins[v] = Ins(op: .Iconst, imm: x) };
     match i.op {
         .Add => .Mul => .And => .Or => .Xor => {
@@ -652,7 +751,11 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
                     f.ins[v] = r;
                     return
                 }
-                if i.a is i.b and i.op in (.And, .Or) { copy(i.a) } else if i.a is i.b and i.op is .Xor { int(0) }
+                if i.a is i.b and i.op in (.And, .Or) {
+                    copy(i.a)
+                } else if i.a is i.b and i.op is .Xor {
+                    int(0)
+                }
                 return
             }
             y := i.imm;
@@ -680,7 +783,13 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
                 }
             }
             // The low bits of an address of a function, which is aligned to `CODE_ALIGN`.
-            if not o.m.wasm and i.op is .And and x.op is .Sym and o.m.syms[x.x].kind is .Code and x.imm >= 0 and x.imm < CODE_ALIGN {
+            if not o.m.wasm
+                and i.op is .And
+                and x.op is .Sym
+                and o.m.syms[x.x].kind is .Code
+                and x.imm >= 0
+                and x.imm < CODE_ALIGN
+            {
                 if y >= 0 and y < CODE_ALIGN { return int(x.imm & y) }
                 if y < 0 and -y <= CODE_ALIGN {
                     f.ins[v] = Ins(op: .Sym, x: x.x, imm: x.imm & y);
@@ -717,7 +826,12 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
                         i.imm = m;
                         i.a = x.a
                     }
-                    if (m is 0xff and fits_type(f, i.a, .U8)) or (m is 0xffff and fits_type(f, i.a, .U16)) or (m is 1 and is_bool_val(f, i.a)) { copy(i.a) }
+                    if (m is 0xff and fits_type(f, i.a, .U8))
+                        or (m is 0xffff and fits_type(f, i.a, .U16))
+                        or (m is 1 and is_bool_val(f, i.a))
+                    {
+                        copy(i.a)
+                    }
                 }
                 .Or => if y is 0 { copy(i.a) }
                 _ => {
@@ -773,7 +887,10 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
             y := c or return;
             if y is 0 { return }
             if x? = const_of(f, i.a) {
-                int(if i.op is .DivU => (x.bits(u64) / y.bits(u64)).bits(i64) else (x.bits(u64) % y.bits(u64)).bits(i64));
+                int(
+                    if i.op is .DivU => (x.bits(u64) / y.bits(u64)).bits(i64)
+                    else (x.bits(u64) % y.bits(u64)).bits(i64),
+                );
                 return
             }
             if y > 0 and y & (y - 1) is 0 {
@@ -825,10 +942,16 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
         .Sel => {
             if x? = const_of(f, i.c) { return copy(if x is not 0 => i.a else i.b) }
             if i.a is i.b { return copy(i.a) }
-            if is_bool_val(f, i.c) and const_of(f, i.a) is 1 and const_of(f, i.b) is 0 { return copy(i.c) }
-            if is_bool_val(f, i.c) and const_of(f, i.a) is 0 and const_of(f, i.b) is 1 { return f.ins[v] = Ins(op: .Xor, a: i.c, imm: 1) }
+            if is_bool_val(f, i.c) and const_of(f, i.a) is 1 and const_of(f, i.b) is 0 {
+                return copy(i.c)
+            }
+            if is_bool_val(f, i.c) and const_of(f, i.a) is 0 and const_of(f, i.b) is 1 {
+                return f.ins[v] = Ins(op: .Xor, a: i.c, imm: 1)
+            }
             c := &f.ins[i.c];
-            if c.op is .Xor and c.b is NONE and c.imm is 1 and is_bool_phi(f, c.a) { f.ins[v] = Ins(op: .Sel, ty: i.ty, a: i.b, b: i.a, c: c.a) }
+            if c.op is .Xor and c.b is NONE and c.imm is 1 and is_bool_phi(f, c.a) {
+                f.ins[v] = Ins(op: .Sel, ty: i.ty, a: i.b, b: i.a, c: c.a)
+            }
         }
         .AddO => .SubO => .MulO => {
             if i.op is not .SubO and const_of(f, i.a) is not null and const_of(f, i.b) is null {
@@ -857,7 +980,11 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
                 y := if x.op is .Load and x.b is NONE => &f.ins[x.a] else x;
                 if y.op is not .Param { return }
                 through := if x.op is .Load => x.imm else DIRECT;
-                for k in f.known { if k.param is y.x and k.through is through and k.off is i.imm { f.ins[v] = Ins(op: .Sym, x: k.sym, imm: k.imm) } }
+                for k in f.known {
+                    if k.param is y.x and k.through is through and k.off is i.imm {
+                        f.ins[v] = Ins(op: .Sym, x: k.sym, imm: k.imm)
+                    }
+                }
             }
         }
         .Store => {
@@ -891,11 +1018,21 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
         .BitsToF => {
             x := &f.ins[i.a];
             if x.op is .FToBits and x.ty is i.ty { return copy(x.a) }
-            if x.op is .Iconst { f.ins[v] = Ins(op: .Fconst, ty: i.ty, imm: if i.ty is .F32 => x.imm & 0xffff_ffff else x.imm) }
+            if x.op is .Iconst {
+                f.ins[v] = Ins(
+                    op: .Fconst,
+                    ty: i.ty,
+                    imm: if i.ty is .F32 => x.imm & 0xffff_ffff else x.imm,
+                )
+            }
         }
         .Fneg => if f.ins[i.a].op is .Fconst {
             bits := f.ins[i.a].imm;
-            f.ins[v] = Ins(op: .Fconst, ty: i.ty, imm: if i.ty is .F32 => bits ~ 0x8000_0000 else bits ~ i64.min)
+            f.ins[v] = Ins(
+                op: .Fconst,
+                ty: i.ty,
+                imm: if i.ty is .F32 => bits ~ 0x8000_0000 else bits ~ i64.min,
+            )
         }
         .Br => {
             if x? = const_of(f, i.a) {
@@ -910,7 +1047,16 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
             }
             x := f.ins[i.a];
             if x.op in (.Cmp, .Fcmp) {
-                f.ins[v] = Ins(op: if x.op is .Cmp => .BrCmp else .BrF, ty: x.ty, cc: x.cc, a: x.a, b: x.b, imm: x.imm, x: i.x, n: i.n);
+                f.ins[v] = Ins(
+                    op: if x.op is .Cmp => .BrCmp else .BrF,
+                    ty: x.ty,
+                    cc: x.cc,
+                    a: x.a,
+                    b: x.b,
+                    imm: x.imm,
+                    x: i.x,
+                    n: i.n,
+                );
                 o.changed = true
             } else if x.op is .Xor and x.b is NONE and x.imm is 1 and is_bool_phi(f, x.a) {
                 f.ins[v] = Ins(op: .Br, a: x.a, x: i.n, n: i.x);
@@ -919,7 +1065,10 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
         }
         .Switch => {
             if x? = const_of(f, i.a) {
-                f.ins[v] = Ins(op: .Jmp, x: if x >= 0 and x < i64(i.n) => f.pool[i.x + x.to(u32)] else i.c);
+                f.ins[v] = Ins(
+                    op: .Jmp,
+                    x: if x >= 0 and x < i64(i.n) => f.pool[i.x + x.to(u32)] else i.c,
+                );
                 o.changed = true
             }
         }
@@ -936,7 +1085,9 @@ rotation :: fn(f: ^const Fn, low, high: u32) -> ?Ins {
     cut := l.op is .Ext and l.ty is .U32;
     if cut { l = &f.ins[l.a] }
     if l.op is not .Shl or l.b is not NONE or l.a is not r.a { return null }
-    if cut and l.imm + r.imm is 32 and fits_type(f, r.a, .U32) { return Ins(op: .Rotl, ty: .U32, a: r.a, imm: l.imm) }
+    if cut and l.imm + r.imm is 32 and fits_type(f, r.a, .U32) {
+        return Ins(op: .Rotl, ty: .U32, a: r.a, imm: l.imm)
+    }
     if not cut and l.imm + r.imm is 64 => Ins(op: .Rotl, a: r.a, imm: l.imm) else null
 }
 
@@ -966,7 +1117,12 @@ distinct_data :: fn(o: ^const Opt, x, y: ^const Ins) -> bool {
 fold_divisible :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
     f := o.f;
     i := f.ins[v];
-    if i.cc not in (.Eq, .Ne) or i.op is .Check or not (const_of(f, i.b) is 0 or (i.b is NONE and i.imm is 0)) { return }
+    if i.cc not in (.Eq, .Ne)
+        or i.op is .Check
+        or not (const_of(f, i.b) is 0 or (i.b is NONE and i.imm is 0))
+    {
+        return
+    }
     r := f.ins[i.a];
     if r.op is not .RemU { return }
     d := (const_of(f, r.b) or (if r.b is NONE => r.imm else 0)).bits(u64);
@@ -1012,7 +1168,9 @@ fold_cmp :: fn(o: ^Opt, v: u32) needs Alloc {
     }
     known: ?bool = null;
     if i.b is i.a and i.b is not NONE { known = i.cc in (.Eq, .Le, .Ge, .Ule, .Uge) }
-    if i.b is not NONE and i.cc in (.Eq, .Ne) and distinct_data(o, &f.ins[i.a], &f.ins[i.b]) { known = i.cc is .Ne }
+    if i.b is not NONE and i.cc in (.Eq, .Ne) and distinct_data(o, &f.ins[i.a], &f.ins[i.b]) {
+        known = i.cc is .Ne
+    }
     if i.b is NONE {
         x := &f.ins[i.a];
         if x.op is .Iconst { known = eval_cc(i.cc, x.imm, i.imm) }
@@ -1030,7 +1188,12 @@ fold_cmp :: fn(o: ^Opt, v: u32) needs Alloc {
         if i.cc is .Ugt and i.imm is 0 { i.cc = .Ne }
         if i.cc is .Ule and i.imm is 0 { i.cc = .Eq }
         // A comparison of a condition with 0 or 1.
-        if known is null and i.op is .Cmp and i.cc in (.Eq, .Ne) and (i.imm is 0 or i.imm is 1) and is_bool_val(f, i.a) {
+        if known is null
+            and i.op is .Cmp
+            and i.cc in (.Eq, .Ne)
+            and (i.imm is 0 or i.imm is 1)
+            and is_bool_val(f, i.a)
+        {
             same := (i.cc is .Ne) is (i.imm is 0);
             if same {
                 f.ins[v] = Ins(op: .Copy, a: i.a)
@@ -1083,7 +1246,10 @@ divide_const :: fn(o: ^Opt, v: u32, d: u64, out: ^List(u32), b: u32) needs Alloc
         while s < 64 and (u128(1) << u128(s)) < u128(d) { s += 1 }
         mul := ((u128(1) << u128(64 + s - 1)) + u128(d) - 1) / u128(d);
         // Exact enough with 64 bits: mul * d - 2^(63+s) <= 2^(s-1).
-        if s > 0 and mul < u128(1) << 64 and mul * u128(d) - (u128(1) << u128(63 + s)) <= u128(1) << u128(s - 1) {
+        if s > 0
+            and mul < u128(1) << 64
+            and mul * u128(d) - (u128(1) << u128(63 + s)) <= u128(1) << u128(s - 1)
+        {
             k := o.add_ins(out, b, Ins(op: .Iconst, imm: mul.wrap(u64).bits(i64)));
             q = o.add_ins(out, b, Ins(op: .MulHiU, a: x, b: k));
             if s > 1 { q = o.add_ins(out, b, Ins(op: .Shr, a: q, imm: (s - 1).bits(i64))) }
@@ -1234,7 +1400,11 @@ tidy_blocks :: fn(f: ^Fn) needs Alloc {
     to := make_fill(f.blocks.len, NONE);
     for b in f.order {
         xs := f.blocks[b].ins.items;
-        if xs.len is 1 and f.ins[xs[0]].op is .Jmp and f.ins[xs[0]].x is not b and b is not f.order[0] {
+        if xs.len is 1
+            and f.ins[xs[0]].op is .Jmp
+            and f.ins[xs[0]].x is not b
+            and b is not f.order[0]
+        {
             t := f.ins[xs[0]].x;
             if not has_phis(f, t) { to[b] = t }
         }
@@ -1271,7 +1441,13 @@ tidy_blocks :: fn(f: ^Fn) needs Alloc {
         if dead[b] { continue }
         while true {
             t := terminator(f, b)^;
-            if t.op is not .Jmp or t.x is b or t.x is f.order[0] or f.blocks[t.x].preds.len is not 1 { break }
+            if t.op is not .Jmp
+                or t.x is b
+                or t.x is f.order[0]
+                or f.blocks[t.x].preds.len is not 1
+            {
+                break
+            }
             // `t.x` has one predecessor, `b`: its phis are copies.
             s := t.x;
             xs := &f.blocks[b].ins;
@@ -1283,10 +1459,14 @@ tidy_blocks :: fn(f: ^Fn) needs Alloc {
             }
             f.blocks[s].ins.clear();
             dead[s] = true;
-            if f.blocks[s].cold and not f.blocks[b].cold and not is_return(f, b) { f.blocks[b].cold = b is not f.order[0] }
+            if f.blocks[s].cold and not f.blocks[b].cold and not is_return(f, b) {
+                f.blocks[b].cold = b is not f.order[0]
+            }
             nt := terminator(f, b)^;
             for_each_target(f, &nt, fn(x: u32) {
-                for j in 0..f.blocks[x].preds.len { if f.blocks[x].preds[j] is s { f.blocks[x].preds[j] = b } }
+                for j in 0..f.blocks[x].preds.len {
+                    if f.blocks[x].preds[j] is s { f.blocks[x].preds[j] = b }
+                }
             })
         }
     }

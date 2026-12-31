@@ -57,7 +57,9 @@ handler Env for FuzzEnv needs Sys {
 
 /// Starts the fuzzer with `entry` as the target function. Returns the exit status of
 /// the fuzzer, which is also the status of the process.
-pub run :: fn(entry: ^fn(data: [^]const u8, size: usize) -> c.c_int needs Sys) needs Alloc + Env + Sys {
+pub run :: fn(
+    entry: ^fn(data: [^]const u8, size: usize) -> c.c_int needs Sys,
+) needs Alloc + Env + Sys {
     settings = Settings(
         std: Env.var("GAMMA_STD") or "",
         core: Env.var("GAMMA_CORE"),

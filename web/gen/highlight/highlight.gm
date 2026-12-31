@@ -94,7 +94,11 @@ pub write_highlighted :: fn(out: ^List(u8), src: string) needs Alloc {
     for i, tok in enumerate(tokens) {
         lo := usize(tok.span.lo);
         hi := usize(tok.span.hi);
-        usable := lo >= pos and lo <= hi and hi <= src.len and is_char_boundary(src, lo) and is_char_boundary(src, hi);
+        usable := lo >= pos
+            and lo <= hi
+            and hi <= src.len
+            and is_char_boundary(src, lo)
+            and is_char_boundary(src, hi);
         // Unexpected spans (or `Eof`): stop here and show the rest as plain text.
         if not usable { break }
         gap(out, src[pos..lo]);
@@ -118,7 +122,9 @@ class :: fn(src: string, tokens: []const syntax.Token, i: usize) -> ?string {
     tok := tokens[i];
     match tok.kind {
         .Keyword(_) => "k",
-        .Ident(name) => if name in ("const", "on", "where", "test") or is_contextual_keyword(tokens, i, name) {
+        .Ident(name) => if name in ("const", "on", "where", "test")
+            or is_contextual_keyword(tokens, i, name)
+        {
             "k"
         } else if name[0] in 'A'..='Z' {
             "t"
@@ -143,7 +149,13 @@ is_contextual_keyword :: fn(tokens: []const syntax.Token, i: usize, name: string
     if i > 0 and tokens[i - 1].kind is .Punct(.Dot) { return false }
     match name {
         "needs" => next.kind is .Ident(_) or next.kind is .Keyword(.Not),
-        "handler" => next.kind is .Ident(_) or (next.kind is .Punct(.LParen) and (i is 0 or tokens[i - 1].kind in (.Punct(.RBrace), .Punct(.Semi), .Punct(.LBrace)))),
+        "handler" =>
+            next.kind is .Ident(_)
+                or (next.kind is .Punct(.LParen)
+                    and (i is 0
+                        or tokens[i - 1].kind in (
+                            .Punct(.RBrace), .Punct(.Semi), .Punct(.LBrace),
+                        ))),
         "foreign" => next.kind is .Str(_),
         _ => false,
     }
@@ -199,7 +211,9 @@ plain :: fn(html: string) -> string needs Alloc {
 
 test "classes" {
     with_arena(fn() {
-        h := highlight("main :: fn() needs Out {\n    x := foo(1) // hi\n    @write(\"a<b\", 'c', 2.5)\n}\n");
+        h := highlight(
+            "main :: fn() needs Out {\n    x := foo(1) // hi\n    @write(\"a<b\", 'c', 2.5)\n}\n",
+        );
         expect(str.contains(h, "<span class=\"f\">main</span>"));
         expect(str.contains(h, "<span class=\"k\">fn</span>"));
         expect(str.contains(h, "<span class=\"k\">needs</span>"));

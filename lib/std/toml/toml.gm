@@ -11,13 +11,16 @@
 //!     expect_eq(cfg.get_string("title"), "demo");
 //!     expect_eq(cfg.get_int("server.port"), 8080);
 //!     expect_eq(cfg.get("server.hosts")?.at(1)?.as_string(), "b");
-//!     timeout := cfg.get_float("server.timeout") or 2.5;    // a default
+//!     timeout := cfg.get_float("server.timeout") or 2.5; // a default
 //!     expect_eq(timeout, 2.5);
 //!
 //!     out := list(u8);
 //!     defer out.deinit();
 //!     toml.write(&out, doc.root.as_table()?);
-//!     expect_eq(string(out.items), "title = \"demo\"\n\n[server]\nport = 8080\nhosts = [\"a\", \"b\"]\n")
+//!     expect_eq(
+//!         string(out.items),
+//!         "title = \"demo\"\n\n[server]\nport = 8080\nhosts = [\"a\", \"b\"]\n",
+//!     )
 //! }
 //! ```
 //!
@@ -153,7 +156,9 @@ path_key :: fn(path: string, i: usize) -> struct { key: string, next: usize } {
         q := path[j];
         j += 1;
         while j < path.len and path[j] is not q {
-            if path[j] is '\\' and q is '"' { trap("std/toml: a key in a path cannot contain escapes; use `as_table`") }
+            if path[j] is '\\' and q is '"' {
+                trap("std/toml: a key in a path cannot contain escapes; use `as_table`")
+            }
             j += 1
         }
         if j >= path.len { trap("std/toml: malformed key path") }
@@ -215,7 +220,8 @@ pub get_float :: fn(v: Value, path: string) -> ?f64 => as_float(get(v, path) or 
 pub get_bool :: fn(v: Value, path: string) -> ?bool => as_bool(get(v, path) or return null)
 
 /// The date-time at `path` in table `v`, or `null`.
-pub get_datetime :: fn(v: Value, path: string) -> ?Datetime => as_datetime(get(v, path) or return null)
+pub get_datetime :: fn(v: Value, path: string) -> ?Datetime =>
+    as_datetime(get(v, path) or return null)
 
 /// The elements of the array at `path` in table `v`, or `null`.
 pub get_array :: fn(v: Value, path: string) -> ?[]Value => as_array(get(v, path) or return null)
@@ -284,7 +290,13 @@ pub utc :: fn(d: Datetime) -> ?time.DateTime {
     rest := secs - days * 86400;
     shifted := time.add_days(date, days);
     if shifted.year < 0 or shifted.year > 9999 { return null }
-    time.DateTime(date: shifted, hour: (rest / 3600).to(u8), minute: (rest % 3600 / 60).to(u8), second: (rest % 60).to(u8), nanosecond: c.nanosecond)
+    time.DateTime(
+        date: shifted,
+        hour: (rest / 3600).to(u8),
+        minute: (rest % 3600 / 60).to(u8),
+        second: (rest % 60).to(u8),
+        nanosecond: c.nanosecond,
+    )
 }
 
 /// Releases the document's memory. The root and everything reached from it are invalid

@@ -22,7 +22,7 @@ page_count :: fn(rows: u32) -> u32 => (rows + 24) / 25
 /// `n` squares, released with `free`.
 squares :: fn(n: u32) -> []u32 needs Alloc {
     l := list(u32);
-    errdefer l.deinit();                       // `push` may run out of memory
+    errdefer l.deinit(); // `push` may run out of memory
     for i in 0..n { l.push(i * i) }
     l.into_slice()
 }
@@ -30,7 +30,7 @@ squares :: fn(n: u32) -> []u32 needs Alloc {
 test "all rows fit on the pages" {
     testing.property(200, fn() => {
         rows := random.below(u32(1000));
-        print("rows = {}\n", rows);            // shown for the case that is reported
+        print("rows = {}\n", rows); // shown for the case that is reported
         expect(page_count(rows) * 25 >= rows)
     })
 }
@@ -80,7 +80,7 @@ testing :: import "std/testing"
 test "a list that is filled again does not allocate" {
     t := testing.tracker();
     with t.allocator() {
-        xs := list(u32);                   // grows from the tracker
+        xs := list(u32); // grows from the tracker
         defer xs.deinit();
         for i in 0..100 { xs.push(i) }
         before := t.allocations;
@@ -113,7 +113,12 @@ A pointer to a `Tracker` is an `Alloc` handler directly: `with &t { … }`.
 ### `property`
 
 ```gamma
-property :: fn(cases: usize, body: fn() needs Rand + Test + Out + Err, verbose: bool = false, loc: SourceLocation = @caller_location()) needs Alloc + Test + Out + Err
+property :: fn(
+    cases: usize,
+    body: fn() needs Rand + Test + Out + Err,
+    verbose: bool = false,
+    loc: SourceLocation = @caller_location(),
+) needs Alloc + Test + Out + Err
 ```
 
 Runs `body` on `cases` random cases, and fails the test with the smallest failing case
@@ -166,7 +171,10 @@ long as memory from it is.
 ### `fail_each_allocation`
 
 ```gamma
-fail_each_allocation :: fn(body: fn() needs Alloc + Test, loc: SourceLocation = @caller_location()) -> usize needs Alloc + Test
+fail_each_allocation :: fn(
+    body: fn() needs Alloc + Test,
+    loc: SourceLocation = @caller_location(),
+) -> usize needs Alloc + Test
 ```
 
 Runs `body` with each of its allocations failing in turn, one in each run, and then with

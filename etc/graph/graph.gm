@@ -15,7 +15,7 @@
 //!     g.add_edge(1, 3, 1.0);
 //!     sp := g.dijkstra(0);
 //!     defer sp.deinit_paths();
-//!     expect_eq(sp.dist[3], 4.0);                // 0 -> 2 -> 1 -> 3
+//!     expect_eq(sp.dist[3], 4.0); // 0 -> 2 -> 1 -> 3
 //!     path := sp.path_to(3);
 //!     defer path.deinit();
 //!     expect_eq(path.items, [_]u32(0, 2, 1, 3)[..])
@@ -30,10 +30,7 @@ hp :: import "std/collections/heap"
 math :: import "std/math"
 
 /// Whether edges have a direction.
-pub Kind :: enum {
-    Directed,
-    Undirected,
-}
+pub Kind :: enum { Directed, Undirected }
 
 /// An edge to `to` with a weight.
 pub Edge :: struct {
@@ -199,7 +196,7 @@ pub dijkstra :: fn(g: ^const Graph, source: u32) -> Paths needs Alloc {
     defer q.deinit();
     q.push(Item(dist: 0.0, node: source));
     while it? = q.pop() {
-        if it.dist > p.dist[it.node] { continue }        // a stale entry
+        if it.dist > p.dist[it.node] { continue } // a stale entry
         for e in g.adj[it.node] {
             d := it.dist + e.weight;
             if d < p.dist[e.to] {
@@ -408,7 +405,9 @@ lighter :: fn(x, y: ^const WeightedEdge) -> bool => x.w < y.w
 
 /// A minimum spanning forest of an undirected graph (Kruskal's algorithm): its edges, and
 /// their total weight.
-pub minimum_spanning_tree :: fn(g: ^const Graph) -> struct { edges: List(TreeEdge), total: f64 } needs Alloc {
+pub minimum_spanning_tree :: fn(
+    g: ^const Graph,
+) -> struct { edges: List(TreeEdge), total: f64 } needs Alloc {
     n := g.adj.len;
     all := list(WeightedEdge);
     defer all.deinit();

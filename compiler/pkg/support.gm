@@ -20,7 +20,8 @@ io_message :: fn(e: IoError) -> string => io.describe(e)
 read_message :: fn(e: IoError) -> string => io.describe(e)
 
 /// The lowercase hexadecimal digits of `bytes`.
-pub hex :: fn(bytes: []const u8) -> string needs Alloc => hex_enc.encode(bytes, make(u8, bytes.len * 2), false)
+pub hex :: fn(bytes: []const u8) -> string needs Alloc =>
+    hex_enc.encode(bytes, make(u8, bytes.len * 2), false)
 
 /// The SHA-256 of `data`, in hexadecimal.
 pub sha256_hex :: fn(data: []const u8) -> string needs Alloc {
@@ -44,13 +45,17 @@ pub is_file :: fn(p: string) -> bool needs Fs => load.is_file(p)
 
 /// The text of the file at `path`, or the message `cannot read PATH: REASON`.
 read_text :: fn(path: string) -> string!string needs Alloc + Fs {
-    data := fs.read_all(path) or e => { return !str.format("cannot read {}: {}", path, io.describe(e)) };
+    data := fs.read_all(path) or e => {
+        return !str.format("cannot read {}: {}", path, io.describe(e))
+    };
     data
 }
 
 /// Writes `text` to `path` through a temporary file, so a reader never sees half a file.
 write_atomic :: fn(path: string, text: string) -> string!() needs Alloc + Fs + Rand {
-    fs.write_atomic(path, text) or e => { return !str.format("cannot write {}: {}", path, io.describe(e)) }
+    fs.write_atomic(path, text) or e => {
+        return !str.format("cannot write {}: {}", path, io.describe(e))
+    }
 }
 
 /// A name no other process uses, for a temporary file or directory in `dir`.
@@ -86,7 +91,12 @@ pub run :: fn(argv: []const string) -> Ran needs Alloc + Proc {
         .Exited(c) => c,
         .Signaled(_) => 255,
     };
-    Ran(ok: process.success(o.status), code: code, out: string(o.out.items), err: string(o.err.items))
+    Ran(
+        ok: process.success(o.status),
+        code: code,
+        out: string(o.out.items),
+        err: string(o.err.items),
+    )
 }
 
 /// Makes `dir` and its parents, or says why not.
@@ -112,9 +122,7 @@ pub make_cache_dirs :: fn(dir: string) -> string!() needs Alloc + Env + Fs {
 /// value turns the cache off), else `$XDG_CACHE_HOME/gamma`, else `~/Library/Caches/gamma`
 /// on macOS and `~/.cache/gamma` elsewhere.
 pub cache_dir :: fn() -> ?string needs Alloc + Env {
-    if dir? = Env.var("GAMMA_CACHE_DIR") {
-        return if dir.len is 0 => null else dir
-    }
+    if dir? = Env.var("GAMMA_CACHE_DIR") { return if dir.len is 0 => null else dir }
     if dir? = Env.var("XDG_CACHE_HOME") {
         if dir.len > 0 { return join(dir, "gamma") }
     }

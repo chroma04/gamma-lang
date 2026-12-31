@@ -47,11 +47,7 @@ write_json_string :: fn(out: ^List(u8), s: string) needs Alloc {
             0x08 => out.extend("\\b"),
             0x0C => out.extend("\\f"),
             '/' => {
-                if i > 0 and s[i - 1] is '<' {
-                    out.extend("\\/")
-                } else {
-                    out.push('/')
-                }
+                if i > 0 and s[i - 1] is '<' { out.extend("\\/") } else { out.push('/') }
             }
             _ => {
                 if c < 0x20 {
@@ -86,9 +82,7 @@ to_js :: fn(examples: []const Example) -> string needs Alloc {
 }
 
 /// The reason an example list could not be built.
-pub BuildError :: enum {
-    Missing(string),
-}
+pub BuildError :: enum { Missing(string) }
 
 /// Reads the example list (a missing list means no examples) and the sources it names.
 pub build :: fn(root: string) -> BuildError!string needs Alloc + Fs {

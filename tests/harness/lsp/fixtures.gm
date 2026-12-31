@@ -41,8 +41,12 @@ expect_some :: fn(t: ^kit.T, d: []json.Value) -> kit.Fail!() needs Alloc =>
     t.check(d.len > 0, "expected diagnostics, got none")
 
 /// Fails the test unless a diagnostic in `d` has a message containing `needle`.
-expect_message :: fn(t: ^kit.T, d: []json.Value, needle: string) -> kit.Fail!() needs Alloc =>
-    t.check(any_containing(d, "message", needle), "no diagnostic mentions {}: {}", kit.quote(needle), show(json.Value.Array(d)))
+expect_message :: fn(t: ^kit.T, d: []json.Value, needle: string) -> kit.Fail!() needs Alloc => t.check(
+    any_containing(d, "message", needle),
+    "no diagnostic mentions {}: {}",
+    kit.quote(needle),
+    show(json.Value.Array(d)),
+)
 
 /// The values of the member `key` of the elements of `xs`, as the strings joined by commas.
 names_of :: fn(xs: []json.Value, key: string) -> string needs Alloc {

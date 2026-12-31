@@ -98,7 +98,9 @@ karatsuba :: fn(r: []u64, a, b: []const u64, scratch: []u64) {
 mul_into :: fn(r: []u64, a, b: []const u64, scratch: []u64) {
     if a.len is 0 or b.len is 0 { return }
     if a.len < b.len { return mul_into(r, b, a, scratch) }
-    if b.len < KARATSUBA or a.len < 2 * b.len { return karatsuba(r[0..a.len + b.len], a, b, scratch) }
+    if b.len < KARATSUBA or a.len < 2 * b.len {
+        return karatsuba(r[0..a.len + b.len], a, b, scratch)
+    }
     // r = the sum of (piece * b) * B^i over the pieces of `a`, which start at limb i.
     m := b.len;
     t := scratch[0..2 * m];

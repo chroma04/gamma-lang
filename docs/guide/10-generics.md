@@ -40,9 +40,9 @@ Calls usually omit the type arguments, because they can be **inferred** from the
 generic_demo :: fn(scores: []const i32) -> i32 {
     p: i32 = 1;
     q: i32 = 2;
-    swap_values(&p, &q);                   // T = i32, inferred from ^i32
-    swap_values(T: i32, &p, &q);           // or written, by name
-    largest(scores) or 0                 // T = i32, from the slice
+    swap_values(&p, &q);         // T = i32, inferred from ^i32
+    swap_values(T: i32, &p, &q); // or written, by name
+    largest(scores) or 0         // T = i32, from the slice
 }
 ```
 
@@ -90,13 +90,13 @@ Several constraints are separated by commas: `where Num(T), Plain(T)`.
 
 ```gamma
 sum_all :: fn(T: type, xs: []const T) -> T where Num(T) {
-    total: T = 0;                  // an untyped literal at T: granted by Num
+    total: T = 0; // an untyped literal at T: granted by Num
     for x in xs { total += x }
     total
 }
 
 first_or :: fn(T: type, xs: []const T, fallback: T) -> T {
-    xs.first() or fallback           // needs no constraint: it only copies
+    xs.first() or fallback // needs no constraint: it only copies
 }
 ```
 
@@ -116,7 +116,7 @@ count_if :: fn(T: type, xs: []const T, pred: fn(T) -> bool) -> usize {
 }
 
 passing :: fn(scores: []const u32, cutoff: u32) -> usize {
-    count_if(scores, fn(s) => s >= cutoff)            // captures `cutoff`
+    count_if(scores, fn(s) => s >= cutoff) // captures `cutoff`
 }
 ```
 
@@ -130,11 +130,11 @@ Person :: struct {
 }
 
 sort_people :: fn(people: []Person) {
-    people.sort_by_key(fn(p) => (p.last, p.first))     // K = (string, string)
+    people.sort_by_key(fn(p) => (p.last, p.first)) // K = (string, string)
 }
 
 oldest_first :: fn(people: []Person) {
-    people.sort_by(fn(a, b) => a.age > b.age)          // a, b are ^const Person
+    people.sort_by(fn(a, b) => a.age > b.age) // a, b are ^const Person
 }
 ```
 
@@ -165,10 +165,10 @@ pop :: fn(T: type, const N: usize, s: ^Stack(T, N)) -> ?T {
 
 stack_demo :: fn() needs Out {
     st := stack(i32, 4);
-    _ = st.push(10);               // method syntax: push(&st, 10)
+    _ = st.push(10); // method syntax: push(&st, 10)
     _ = st.push(20);
     while v? = st.pop() {
-        print("{}\n", v)           // 20, then 10
+        print("{}\n", v) // 20, then 10
     }
 }
 ```
@@ -214,7 +214,7 @@ Either :: enum(L, R: type) {
 }
 
 describe :: fn(e: Either(i32, string)) -> string => match e {
-    .Left(n)  => if n < 0 { "negative" } else { "number" }
+    .Left(n) => if n < 0 { "negative" } else { "number" }
     .Right(s) => s,
 }
 ```
@@ -304,7 +304,7 @@ pause_twice :: fn(E: effects) needs fiber.Sched(E) {
 }
 
 task :: fn(n: ^u32) needs fiber.Sched(Out) + Out {
-    pause_twice();                     // E = Out, from this function's `Sched(Out)`
+    pause_twice(); // E = Out, from this function's `Sched(Out)`
     print("{}\n", n^)
 }
 ```
@@ -368,9 +368,7 @@ SAT_RING :: Ring(i32)(zero: 0, add: add_sat, mul: mul_sat)
 
 dot :: fn(T: type, ring: Ring(T), xs, ys: []const T) -> T {
     acc := ring.zero;
-    for i in 0..xs.len {
-        acc = ring.add(acc, ring.mul(xs[i], ys[i]))
-    }
+    for i in 0..xs.len { acc = ring.add(acc, ring.mul(xs[i], ys[i])) }
     acc
 }
 

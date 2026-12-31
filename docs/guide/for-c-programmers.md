@@ -141,7 +141,7 @@ Statements are separated by `;` as in C, but a statement that ends with a block'
 
 ```gamma
 main :: fn() -> u8 needs Out + Env {
-    args := Env.args();                      // like argv: args[0] is the program
+    args := Env.args(); // like argv: args[0] is the program
     name := args.get(1) or "world";
     print("hello, {} ({} arguments)\n", name, args.len - 1);
     0
@@ -172,9 +172,9 @@ Uninitialized storage is opt-in and limited to plain data:
 
 ```gamma
 main :: fn() needs Out {
-    buf: [8]u8 = ---;                // like `uint8_t buf[8];`, but you asked for it
+    buf: [8]u8 = ---; // like `uint8_t buf[8];`, but you asked for it
     buf.fill(7);
-    zeros := [4]i32(..0);        // like `int zeros[4] = {0};`
+    zeros := [4]i32(..0); // like `int zeros[4] = {0};`
     print("{} {}\n", buf, zeros)
 }
 ```
@@ -209,7 +209,7 @@ You say what you mean:
 main :: fn() needs Out {
     small: u8 = 200;
     big: u32 = 300;
-    wide := u32(small) + big;           // lossless: u32(...) compiles only if every u8 fits
+    wide := u32(small) + big; // lossless: u32(...) compiles only if every u8 fits
     print("{}\n", wide);
     print("{} {} {}\n", big.wrap(u8), big.sat(u8), big.checked(u8));
     f := 3.7;
@@ -242,7 +242,7 @@ main :: fn() needs Out {
     print("{} {} {} {}\n", x +% 10, x +| 10, x +? 10, x +? 10 or 255);
     hash: u32 = 2166136261;
     for b in bytes("gamma") {
-        hash = (hash ~ u32(b)) *% 16777619          // FNV-1a: wrapping is the point
+        hash = (hash ~ u32(b)) *% 16777619 // FNV-1a: wrapping is the point
     }
     print("{}\n", hash)
 }
@@ -278,9 +278,9 @@ $ echo $?
 main :: fn() needs Out {
     flags: u32 = 0b1010;
     n: u32 = 3;
-    print("{}\n", flags & 1 is 0);                     // (flags & 1) is 0
-    print("{}\n", flags & (1 << n) is not 0);          // bit 3 is set
-    print("{}\n", (flags | 1) ~ 0b11);                 // 0b1011 xor 0b0011
+    print("{}\n", flags & 1 is 0);            // (flags & 1) is 0
+    print("{}\n", flags & (1 << n) is not 0); // bit 3 is set
+    print("{}\n", (flags | 1) ~ 0b11);        // 0b1011 xor 0b0011
     if flags > 5 and not (flags is 7) { print("big\n") }
 }
 ```
@@ -318,8 +318,8 @@ default:
 ```gamma
 classify :: fn(c: u8) -> u32 => match c {
     'a' => 'e' => 'i' => 'o' => 'u' => 1,
-    '0'..='9'               => 2,
-    _                       => 0,
+    '0'..='9' => 2,
+    _ => 0,
 }
 
 main :: fn() needs Out {
@@ -349,7 +349,7 @@ find :: fn(xs: []const i32, target: i32) -> ?usize {
 main :: fn() needs Out {
     data := [_]i32(4, 8, 15, 16, 23, 42);
     if i? = find(data[..], 15) {
-        print("found at {}\n", i)          // `i` is a usize, definitely present
+        print("found at {}\n", i) // `i` is a usize, definitely present
     } else {
         print("not found\n")
     }
@@ -416,7 +416,7 @@ Pair :: struct { a, b: []u8 }
 
 make_pair :: fn(n: usize) -> Pair needs Alloc {
     a := make(u8, n);
-    errdefer free(a);               // only if we fail after this point
+    errdefer free(a); // only if we fail after this point
     b := make(u8, n);
     Pair(a: a, b: b)
 }
@@ -460,7 +460,7 @@ Node :: struct {
 sum_list :: fn(head: ?^const Node) -> i32 {
     total := 0;
     cur := head;
-    while n? = cur {                   // `n` is a ^const Node, never null
+    while n? = cur { // `n` is a ^const Node, never null
         total += n.value;
         cur = n.next
     }
@@ -520,7 +520,7 @@ long sum(const int *p, size_t n) {
 ```gamma
 sum :: fn(xs: []const i32) -> i64 {
     total: i64 = 0;
-    for x in xs { total += x }          // += widens a smaller right-hand side
+    for x in xs { total += x } // += widens a smaller right-hand side
     total
 }
 
@@ -529,7 +529,7 @@ main :: fn() needs Out {
     print("{}\n", sum(data[..]));
     print("{}\n", sum(data[1..4]));
     mid := data[1..4];
-    mid[0] = 100;                       // a view: this writes through to `data`
+    mid[0] = 100; // a view: this writes through to `data`
     print("{} {}\n", data, data.get(9))
 }
 ```
@@ -551,7 +551,7 @@ In a Fast build an out-of-bounds index is undefined behavior again, as in C, bec
 ```gamma
 checksum :: fn(p: [^]const u8, n: usize) -> u32 {
     total: u32 = 0;
-    for b in p[0..n] { total = total +% u32(b) }     // checked from here on
+    for b in p[0..n] { total = total +% u32(b) } // checked from here on
     total
 }
 
@@ -607,14 +607,14 @@ Header :: struct {
 
 Config :: struct {
     name: string,
-    retries: u32 = 3,                  // defaults must be constant
+    retries: u32 = 3, // defaults must be constant
     verbose: bool = false,
 }
 
 main :: fn() needs Out {
     h := Header(magic: 0x474D4C, version: 1, flags: 0, length: 4096);
     c := Config(name: "test");
-    d := Config(..c, verbose: true);  // this value, with one field changed
+    d := Config(..c, verbose: true); // this value, with one field changed
     print("{} {} {}\n", h.length, c.retries, d.verbose);
     print("{}\n", @size_of(Header))
 }
@@ -653,9 +653,9 @@ Shape :: enum {
 }
 
 area :: fn(s: Shape) -> f32 => match s {
-    .Circle(r)  => 3.14159 * r * r,
+    .Circle(r) => 3.14159 * r * r,
     .Rect(w, h) => w * h,
-    .Empty      => 0,
+    .Empty => 0,
 }
 
 main :: fn() needs Out {
@@ -677,7 +677,11 @@ You cannot read the wrong payload, because the only way in is a pattern that nam
 An enum whose variants have no payloads is C's `enum`. The tag type and the values can be given, which is what you want for numbers that come from a protocol or from C:
 
 ```gamma
-Color :: enum u8 { Red = 1, Green = 2, Blue = 4 }
+Color :: enum u8 {
+    Red = 1,
+    Green = 2,
+    Blue = 4,
+}
 
 NAMES :: [Color]string(Red: "red", Green: "green", Blue: "blue")
 
@@ -722,7 +726,11 @@ int parse_port(const char *s, uint16_t *out) {
 ```
 
 ```gamma
-ParseError :: enum { Empty, BadDigit(usize), TooBig }
+ParseError :: enum {
+    Empty,
+    BadDigit(usize),
+    TooBig,
+}
 
 parse_port :: fn(s: string) -> ParseError!u16 {
     if s.len is 0 { return !.Empty }
@@ -737,10 +745,10 @@ parse_port :: fn(s: string) -> ParseError!u16 {
 main :: fn() needs Out {
     for text in [_]string("8080", "", "80x", "99999") {
         match parse_port(text) {
-            !.Empty        => print("empty\n"),
+            !.Empty => print("empty\n"),
             !.BadDigit(at) => print("bad digit at {}\n", at),
-            !.TooBig       => print("too big\n"),
-            port!          => print("port {}\n", port),
+            !.TooBig => print("too big\n"),
+            port! => print("port {}\n", port),
         }
     }
 }
@@ -760,9 +768,15 @@ The success value is returned as a value, not through an out-parameter; `!e` bui
 `try x` unwraps a success and otherwise returns the error from the enclosing function, running its `defer` and `errdefer` statements on the way:
 
 ```gamma
-ParseError :: enum { Empty, BadDigit(usize) }
+ParseError :: enum {
+    Empty,
+    BadDigit(usize),
+}
 
-ConfigError :: enum { Parse(ParseError), Missing }
+ConfigError :: enum {
+    Parse(ParseError),
+    Missing,
+}
 
 digits :: fn(s: string) -> ParseError!usize {
     if s.len is 0 { return !.Empty }
@@ -774,7 +788,7 @@ digits :: fn(s: string) -> ParseError!usize {
 
 count_digits :: fn(text: ?string) -> ConfigError!usize {
     s := text or return !.Missing;
-    try digits(s)                      // a ParseError becomes ConfigError.Parse
+    try digits(s) // a ParseError becomes ConfigError.Parse
 }
 
 main :: fn() -> ConfigError!() needs Out {
@@ -846,16 +860,16 @@ arena :: import "std/arena"
 fixed_buffer :: import "std/fixed_buffer"
 
 main :: fn() needs Alloc + Out {
-    a := arena.new();                    // chunks come from the current allocator
-    defer a.deinit();                    // releases everything at once
+    a := arena.new(); // chunks come from the current allocator
+    defer a.deinit(); // releases everything at once
     with a.allocator() {
-        words := list(u32);              // no deinit: the arena owns the memory
+        words := list(u32); // no deinit: the arena owns the memory
         for i in 0..1000 { words.push(i) }
         print("{}\n", words.len)
     }
 
     store: [256]u8 = ---;
-    fb := fixed_buffer.over(store[..]);  // allocates from a buffer you own
+    fb := fixed_buffer.over(store[..]); // allocates from a buffer you own
     with fb.allocator() {
         small := list(u8);
         for i in 0..100 { small.push(i.to(u8)) }
@@ -903,9 +917,7 @@ void connect(const char *host, log_fn log, void *ctx) {
 ```gamma
 Level :: enum { Debug, Info, Error }
 
-Log :: effect {
-    log: fn(level: Level, msg: string),
-}
+Log :: effect { log: fn(level: Level, msg: string) }
 
 connect :: fn(host: string) -> bool needs Log {
     Log.log(.Info, "connecting");
@@ -918,9 +930,7 @@ connect :: fn(host: string) -> bool needs Log {
 }
 
 main :: fn() needs Out {
-    printer :: handler Log {
-        log(level, msg) => print("[{}] {}\n", level, msg),
-    };
+    printer :: handler Log { log(level, msg) => print("[{}] {}\n", level, msg) };
     ok := with printer { connect("example.org") };
     print("ok = {}\n", ok);
 
@@ -953,9 +963,7 @@ Mutable globals do not exist at the top level: top-level bindings are immutable 
 An `esc` operation can exit the `with` that installed its handler, unwinding the frames in between. Unlike `longjmp`, the unwinding runs `defer` statements, and the exit point is visible in the signature:
 
 ```gamma
-Abort :: effect {
-    abort: esc(code: u32) -> never,
-}
+Abort :: effect { abort: esc(code: u32) -> never }
 
 digit :: fn(c: u8) -> u32 needs Abort {
     if c not in '0'..='9' { Abort.abort(1) }
@@ -974,7 +982,7 @@ main :: fn() needs Out {
     stop :: handler Abort {
         abort(code) => {
             failed = true;
-            break                       // leave the `with` below
+            break // leave the `with` below
         }
     };
     with stop {
@@ -1064,13 +1072,11 @@ crc_table :: fn(poly: u32) -> [256]u32 {
     table
 }
 
-CRC_TABLE :: crc_table(0xEDB88320)        // computed by the compiler
+CRC_TABLE :: crc_table(0xEDB88320) // computed by the compiler
 
 crc32 :: fn(data: string) -> u32 {
     crc: u32 = 0xFFFFFFFF;
-    for b in bytes(data) {
-        crc = (crc >> 8) ~ CRC_TABLE[(crc ~ u32(b)) & 0xFF]
-    }
+    for b in bytes(data) { crc = (crc >> 8) ~ CRC_TABLE[(crc ~ u32(b)) & 0xFF] }
     crc ~ 0xFFFFFFFF
 }
 
@@ -1201,22 +1207,22 @@ On the C side that is `uint32_t gm_checksum(const uint8_t *data, size_t len);`. 
 **Layout control** is what you would do with attributes and compiler extensions in C:
 
 ```gamma
-WireHeader :: #packed struct {          // __attribute__((packed))
+WireHeader :: #packed struct { // __attribute__((packed))
     tag: u8,
     length: u32,
 }
 
-Page :: #align(4096) struct {           // _Alignas(4096)
+Page :: #align(4096) struct { // _Alignas(4096)
     bytes: [4096]u8,
 }
 
-Mode :: #bits(u16) struct {             // a bit-field with defined layout
+Mode :: #bits(u16) struct { // a bit-field with defined layout
     read, write, exec: bool,
     kind: u4,
     _: u9,
 }
 
-Word :: union {                // a real, untagged union
+Word :: union { // a real, untagged union
     as_u32: u32,
     as_f32: f32,
 }
@@ -1266,7 +1272,11 @@ The standard library is split in two tiers: the core (everything predeclared: `p
 C tests are a separate program with a framework you picked, a Makefile target and global state to reset. In Gamma a `test` declaration lives next to the code, `gamma test` builds and runs them, and each test gets its own handlers: output is captured, the clock and the file system are fake, the allocator checks for leaks, and a failure runs the test's `defer` statements.
 
 ```gamma test
-ParseError :: enum { Empty, BadDigit(usize), TooBig }
+ParseError :: enum {
+    Empty,
+    BadDigit(usize),
+    TooBig,
+}
 
 parse_port :: fn(s: string) -> ParseError!u16 {
     if s.len is 0 { return !.Empty }

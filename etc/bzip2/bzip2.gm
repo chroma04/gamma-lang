@@ -17,7 +17,12 @@
 c :: import "std/c"
 
 lib :: foreign "bz2" {
-    BZ2_bzCompressInit :: fn(s: ^Stream, block_size_100k: c.c_int, verbosity: c.c_int, work_factor: c.c_int) -> c.c_int
+    BZ2_bzCompressInit :: fn(
+        s: ^Stream,
+        block_size_100k: c.c_int,
+        verbosity: c.c_int,
+        work_factor: c.c_int,
+    ) -> c.c_int
     BZ2_bzCompress :: fn(s: ^Stream, action: c.c_int) -> c.c_int
     BZ2_bzCompressEnd :: fn(s: ^Stream) -> c.c_int
     BZ2_bzDecompressInit :: fn(s: ^Stream, verbosity: c.c_int, small: c.c_int) -> c.c_int
@@ -42,8 +47,19 @@ Stream :: struct {
 }
 
 zero_stream :: fn() -> Stream => Stream(
-    next_in: null, avail_in: 0, total_in_lo32: 0, total_in_hi32: 0, next_out: null, avail_out: 0,
-    total_out_lo32: 0, total_out_hi32: 0, state: null, bzalloc: null, bzfree: null, opaque: null)
+    next_in: null,
+    avail_in: 0,
+    total_in_lo32: 0,
+    total_in_hi32: 0,
+    next_out: null,
+    avail_out: 0,
+    total_out_lo32: 0,
+    total_out_hi32: 0,
+    state: null,
+    bzalloc: null,
+    bzfree: null,
+    opaque: null,
+)
 
 /// Why compressing or decompressing failed.
 pub Error :: enum {
@@ -68,8 +84,8 @@ BZ_STREAM_END: c.c_int : 4
 
 to_error :: fn(rc: c.c_int) -> Error => match rc {
     -3 => .OutOfMemory,
-    -4 => -5 => .Corrupt,                               // BZ_DATA_ERROR, BZ_DATA_ERROR_MAGIC
-    -7 => .Truncated,                                   // BZ_UNEXPECTED_EOF
+    -4 => -5 => .Corrupt, // BZ_DATA_ERROR, BZ_DATA_ERROR_MAGIC
+    -7 => .Truncated,     // BZ_UNEXPECTED_EOF
     _ => .Other(rc),
 }
 
@@ -97,7 +113,11 @@ pub compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 9) -> Error!() 
 /// Decompresses the bzip2 stream (or concatenated streams) `data`, appending the result to
 /// `out`; fails with `TooLarge` rather than let `out` grow past `limit` bytes. After an
 /// error, `out` may hold part of the result.
-pub decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = @max_value(usize)) -> Error!() needs Alloc + Sys {
+pub decompress :: fn(
+    data: []const u8,
+    out: ^List(u8),
+    limit: usize = @max_value(usize),
+) -> Error!() needs Alloc + Sys {
     rest := data;
     first := true;
     while first or rest.len > 0 {
@@ -108,7 +128,11 @@ pub decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = @max_value
 }
 
 // Decompresses one stream from the start of `data`; returns the bytes it used.
-decompress_one :: fn(data: []const u8, out: ^List(u8), limit: usize) -> Error!usize needs Alloc + Sys {
+decompress_one :: fn(
+    data: []const u8,
+    out: ^List(u8),
+    limit: usize,
+) -> Error!usize needs Alloc + Sys {
     n := data.len.checked(c.c_uint) or return !.InputTooLarge;
     s := zero_stream();
     rc := lib.BZ2_bzDecompressInit(&s, 0, 0);

@@ -27,9 +27,7 @@ pub Comparator :: struct {
 }
 
 /// A requirement: all its comparators must hold; none means any version (`*`).
-pub VersionReq :: struct {
-    pub comparators: List(Comparator),
-}
+pub VersionReq :: struct { pub comparators: List(Comparator) }
 
 /// Where in a version a problem was found.
 SemPos :: enum { Major, Minor, Patch, Pre, Build }
@@ -78,12 +76,20 @@ sem_numeric :: fn(input: string, pos: SemPos) -> string!SemStep needs Alloc {
     value: u64 = 0;
     while d? = input.get(len) {
         if d < '0' or d > '9' { break }
-        if value is 0 and len > 0 { return !str.format("invalid leading zero in {}", sem_pos_name(pos)) }
-        value = value *? 10 +? u64(d - '0') or return !str.format("value of {} exceeds u64::MAX", sem_pos_name(pos));
+        if value is 0 and len > 0 {
+            return !str.format("invalid leading zero in {}", sem_pos_name(pos))
+        }
+        value = value *? 10 +? u64(d - '0')
+            or return !str.format("value of {} exceeds u64::MAX", sem_pos_name(pos));
         len += 1
     }
     if len > 0 { return SemStep(value: value, rest: input[len..]) }
-    if input.len > 0 { return !str.format("unexpected character {} while parsing {}", quoted_char(input), sem_pos_name(pos)) }
+    if input.len > 0 {
+        return !str.format(
+            "unexpected character {} while parsing {}",
+            quoted_char(input), sem_pos_name(pos),
+        )
+    }
     !str.format("unexpected end of input while parsing {}", sem_pos_name(pos))
 }
 
@@ -96,13 +102,21 @@ sem_wildcard :: fn(input: string) -> ?struct { ch: u8, rest: string } {
 
 sem_dot :: fn(input: string, pos: SemPos) -> string!string needs Alloc {
     if input.starts_with(".") { return input[1..] }
-    if input.len > 0 { return !str.format("unexpected character {} after {}", quoted_char(input), sem_pos_name(pos)) }
+    if input.len > 0 {
+        return !str.format(
+            "unexpected character {} after {}",
+            quoted_char(input), sem_pos_name(pos),
+        )
+    }
     !str.format("unexpected end of input while parsing {}", sem_pos_name(pos))
 }
 
 /// A pre-release or build identifier: dot-separated segments of `[0-9A-Za-z-]`. Returns
 /// the identifier (possibly empty) and the rest.
-sem_identifier :: fn(input: string, pos: SemPos) -> string! struct { ident: string, rest: string } needs Alloc {
+sem_identifier :: fn(
+    input: string,
+    pos: SemPos,
+) -> string!struct { ident: string, rest: string } needs Alloc {
     acc: usize = 0;
     seg: usize = 0;
     nondigit := false;
@@ -162,7 +176,9 @@ pub parse_version :: fn(text: string) -> string!Version needs Alloc {
         v.build = id.ident;
         rest = id.rest
     }
-    if rest.len > 0 { return !str.format("unexpected character {} after {}", quoted_char(rest), sem_pos_name(pos)) }
+    if rest.len > 0 {
+        return !str.format("unexpected character {} after {}", quoted_char(rest), sem_pos_name(pos))
+    }
     v
 }
 
@@ -253,7 +269,11 @@ sem_comparator :: fn(input: string) -> string!SemComparator needs Alloc {
         text = id.rest
     }
     text = trim_spaces(text);
-    SemComparator(cmp: Comparator(op: op, major: major.value, minor: minor, patch: patch, pre: pre), pos: pos, rest: text)
+    SemComparator(
+        cmp: Comparator(op: op, major: major.value, minor: minor, patch: patch, pre: pre),
+        pos: pos,
+        rest: text,
+    )
 }
 
 /// Parses a version requirement (`VersionReq::parse`).
@@ -263,7 +283,10 @@ pub parse_version_req :: fn(input: string) -> string!VersionReq needs Alloc {
         rest := trim_spaces(w.rest);
         if rest.len is 0 { return VersionReq(comparators: list(Comparator)) }
         if rest.starts_with(",") {
-            return !str.format("wildcard req ({}) must be the only comparator in the version req", text[0..1])
+            return !str.format(
+                "wildcard req ({}) must be the only comparator in the version req",
+                text[0..1],
+            )
         }
         return !"unexpected character after wildcard in version req"
     }
@@ -274,7 +297,10 @@ pub parse_version_req :: fn(input: string) -> string!VersionReq needs Alloc {
             if w? = sem_wildcard(text) {
                 rest := trim_spaces(w.rest);
                 if rest.len is 0 or rest.starts_with(",") {
-                    return !str.format("wildcard req ({}) must be the only comparator in the version req", text[0..1])
+                    return !str.format(
+                        "wildcard req ({}) must be the only comparator in the version req",
+                        text[0..1],
+                    )
                 }
             }
             return !e
@@ -282,7 +308,10 @@ pub parse_version_req :: fn(input: string) -> string!VersionReq needs Alloc {
         req.comparators.push(parsed.cmp);
         if parsed.rest.len is 0 { break }
         if not parsed.rest.starts_with(",") {
-            return !str.format("expected comma after {}, found {}", sem_pos_name(parsed.pos), quoted_char(parsed.rest))
+            return !str.format(
+                "expected comma after {}, found {}",
+                sem_pos_name(parsed.pos), quoted_char(parsed.rest),
+            )
         }
         text = trim_spaces(parsed.rest[1..]);
         if depth + 1 is 31 { return !"excessive number of version comparators" }
@@ -361,9 +390,7 @@ cmp_text :: fn(a, b: string) -> i32 {
 
 /// Compares two pre-release identifiers: a release (empty) is greater than any pre-release.
 cmp_pre :: fn(a, b: string) -> i32 {
-    if a.len is 0 {
-        return if b.len is 0 => 0 else 1
-    }
+    if a.len is 0 { return if b.len is 0 => 0 else 1 }
     if b.len is 0 { return -1 }
     cmp_identifiers(a, b)
 }
@@ -506,7 +533,9 @@ pub req_matches :: fn(req: ^const VersionReq, v: Version) -> bool {
     }
     if v.pre.len is 0 { return true }
     for c in req.comparators {
-        if c.major is v.major and c.minor is v.minor and c.patch is v.patch and c.pre.len > 0 { return true }
+        if c.major is v.major and c.minor is v.minor and c.patch is v.patch and c.pre.len > 0 {
+            return true
+        }
     }
     false
 }
@@ -516,7 +545,14 @@ req_equal :: fn(a, b: ^const VersionReq) -> bool {
     if a.comparators.len is not b.comparators.len { return false }
     for i, x in enumerate(a.comparators.items) {
         y := b.comparators[i];
-        if not (x.op is y.op and x.major is y.major and x.minor is y.minor and x.patch is y.patch and x.pre is y.pre) { return false }
+        if not (x.op is y.op
+            and x.major is y.major
+            and x.minor is y.minor
+            and x.patch is y.patch
+            and x.pre is y.pre)
+        {
+            return false
+        }
     }
     true
 }
@@ -559,7 +595,9 @@ test "requirements match as Cargo's do" {
     defer a.deinit();
     with a.allocator() {
         expect(matches("1", "1.9.0") and not matches("1", "2.0.0"));
-        expect(matches("^1.2", "1.2.0") and matches("^1.2", "1.9.9") and not matches("^1.2", "1.1.9"));
+        expect(
+            matches("^1.2", "1.2.0") and matches("^1.2", "1.9.9") and not matches("^1.2", "1.1.9"),
+        );
         expect(matches("^0.2.3", "0.2.9") and not matches("^0.2.3", "0.3.0"));
         expect(matches("~1.2", "1.2.7") and not matches("~1.2", "1.3.0"));
         expect(matches("~1", "1.9.0") and not matches("~1", "2.0.0"));
@@ -578,8 +616,14 @@ test "messages are the crates" {
     a := arena.new();
     defer a.deinit();
     with a.allocator() {
-        expect_eq(version_error("x"), "unexpected character 'x' while parsing major version number");
-        expect_eq(version_error("1.2"), "unexpected end of input while parsing minor version number");
+        expect_eq(
+            version_error("x"),
+            "unexpected character 'x' while parsing major version number",
+        );
+        expect_eq(
+            version_error("1.2"),
+            "unexpected end of input while parsing minor version number",
+        );
         expect_eq(version_error("01.2.3"), "invalid leading zero in major version number");
         expect_eq(version_error("1.2.3.4"), "unexpected character '.' after patch version number");
         expect_eq(version_error(""), "empty string, expected a semver version");

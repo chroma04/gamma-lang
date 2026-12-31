@@ -1,5 +1,8 @@
 // 20000 allocations and frees of a small struct through the ambient allocator.
-P :: struct { a: i64, b: i64 }
+P :: struct {
+    a: i64,
+    b: i64,
+}
 
 main :: fn() needs Out + Alloc {
     s: i64 = 0;

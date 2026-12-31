@@ -46,7 +46,12 @@ modrm_mem :: fn(a: ^Asm, reg: u8, m: ^const Mem, trail: i64 = 0) needs Alloc {
     }
     if m.sym is not NONE {
         a.b1(0x05 | r);
-        a.fixes.push(Fix(at: a.out.len.to(u32), kind: .Pc32, sym: m.sym, addend: m.disp - 4 - trail));
+        a.fixes.push(Fix(
+            at: a.out.len.to(u32),
+            kind: .Pc32,
+            sym: m.sym,
+            addend: m.disp - 4 - trail,
+        ));
         a.i32_at(0);
         return
     }
@@ -58,7 +63,8 @@ modrm_mem :: fn(a: ^Asm, reg: u8, m: ^const Mem, trail: i64 = 0) needs Alloc {
         return
     }
     // Without a displacement, base 5 (`rbp`, `r13`) means something else.
-    mode: u8 = if m.disp is 0 and low3(m.base) is not 5 => 0 else if fits8(m.disp) => 0x40 else 0x80;
+    mode: u8 =
+        if m.disp is 0 and low3(m.base) is not 5 => 0 else if fits8(m.disp) => 0x40 else 0x80;
     if m.index is not NOREG {
         a.b1(mode | r | 4);
         a.b1(scale_bits(m.scale) | low3(m.index) << 3 | low3(m.base))
@@ -221,6 +227,7 @@ store_imm :: fn(a: ^Asm, t: Mt, v: i64, m: ^const Mem) needs Alloc {
 
 /// The number of the instructions `add`, `or`, `adc`, `sbb`, `and`, `sub`, `xor`, `cmp`.
 ALU_ADD: u8 : 0
+
 ALU_OR: u8 : 1
 ALU_ADC: u8 : 2
 ALU_SBB: u8 : 3
@@ -229,7 +236,8 @@ ALU_SUB: u8 : 5
 ALU_XOR: u8 : 6
 ALU_CMP: u8 : 7
 
-alu_rr :: fn(a: ^Asm, w: bool, op: u8, dst: u8, src: u8) needs Alloc => a.op_rr(w, op << 3 | 3, dst, src)
+alu_rr :: fn(a: ^Asm, w: bool, op: u8, dst: u8, src: u8) needs Alloc =>
+    a.op_rr(w, op << 3 | 3, dst, src)
 
 alu_ri :: fn(a: ^Asm, w: bool, op: u8, dst: u8, v: i64) needs Alloc {
     a.rex(w, 0, 0, dst);
@@ -264,7 +272,9 @@ test_rr :: fn(a: ^Asm, x: u8, y: u8) needs Alloc => a.op_rr(true, 0x85, y, x)
 /// `test r, v`.
 test_ri :: fn(a: ^Asm, r: u8, v: i64) needs Alloc {
     if v >= 0 and v <= 0xff {
-        if r is RAX { a.b1(0xa8) } else {
+        if r is RAX {
+            a.b1(0xa8)
+        } else {
             a.rex(false, 0, 0, r, r >= 4);
             a.b1(0xf6);
             a.modrm_reg(0, r)

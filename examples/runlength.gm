@@ -23,7 +23,7 @@ DecodeError :: enum {
 /// The bytes of `data` run-length encoded, released with `free`.
 encode :: fn(data: []const u8) -> []u8 needs Alloc {
     out := list(u8);
-    errdefer out.deinit();                      // when `push` runs out of memory
+    errdefer out.deinit(); // when `push` runs out of memory
     i: usize = 0;
     while i < data.len {
         n: usize = 1;
@@ -82,7 +82,7 @@ test "decoding gives back what was encoded" {
     testing.property(300, fn() => {
         data := random_bytes(40);
         defer data.deinit();
-        print("data = {}\n", string(data.items));     // shown for the smallest input that fails
+        print("data = {}\n", string(data.items)); // shown for the smallest input that fails
         packed := encode(data.items);
         defer free(packed);
         back := ok(decode(packed));

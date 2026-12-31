@@ -35,9 +35,7 @@ pub Value :: enum {
 
 /// The fields or elements of an aggregate value. Values held in places are changed in
 /// place; every other value is a copy that nothing else shares.
-pub Agg :: struct {
-    pub elems: []Value,
-}
+pub Agg :: struct { pub elems: []Value }
 
 /// A piece of memory holding one value: a local variable, a temporary, a constant or a
 /// string literal.

@@ -315,9 +315,18 @@ test "JSON parse errors include reason and location" {
     a := arena.new();
     defer a.deinit();
     with a.allocator() {
-        expect_eq(parse_error_text("{not", .UnexpectedByte(1)), "unexpected byte at line 1 column 2");
-        expect_eq(parse_error_text("{\"a\"", .UnexpectedEnd(4)), "unexpected end of input at line 1 column 4");
-        expect_eq(parse_error_text("[1,]", .TrailingData(3)), "trailing characters at line 1 column 4")
+        expect_eq(
+            parse_error_text("{not", .UnexpectedByte(1)),
+            "unexpected byte at line 1 column 2",
+        );
+        expect_eq(
+            parse_error_text("{\"a\"", .UnexpectedEnd(4)),
+            "unexpected end of input at line 1 column 4",
+        );
+        expect_eq(
+            parse_error_text("[1,]", .TrailingData(3)),
+            "trailing characters at line 1 column 4",
+        )
     }
 }
 
@@ -473,9 +482,10 @@ request :: fn(srv: ^Server, id: Value, method: string, params: Value) needs Fx {
             respond(id, NULL)
         }
         "textDocument/codeAction" => respond(id, code_actions(params)),
-        "textDocument/hover" => "textDocument/definition" => "textDocument/references" => "textDocument/prepareRename" =>
-        "textDocument/rename" => "textDocument/completion" => "textDocument/documentSymbol" => "textDocument/signatureHelp" =>
-        "textDocument/formatting" => {
+        "textDocument/hover" => "textDocument/definition" => "textDocument/references" =>
+            "textDocument/prepareRename" => "textDocument/rename" => "textDocument/completion" =>
+            "textDocument/documentSymbol" => "textDocument/signatureHelp" =>
+            "textDocument/formatting" => {
             r := srv.language_request(method, params) or e => {
                 respond_error(id, e.code, e.msg);
                 return
@@ -483,7 +493,8 @@ request :: fn(srv: ^Server, id: Value, method: string, params: Value) needs Fx {
             respond(id, r)
         }
         // An internal error on demand, to test the supervisor: only with the variable set.
-        "gamma/debugTrap" where Env.var("GAMMA_LSP_DEBUG_TRAP") is not null => trap("gamma/debugTrap"),
+        "gamma/debugTrap" where Env.var("GAMMA_LSP_DEBUG_TRAP") is not null =>
+            trap("gamma/debugTrap"),
         _ => respond_error(id, METHOD_NOT_FOUND, str.format("method not found: {}", method)),
     }
 }
@@ -497,7 +508,10 @@ initialize :: fn(srv: ^Server, params: Value) -> Value needs Alloc {
             }
         }
     }
-    reg := field(field(field(field(params, "capabilities"), "workspace"), "didChangeWatchedFiles"), "dynamicRegistration");
+    reg := field(
+        field(field(field(params, "capabilities"), "workspace"), "didChangeWatchedFiles"),
+        "dynamicRegistration",
+    );
     srv.can_watch = is_true(reg);
     caps := obj();
     caps.put("positionEncoding", text(encoding_name(srv.enc)));
@@ -537,7 +551,8 @@ initialize :: fn(srv: ^Server, params: Value) -> Value needs Alloc {
 
 /// The document a request is about.
 target :: fn(params: Value) -> ReqError!string needs Alloc + Fs {
-    uri := as_str(path2(params, "textDocument", "uri")) or return !fail(INVALID_PARAMS, "missing textDocument.uri");
+    uri := as_str(path2(params, "textDocument", "uri"))
+        or return !fail(INVALID_PARAMS, "missing textDocument.uri");
     raw := uri_to_path(uri) or return !fail(INVALID_PARAMS, str.format("unsupported URI {}", uri));
     load.canonical_path(raw)
 }
@@ -565,7 +580,14 @@ language_request :: fn(srv: ^Server, method: string, params: Value) -> ReqError!
         "textDocument/hover" => hover(&cx, file, off),
         "textDocument/definition" => definition(&cx, file, off),
         "textDocument/references" => "textDocument/prepareRename" => "textDocument/rename" => {
-            rq := Request(a: a, ws: &srv.ws, dir: dir, overlays: ovs.items, enc: srv.enc, uris: &uris);
+            rq := Request(
+                a: a,
+                ws: &srv.ws,
+                dir: dir,
+                overlays: ovs.items,
+                enc: srv.enc,
+                uris: &uris,
+            );
             match method {
                 "textDocument/references" => {
                     include := as_bool(path2(params, "context", "includeDeclaration")) or true;
@@ -576,7 +598,8 @@ language_request :: fn(srv: ^Server, method: string, params: Value) -> ReqError!
                     r
                 }
                 _ => {
-                    new := as_str(field(params, "newName")) or return !fail(INVALID_PARAMS, "missing newName");
+                    new := as_str(field(params, "newName"))
+                        or return !fail(INVALID_PARAMS, "missing newName");
                     r := rename(&rq, file, off, new) or e => { return !fail(REQUEST_FAILED, e) };
                     r
                 }

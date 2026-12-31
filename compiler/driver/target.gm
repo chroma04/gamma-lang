@@ -26,11 +26,19 @@ pub new_session :: fn(opts: ^Options) needs Alloc + Env + Err + Fs + Proc {
 /// The toolchain `opts` ask for and, in `opts.target`, the machine it builds for.
 chosen_toolchain :: fn(opts: ^Options) -> string!Toolchain needs Alloc + Env + Fs + Proc {
     if triple? = opts.target_triple {
-        t := with_manifest_flags(try for_target(triple), opts.manifest_cflags, opts.manifest_ldflags);
+        t := with_manifest_flags(
+            try for_target(triple),
+            opts.manifest_cflags,
+            opts.manifest_ldflags,
+        );
         opts.target = try target_for(&t, triple);
         return t
     }
-    t := with_manifest_flags(try host_from_env(opts.mode in (.Checked, .Safe, .Fast)), opts.manifest_cflags, opts.manifest_ldflags);
+    t := with_manifest_flags(
+        try host_from_env(opts.mode in (.Checked, .Safe, .Fast)),
+        opts.manifest_cflags,
+        opts.manifest_ldflags,
+    );
     opts.target = try target(&t);
     t
 }
@@ -40,7 +48,10 @@ chosen_toolchain :: fn(opts: ^Options) -> string!Toolchain needs Alloc + Env + F
 /// code that starts it. Returns whether the target is freestanding.
 pub refuse_freestanding :: fn(opts: ^const Options, command: string) -> bool needs Alloc + Err {
     if opts.target.os is not "Freestanding" { return false }
-    eprint("gamma: `gamma {}` cannot run a program for a freestanding target (the C compiler targets no operating system); build it with `gamma build`, which writes an object file to link into the firmware or kernel. Tests and benchmarks run on the host: leave out --target (and unset CC) for them\n", command);
+    eprint(
+        "gamma: `gamma {}` cannot run a program for a freestanding target (the C compiler targets no operating system); build it with `gamma build`, which writes an object file to link into the firmware or kernel. Tests and benchmarks run on the host: leave out --target (and unset CC) for them\n",
+        command,
+    );
     true
 }
 

@@ -13,23 +13,8 @@ FileId :: source.FileId
 
 /// What a declaration, member or completion item is.
 pub Kind :: enum {
-    Module,
-    Function,
-    Method,
-    Struct,
-    Union,
-    Effect,
-    Handler,
-    Const,
-    Variable,
-    Parameter,
-    Field,
-    Variant,
-    Operation,
-    Test,
-    TypeAlias,
-    TypeParam,
-    Keyword,
+    Module, Function, Method, Struct, Union, Effect, Handler, Const, Variable, Parameter, Field,
+    Variant, Operation, Test, TypeAlias, TypeParam, Keyword,
 }
 
 /// A named thing: a completion item, and the data of an outline entry.
@@ -127,7 +112,8 @@ pub index :: fn() -> IdeIndex needs Alloc => IdeIndex(
     universe: empty_slice(Item),
 )
 
-fn_contains :: fn(s: Span, file: FileId, off: u32) -> bool => s.file is file and s.lo <= off and off <= s.hi
+fn_contains :: fn(s: Span, file: FileId, off: u32) -> bool =>
+    s.file is file and s.lo <= off and off <= s.hi
 
 width :: fn(s: Span) -> u32 => s.hi - s.lo
 
@@ -139,7 +125,8 @@ Narrowest :: struct {
     best: ?Span,
 }
 
-narrowest_around :: fn(file: FileId, off: u32) -> Narrowest => Narrowest(file: file, off: off, best: null)
+narrowest_around :: fn(file: FileId, off: u32) -> Narrowest =>
+    Narrowest(file: file, off: off, best: null)
 
 /// Whether `s` is the narrowest candidate so far; if so, it is now `best`.
 offer :: fn(n: ^Narrowest, s: Span) -> bool {
@@ -178,23 +165,24 @@ pub hover_at :: fn(ix: ^const IdeIndex, file: FileId, off: u32) -> ?HoverResult 
     }
     named: ?struct { range: Span, hover: Hover } = null;
     if a? = by_use {
-        if b? = by_def {
-            named = if width(b.range) < width(a.range) => b else a
-        } else {
-            named = a
-        }
+        if b? = by_def { named = if width(b.range) < width(a.range) => b else a } else { named = a }
     } else {
         named = by_def
     }
     typed: ?struct { span: Span, info: TypeInfo } = null;
     ty := narrowest_around(file, off);
     for kv in ix.types.entries() {
-        if kv.value.hover and kv.key.hi > kv.key.lo and ty.offer(kv.key) { typed = (span: kv.key, info: kv.value) }
+        if kv.value.hover and kv.key.hi > kv.key.lo and ty.offer(kv.key) {
+            typed = (span: kv.key, info: kv.value)
+        }
     }
     if n? = named {
         if t? = typed {
             if width(t.span) < width(n.range) {
-                return HoverResult(range: t.span, hover: Hover(code: ix.type_texts[t.info.text], doc: null))
+                return HoverResult(
+                    range: t.span,
+                    hover: Hover(code: ix.type_texts[t.info.text], doc: null),
+                )
             }
         }
         return HoverResult(range: n.range, hover: n.hover)
@@ -262,10 +250,16 @@ pub locals_at :: fn(ix: ^const IdeIndex, file: FileId, off: u32) -> List(LocalSc
 }
 
 /// The members of the value, type or module written at `lo..hi`.
-pub members_at :: fn(ix: ^const IdeIndex, file: FileId, lo, hi: u32) -> ?[]const Item => ix.receivers.get(Span(file: file, lo: lo, hi: hi))
+pub members_at :: fn(ix: ^const IdeIndex, file: FileId, lo, hi: u32) -> ?[]const Item =>
+    ix.receivers.get(Span(file: file, lo: lo, hi: hi))
 
 /// Sorts the tables so that lookups and results are deterministic.
 finish :: fn(ix: ^IdeIndex) {
-    ix.refs.items.sort_by(fn(a, b: ^const Ref) -> bool => (a.from.file, a.from.lo, a.from.hi, a.to.file, a.to.lo, a.to.hi) < (b.from.file, b.from.lo, b.from.hi, b.to.file, b.to.lo, b.to.hi));
+    ix.refs.items.sort_by(
+        fn(a, b: ^const Ref) -> bool =>
+            (a.from.file, a.from.lo, a.from.hi, a.to.file, a.to.lo, a.to.hi) < (
+                b.from.file, b.from.lo, b.from.hi, b.to.file, b.to.lo, b.to.hi,
+            ),
+    );
     ix.refs.truncate(ix.refs.items.dedup())
 }

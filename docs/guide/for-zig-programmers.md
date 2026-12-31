@@ -30,7 +30,11 @@ fn parseU8(s: []const u8) ParseError!u8 {
 And in Gamma:
 
 ```gamma
-ParseError :: enum { Empty, BadDigit(usize), TooBig }
+ParseError :: enum {
+    Empty,
+    BadDigit(usize),
+    TooBig,
+}
 
 parse_u8 :: fn(s: string) -> ParseError!u8 {
     if s.len is 0 { return !.Empty }
@@ -44,11 +48,7 @@ parse_u8 :: fn(s: string) -> ParseError!u8 {
 
 main :: fn() needs Out {
     for s in [_]string("42", "", "4x2", "300") {
-        if n! = parse_u8(s) {
-            print("{} -> {}\n", s, n)
-        } else e => {
-            print("{:q} -> {}\n", s, e)
-        }
+        if n! = parse_u8(s) { print("{} -> {}\n", s, n) } else e => { print("{:q} -> {}\n", s, e) }
     }
 }
 ```
@@ -128,7 +128,7 @@ join_words :: fn(words: []const string) -> []u8 needs Alloc {
         out.extend(w);
         out.push(' ')
     }
-    out.into_slice()                    // toOwnedSlice
+    out.into_slice() // toOwnedSlice
 }
 
 main :: fn() needs Alloc + Out {
@@ -165,9 +165,18 @@ What does not carry over: there are no unmanaged containers, and there is no way
 A Zig error set is a set of names, global to the program, and errors carry no payload; data travels in an out-parameter or a diagnostics struct. A Gamma error is a value of any type. Most error types are enums, and a function's error type is written in its signature: there is no inferred error set. Composition is by **lifting**: if the function's error type is an enum with exactly one variant whose payload is the callee's error type, `try` wraps the callee's error in that variant.
 
 ```gamma
-ParseError :: enum { Empty, BadDigit(usize) }
+ParseError :: enum {
+    Empty,
+    BadDigit(usize),
+}
+
 IoError :: enum { NotFound, Denied }
-LoadError :: enum { Parse(ParseError), Io(IoError), Missing }
+
+LoadError :: enum {
+    Parse(ParseError),
+    Io(IoError),
+    Missing,
+}
 
 read :: fn(name: string) -> IoError!string {
     if name is "secret" { return !.Denied }
@@ -185,8 +194,8 @@ parse :: fn(s: string) -> ParseError!u32 {
 }
 
 load :: fn(name: string) -> LoadError!u32 {
-    text := try read(name);         // IoError lifts into .Io
-    try parse(text)                 // ParseError lifts into .Parse
+    text := try read(name); // IoError lifts into .Io
+    try parse(text)         // ParseError lifts into .Parse
 }
 
 main :: fn() needs Out {
@@ -260,9 +269,7 @@ So far this is Zig's `comptime T: type`. The differences:
 The Zig pattern for runtime polymorphism, a struct holding a context pointer and a table of function pointers (as `std.mem.Allocator` is), works the same way in Gamma: a struct of `^fn` fields. Often an effect is the better tool, because it replaces the interface *and* the parameter that would carry it:
 
 ```gamma
-Log :: effect {
-    log: fn(msg: string),
-}
+Log :: effect { log: fn(msg: string) }
 
 work :: fn(n: u32) -> u32 needs Log {
     Log.log("working");

@@ -87,7 +87,10 @@ drain :: fn(c: Child, out, err: ^List(u8)) -> IoError!() needs Proc + Alloc {
 /// error (`opts.stdout` and `opts.stderr` are replaced by pipes; `opts.stdin` is used as
 /// given). Release the result with `deinit`. If collecting fails, the child is killed and
 /// waited for.
-pub output :: fn(argv: []const string, opts: SpawnOptions = SpawnOptions()) -> IoError!Output needs Proc + Alloc {
+pub output :: fn(
+    argv: []const string,
+    opts: SpawnOptions = SpawnOptions(),
+) -> IoError!Output needs Proc + Alloc {
     o := opts;
     o.stdout = .Pipe;
     o.stderr = .Pipe;
@@ -101,14 +104,17 @@ pub output :: fn(argv: []const string, opts: SpawnOptions = SpawnOptions()) -> I
         errdefer {
             _ = c.kill();
             _ = c.wait()
-        };
+        }
         try drain(c, &out, &err)
     }
     Output(status: try c.wait(), out: out, err: err)
 }
 
 /// Runs the program to completion, with `opts` as given, and returns how it ended.
-pub status :: fn(argv: []const string, opts: SpawnOptions = SpawnOptions()) -> IoError!ExitStatus needs Proc {
+pub status :: fn(
+    argv: []const string,
+    opts: SpawnOptions = SpawnOptions(),
+) -> IoError!ExitStatus needs Proc {
     c := try Proc.spawn(argv, opts);
     c.wait()
 }
@@ -120,7 +126,12 @@ pub status :: fn(argv: []const string, opts: SpawnOptions = SpawnOptions()) -> I
 /// then closed (`opts.stdin` is replaced by a pipe); the writing runs on a thread of its own,
 /// so a program that writes much before it reads all its input does not block. Release the
 /// result with `deinit`. Needs `Sys` for the threads.
-pub output_within :: fn(argv: []const string, limit: Duration, opts: SpawnOptions = SpawnOptions(), input: ?[]const u8 = null) -> IoError!Output needs Proc + Alloc + Clock + Sys {
+pub output_within :: fn(
+    argv: []const string,
+    limit: Duration,
+    opts: SpawnOptions = SpawnOptions(),
+    input: ?[]const u8 = null,
+) -> IoError!Output needs Proc + Alloc + Clock + Sys {
     o := opts;
     o.stdout = .Pipe;
     o.stderr = .Pipe;
@@ -144,7 +155,7 @@ pub output_within :: fn(argv: []const string, limit: Duration, opts: SpawnOption
             if f? = feeder { thread.join(f) }
             _ = w.disarm();
             _ = c.wait()
-        };
+        }
         try drain(c, &out, &err)
     }
     // The other threads are done with the child before `wait` releases its handle, which a
@@ -171,7 +182,7 @@ pub watch :: fn(child: Child, limit: Duration) -> IoError!Watchdog needs Alloc +
         errdefer {
             _ = child.kill();
             _ = child.wait()
-        };
+        }
         new(Watch(child: child, limit: limit, m: thread.mutex(), cv: thread.condvar()))
     };
     th := thread.spawn(watch_main, state) or e => {

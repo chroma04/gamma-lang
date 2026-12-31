@@ -23,7 +23,7 @@ main :: fn() needs Fs + Env + Alloc + Out {
     defer zone.deinit(&paris);
     local := zone.to_local(&paris, time.from_unix(1_715_938_200 * 1_000_000_000));
     buf: [zone.RFC3339_LOCAL_LEN]u8 = ---;
-    print("{}\n", zone.format_rfc3339_local(local, buf[..]));  // 2024-05-17T11:30:00+02:00
+    print("{}\n", zone.format_rfc3339_local(local, buf[..])); // 2024-05-17T11:30:00+02:00
     match zone.from_local(&paris, local.time) {
         .Unique(secs) => print("{}\n", secs),
         _ => print("ambiguous or missing\n"),

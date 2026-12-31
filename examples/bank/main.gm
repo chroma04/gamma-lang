@@ -73,7 +73,8 @@ apply :: fn(l: ^ledger.Ledger, c: Command) -> ledger.LedgerError!() needs Alloc 
 describe :: fn(e: ledger.LedgerError) needs Out {
     match e {
         .UnknownAccount(name) => print("unknown account {}", name),
-        .InsufficientFunds(f) => print("{} has {} but {} is needed", f.account, f.balance, f.needed),
+        .InsufficientFunds(f) =>
+            print("{} has {} but {} is needed", f.account, f.balance, f.needed),
         .InvalidAmount => print("amount must be positive"),
         .SameAccount => print("cannot transfer to the same account"),
     }

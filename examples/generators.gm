@@ -72,9 +72,7 @@ Node :: struct {
 
 insert :: fn(root: ^?^Node, key: i32) needs Alloc {
     link := root;
-    while n? = link^ {
-        link = if key < n.key => &n.left else &n.right
-    }
+    while n? = link^ { link = if key < n.key => &n.left else &n.right }
     link^ = new(Node(key: key))
 }
 
@@ -193,7 +191,10 @@ consume :: fn(limit: u32, polite: bool) -> u32 needs Out {
 main :: fn() needs Out + Alloc {
     show("fibonacci", fn() => taking(12, fib()));
     show("even fibonacci", fn() => taking(6, filtered(fib(), fn(x: u64) -> bool => x % 2 is 0)));
-    show("squares of primes", fn() => taking(5, mapped(primes(), fn(p: u32) -> u64 => u64(p) * u64(p))));
+    show(
+        "squares of primes",
+        fn() => taking(5, mapped(primes(), fn(p: u32) -> u64 => u64(p) * u64(p))),
+    );
 
     count := 0;
     for _ in primes() { count += 1 }

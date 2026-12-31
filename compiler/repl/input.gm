@@ -114,7 +114,11 @@ Parsed :: struct {
 }
 
 /// Parses `src` as top-level items; the diagnostics go to `sm` and `diags`.
-parse_source :: fn(src: string, sm: ^source.SourceMap, diags: ^diag.Diagnostics) -> Parsed needs Alloc {
+parse_source :: fn(
+    src: string,
+    sm: ^source.SourceMap,
+    diags: ^diag.Diagnostics,
+) -> Parsed needs Alloc {
     id := sm.add("<repl>", src);
     lexed := syntax.lex(id, src, diags);
     next_id: ast.NodeId = 0;
@@ -179,11 +183,18 @@ classify_in :: fn(text: string) -> Classified needs Alloc {
                 plain_const := false;
                 if .Binding(b) = it.kind {
                     for n in b.names { names.push(n.name) }
-                    plain_const = b.kind is .Const and b.ty is null and not is_definition(b.init.kind) and not has_attr(it.attrs, "global");
+                    plain_const = b.kind is .Const
+                        and b.ty is null
+                        and not is_definition(b.init.kind)
+                        and not has_attr(it.attrs, "global");
                     // `x := e` parses as a top-level item but is a local variable here.
                     if b.kind is .Var and not has_attr(it.attrs, "global") { all_decls = false }
                 }
-                items.push(Item(names: names.items, text: text[it.span.lo..it.span.hi], plain_const: plain_const))
+                items.push(Item(
+                    names: names.items,
+                    text: text[it.span.lo..it.span.hi],
+                    plain_const: plain_const,
+                ))
             }
             if all_decls { c.items = items.items }
         }
@@ -199,12 +210,18 @@ classify_in :: fn(text: string) -> Classified needs Alloc {
                         for st in block.stmts {
                             if .Binding(bd) = st.kind {
                                 for n in bd.binding.names {
-                                    bindings.push(Bound(name: n.name, lo: n.span.lo - off, hi: n.span.hi - off))
+                                    bindings.push(Bound(
+                                        name: n.name,
+                                        lo: n.span.lo - off,
+                                        hi: n.span.hi - off,
+                                    ))
                                 }
                             }
                         }
                         single := block.stmts.len is 1 and block.stmts[0].kind is .Expr(_);
-                        if block.stmts.len > 0 { c.stmts = StmtInfo(bindings: bindings.items, single_expr: single) }
+                        if block.stmts.len > 0 {
+                            c.stmts = StmtInfo(bindings: bindings.items, single_expr: single)
+                        }
                     }
                 }
             }
@@ -212,7 +229,8 @@ classify_in :: fn(text: string) -> Classified needs Alloc {
     }
     if c.items is null and c.stmts is null {
         end := str.trim_end(text).len.to(u32);
-        stmts_at_end := (stmts_parse.first_err or 0) >= STMT_PREFIX.len.to(u32) + end and stmts_parse.first_err is not null;
+        stmts_at_end := (stmts_parse.first_err or 0) >= STMT_PREFIX.len.to(u32) + end
+            and stmts_parse.first_err is not null;
         items_at_end := (items_parse.first_err or 0) >= end and items_parse.first_err is not null;
         c.incomplete = stmts_at_end or items_at_end
     }
@@ -250,14 +268,22 @@ may_mutate :: fn(text: string) -> bool needs Alloc {
         for i, t in enumerate(tokens) {
             if .Punct(p) = t.kind {
                 if p is .Amp {
-                    if i is 0 { found = true } else {
+                    if i is 0 {
+                        found = true
+                    } else {
                         match tokens[i - 1].kind {
                             .Ident(_) => .Int(_) => {}
                             _ => { found = true }
                         }
                     }
                 }
-                if p is .Dot and i + 2 < tokens.len and tokens[i + 1].kind is .Ident(_) and tokens[i + 2].kind is .Punct(.LParen) { found = true }
+                if p is .Dot
+                    and i + 2 < tokens.len
+                    and tokens[i + 1].kind is .Ident(_)
+                    and tokens[i + 2].kind is .Punct(.LParen)
+                {
+                    found = true
+                }
             }
         }
         found
@@ -336,7 +362,9 @@ rename_in :: fn(text: string, defs: []const Def, uses: []const Var) -> string ne
 names_main :: fn(text: string) -> bool needs Alloc {
     a := arena.new();
     defer a.deinit();
-    with a.allocator() { rename_in(text, empty_slice(Def), [_]Var(Var(name: "main", internal: ""))) is not text }
+    with a.allocator() {
+        rename_in(text, empty_slice(Def), [_]Var(Var(name: "main", internal: ""))) is not text
+    }
 }
 
 /// The text to show for syntax errors in `text`: the diagnostics of whichever reading got
@@ -361,7 +389,9 @@ syntax_errors_in :: fn(text: string, format: diag.Format) -> string needs Alloc 
     pre := STMT_PREFIX.len.to(u32);
     if not stray and items_err is not null {
         if p? = stmts_err {
-            if p >= pre + str.trim_end(text).len.to(u32) { return "error: the input ends where more is expected\n" }
+            if p >= pre + str.trim_end(text).len.to(u32) {
+                return "error: the input ends where more is expected\n"
+            }
         }
     }
     use_stmts := false;

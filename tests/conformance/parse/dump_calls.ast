@@ -4,7 +4,7 @@
   (item
     (binding const c2 (call (ident f) (ident a))))
   (item
-    (binding const c3 (call (ident f) (ident a) trailing-comma)))
+    (binding const c3 (call (ident f) (ident a))))
   (item
     (binding const c4 (call (ident f) (ident a) (named b (int 1)) (named c (int 2)))))
   (item

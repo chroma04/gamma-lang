@@ -19,7 +19,13 @@ pub entry_point :: fn(s: ^Sema, main: u32) -> u32 needs Load {
     };
     providers := list(string);
     if performs("Alloc") { providers.push("default_alloc") }
-    if performs("In") or performs("Clock") or performs("Rand") or performs("Fs") or performs("Net") or performs("Proc") {
+    if performs("In")
+        or performs("Clock")
+        or performs("Rand")
+        or performs("Fs")
+        or performs("Net")
+        or performs("Proc")
+    {
         providers.push("system_io")
     }
     span := sig.span;
@@ -40,9 +46,21 @@ pub entry_point :: fn(s: ^Sema, main: u32) -> u32 needs Load {
     for e in sig.effects.effects {
         if e.eff not in handled { rest.push(e) }
     }
-    entry := s.new_nested_fn(.Named, "<entry>", span, sig.module, empty_slice(sema.ParamInfo), sig.ret, types.effect_set(rest.items));
+    entry := s.new_nested_fn(
+        .Named,
+        "<entry>",
+        span,
+        sig.module,
+        empty_slice(sema.ParamInfo),
+        sig.ret,
+        types.effect_set(rest.items),
+    );
     call := tir.mk(sig.ret, .Call(.Fn(main), empty_slice(Expr)), span);
-    w := tir.mk(sig.ret, .With(tir.WithExpr(label: 0, handlers: handlers.items, on: null, body: call)), span);
+    w := tir.mk(
+        sig.ret,
+        .With(tir.WithExpr(label: 0, handlers: handlers.items, on: null, body: call)),
+        span,
+    );
     s.defs[entry].body = w;
     entry
 }
@@ -71,7 +89,11 @@ pub prepare_codegen :: fn(s: ^Sema, roots: []const u32) -> bool needs Load {
 
 /// Checks every function on `work` and pushes any functions, handlers or constants its body
 /// reaches.
-drain_codegen_work :: fn(s: ^Sema, seen: ^hash_map.HashMap(u32, bool), work: ^List(u32)) needs Load {
+drain_codegen_work :: fn(
+    s: ^Sema,
+    seen: ^hash_map.HashMap(u32, bool),
+    work: ^List(u32),
+) needs Load {
     span := source.DUMMY;
     while f? = work.pop() {
         if seen.get(f) is not null { continue }
@@ -90,7 +112,9 @@ drain_codegen_work :: fn(s: ^Sema, seen: ^hash_map.HashMap(u32, bool), work: ^Li
                     }
                 }
                 // Constants are evaluated when something needs their value.
-                .Const(_, cspan) => if cell? = const_value(s, cspan, n.ty) { value_fns(cell.v, work) }
+                .Const(_, cspan) => if cell? = const_value(s, cspan, n.ty) {
+                    value_fns(cell.v, work)
+                }
                 _ => {}
             }
         })
@@ -124,5 +148,11 @@ codegen_body :: fn(s: ^Sema, f: u32, span: source.Span) needs Load {
         produce_instance(s, req);
         return
     }
-    produce_instance(s, sema.MonoRequest(generic: inst.template, instance: f, args: inst.args, span: sig.span, depth: 0))
+    produce_instance(s, sema.MonoRequest(
+        generic: inst.template,
+        instance: f,
+        args: inst.args,
+        span: sig.span,
+        depth: 0,
+    ))
 }

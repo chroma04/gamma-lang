@@ -118,9 +118,15 @@ main :: fn() needs Alloc + Env + Err + Fs + In + Out {
 test "known vectors" {
     hbuf: Hex = ---;
     empty := sha256.sum("");
-    expect_eq(to_hex(&empty, hbuf[..]), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    expect_eq(
+        to_hex(&empty, hbuf[..]),
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    );
     abc := sha256.sum("abc");
-    expect_eq(to_hex(&abc, hbuf[..]), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    expect_eq(
+        to_hex(&abc, hbuf[..]),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    )
 }
 
 test "a file is hashed in pieces" {
@@ -139,7 +145,10 @@ test "stdin is read through the In effect" {
     with &input {
         d := ok(digest_stdin());
         hbuf: Hex = ---;
-        expect_eq(to_hex(&d, hbuf[..]), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        expect_eq(
+            to_hex(&d, hbuf[..]),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        )
     }
 }
 

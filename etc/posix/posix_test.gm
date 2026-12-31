@@ -23,7 +23,7 @@ test "signals are counted" {
     expect_eq(take(.Usr1), 2);
     expect_eq(take(.Usr1), 0);
     ignore(.Usr2)!;
-    raise(.Usr2)!;                                       // ignored: nothing happens
+    raise(.Usr2)!; // ignored: nothing happens
     default(.Usr1)!
 }
 

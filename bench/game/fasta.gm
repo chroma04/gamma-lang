@@ -20,6 +20,7 @@ Base :: struct {
 }
 
 IUB :: [_]Base(
+    // fmt: grid 4
     Base(code: 'a', p: 0.27), Base(code: 'c', p: 0.12), Base(code: 'g', p: 0.12), Base(code: 't', p: 0.27),
     Base(code: 'B', p: 0.02), Base(code: 'D', p: 0.02), Base(code: 'H', p: 0.02), Base(code: 'K', p: 0.02),
     Base(code: 'M', p: 0.02), Base(code: 'N', p: 0.02), Base(code: 'R', p: 0.02), Base(code: 'S', p: 0.02),
@@ -61,9 +62,7 @@ repeat :: fn(seq: string, n: usize) needs Out + Alloc {
 }
 
 /// The linear congruential generator the benchmark prescribes.
-Random :: struct {
-    seed: u32 = 42,
-}
+Random :: struct { seed: u32 = 42 }
 
 /// Writes `n` bases chosen at random with the weights of `table`.
 random :: fn(table: []const Base, n: usize, rng: ^Random) needs Out + Alloc {

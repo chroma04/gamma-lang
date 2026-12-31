@@ -12,7 +12,9 @@ check_effects :: fn(cx: ^FnCx) needs Load {
         m := cx.undeclared_message(&p.effect_, p.span, &cx.declared);
         d := diag.error(p.span, m.msg);
         name := cx.s.tys.show_ref(&p.effect_);
-        if fix? = cx.needs_fix(&p.effect_) and m.plain { d.add_fix(str.format("add `{}` to the function's effects", name), fix.span, fix.text) }
+        if fix? = cx.needs_fix(&p.effect_) and m.plain {
+            d.add_fix(str.format("add `{}` to the function's effects", name), fix.span, fix.text)
+        }
         cx.s.emit(d);
         reported.push(p.effect_)
     }
@@ -23,7 +25,12 @@ check_effects :: fn(cx: ^FnCx) needs Load {
 /// `declared`, does not declare, and whether it is the plain message, which only says to
 /// add the effect. A call of an iterator from a function with no `Yield` of its own was
 /// most likely meant as the source of a `for` loop.
-undeclared_message :: fn(cx: ^FnCx, e: ^const EffectRef, span: source.Span, declared: ^const EffectSet) -> struct { msg: string, plain: bool } needs Alloc {
+undeclared_message :: fn(
+    cx: ^FnCx,
+    e: ^const EffectRef,
+    span: source.Span,
+    declared: ^const EffectSet,
+) -> struct { msg: string, plain: bool } needs Alloc {
     name := cx.s.tys.show_ref(e);
     if y? = cx.s.yield_effect {
         if e.eff is y and span in cx.iterator_calls {
@@ -37,7 +44,13 @@ undeclared_message :: fn(cx: ^FnCx, e: ^const EffectRef, span: source.Span, decl
                 if i? = str.find(text, "(") { text = text[..i] }
                 if i? = str.rfind(text, ".") { text = text[i + 1..] }
                 c := str.trim(text);
-                return (msg: str.format("`{}` is an iterator, not a value: call it as the source of a `for` loop (`for x in {}(…)`) or pass it to a function that runs it, such as `collect({}(…))` (§13.5)", c, c, c), plain: false)
+                return (
+                    msg: str.format(
+                        "`{}` is an iterator, not a value: call it as the source of a `for` loop (`for x in {}(…)`) or pass it to a function that runs it, such as `collect({}(…))` (§13.5)",
+                        c, c, c,
+                    ),
+                    plain: false,
+                )
             }
         }
     }
@@ -45,7 +58,9 @@ undeclared_message :: fn(cx: ^FnCx, e: ^const EffectRef, span: source.Span, decl
     // perform: `Sched` against `Sched(Out)`.
     others := list(string);
     for d in declared.effects {
-        if d.eff is e.eff and types.cmp_ref(&d, e) is not 0 { others.push(str.format("`{}`", cx.s.tys.show_ref(&d))) }
+        if d.eff is e.eff and types.cmp_ref(&d, e) is not 0 {
+            others.push(str.format("`{}`", cx.s.tys.show_ref(&d)))
+        }
     }
     what: string = if others.len is 0 => "an enclosing `with` handles" else "the function declares";
     for nm in cx.near_misses {
@@ -55,18 +70,42 @@ undeclared_message :: fn(cx: ^FnCx, e: ^const EffectRef, span: source.Span, decl
         }
     }
     if others.len > 0 {
-        return (msg: str.format("this performs the effect `{}`, but {} {}: instantiations with different arguments are different effects (§12.3)", name, what, str.join(others.items, " and ")), plain: false)
+        return (
+            msg: str.format(
+                "this performs the effect `{}`, but {} {}: instantiations with different arguments are different effects (§12.3)",
+                name, what, str.join(others.items, " and "),
+            ),
+            plain: false,
+        )
     }
     if span in cx.passing_on {
-        policy: string = if name is "Alloc" => "; to trap when memory runs out instead, install `trapping(…)` (§15.2)" else "";
-        return (msg: str.format("this handler passes `{}` on to the handler outside its `with`, which the function does not declare (add `needs {}`){}", name, name, policy), plain: true)
+        policy: string =
+            if name is "Alloc" =>
+                "; to trap when memory runs out instead, install `trapping(…)` (§15.2)"
+            else "";
+        return (
+            msg: str.format(
+                "this handler passes `{}` on to the handler outside its `with`, which the function does not declare (add `needs {}`){}",
+                name, name, policy,
+            ),
+            plain: true,
+        )
     }
-    (msg: str.format("this performs the effect `{}`, which the function does not declare (add `needs {}`)", name, name), plain: true)
+    (
+        msg: str.format(
+            "this performs the effect `{}`, which the function does not declare (add `needs {}`)",
+            name, name,
+        ),
+        plain: true,
+    )
 }
 
 /// The edit that adds effect `e` to the signature of the function being checked, if it
 /// is a top-level function and `e` is written as its bare name there.
-needs_fix :: fn(cx: ^FnCx, e: ^const EffectRef) -> ?struct { span: source.Span, text: string } needs Load {
+needs_fix :: fn(
+    cx: ^FnCx,
+    e: ^const EffectRef,
+) -> ?struct { span: source.Span, text: string } needs Load {
     at := cx.needs_at or return null;
     name := cx.s.tys.effect_name(e.eff);
     d := cx.s.lookup_module_name(cx.module, name) or return null;

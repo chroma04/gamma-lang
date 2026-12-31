@@ -4,7 +4,11 @@
 SKIP_NO_NATIVE :: "the native back end does not build for this target"
 
 /// `build_and_run` with the native back end, which makes no C.
-build_native :: fn(t: ^kit.T, src, exe, cache: string, args: []const string) -> kit.Fail!() needs kit.Run {
+build_native :: fn(
+    t: ^kit.T,
+    src, exe, cache: string,
+    args: []const string,
+) -> kit.Fail!() needs kit.Run {
     c := t.gamma([_]string("build", "--backend=native", "-o", exe));
     c.set("GAMMA_CACHE_DIR", cache);
     c.set("GAMMA_NATIVE_CHECK", "1");
@@ -40,7 +44,10 @@ native_refuses_what_it_lacks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.native { return !t.skip(SKIP_NO_NATIVE) }
     s := try setup(t, "native-refuses");
     win_src := kit.join(s.dir, "win.gm");
-    try t.write(win_src, "#callconv(.Win64)\nf :: fn(x: i64) -> i64 => x\nmain :: fn() needs Sys {\n    g: #callconv(.Win64) ^fn(x: i64) -> i64 = f;\n    _ = g(1)\n}\n");
+    try t.write(
+        win_src,
+        "#callconv(.Win64)\nf :: fn(x: i64) -> i64 => x\nmain :: fn() needs Sys {\n    g: #callconv(.Win64) ^fn(x: i64) -> i64 = f;\n    _ = g(1)\n}\n",
+    );
     cases := [_](struct { args: []const string, want: string })(
         (args: [_]string("--emit-c", s.src)[..], want: "makes no C to emit"),
         (args: [_]string(win_src)[..], want: "not supported by the native back end yet"),
@@ -57,11 +64,22 @@ native_refuses_what_it_lacks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
     // A gcc has one target and is refused for that; clang has them all.
     if kit.runs("clang") {
-        c := t.gamma([_]string("build", "--backend=native", "--target=s390x-linux-gnu", "-o", kit.join(s.dir, "out"), s.src));
+        c := t.gamma([_]string(
+            "build",
+            "--backend=native",
+            "--target=s390x-linux-gnu",
+            "-o",
+            kit.join(s.dir, "out"),
+            s.src,
+        ));
         c.set("CC", "clang");
         out := try t.run(c);
         try t.check(not out.success(), "a build for s390x succeeded");
-        try t.expect_contains("stderr", out.err, "is for x86-64 and AArch64 Linux, macOS and Windows, and for WASI only so far")
+        try t.expect_contains(
+            "stderr",
+            out.err,
+            "is for x86-64 and AArch64 Linux, macOS and Windows, and for WASI only so far",
+        )
     }
 }
 
@@ -95,8 +113,22 @@ native_back_end_optimizes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     );
     for x in cases {
         dump := try dumped(t, s.dir, x.file, x.name);
-        try t.check(str.contains(dump, x.has), "`{}` of optimized_{}.gm has no `{}`:\n{}", x.name, x.file, x.has, dump);
-        try t.check(not str.contains(dump, x.lacks), "`{}` of optimized_{}.gm has a `{}`:\n{}", x.name, x.file, x.lacks, dump)
+        try t.check(
+            str.contains(dump, x.has),
+            "`{}` of optimized_{}.gm has no `{}`:\n{}",
+            x.name,
+            x.file,
+            x.has,
+            dump,
+        );
+        try t.check(
+            not str.contains(dump, x.lacks),
+            "`{}` of optimized_{}.gm has a `{}`:\n{}",
+            x.name,
+            x.file,
+            x.lacks,
+            dump,
+        )
     }
     // Each function value has a copy of `around` of its own; two calls give the same one.
     n := str.count(try dumped(t, s.dir, "calls", "around"), "== ");
@@ -107,7 +139,14 @@ native_back_end_optimizes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 /// back end has them after all passes.
 dumped :: fn(t: ^kit.T, dir, file, name: string) -> kit.Fail!string needs kit.Run {
     mode := if file is "checks" => "--mode=checked" else "--mode=fast";
-    c := t.gamma([_]string("build", "--backend=native", mode, "-o", kit.join(dir, "out"), t.repo(str.format("tests/conformance/run/optimized_{}.gm", file))));
+    c := t.gamma([_]string(
+        "build",
+        "--backend=native",
+        mode,
+        "-o",
+        kit.join(dir, "out"),
+        t.repo(str.format("tests/conformance/run/optimized_{}.gm", file)),
+    ));
     c.set("GAMMA_CACHE_DIR", kit.join(dir, "cache"));
     c.set("GAMMA_NATIVE_DUMP", name);
     text := (try t.run_ok(c)).err;

@@ -17,7 +17,17 @@
 /// whose address is taken or that nested functions reach are not followed.
 #allow("needless-pub")
 pub elide_checks :: fn(s: ^Sema, f: ^Func) -> u32 needs Alloc {
-    e := Elider(s: s, f: f, val: make_fill(f.temps.len, Sym.None), cmps: list(TempCmp), gen: make_fill(f.locals.len, u32(0)), copy: make_fill(f.locals.len, Sym.None), facts: list(Fact), log: list(u32), next_gen: 1);
+    e := Elider(
+        s: s,
+        f: f,
+        val: make_fill(f.temps.len, Sym.None),
+        cmps: list(TempCmp),
+        gen: make_fill(f.locals.len, u32(0)),
+        copy: make_fill(f.locals.len, Sym.None),
+        facts: list(Fact),
+        log: list(u32),
+        next_gen: 1,
+    );
     f.body = e.walk(f.body);
     free(e.val);
     free(e.gen);
@@ -77,7 +87,8 @@ Elider :: struct {
 same :: fn(a, b: Sym) -> bool => match a {
     .None => false,
     .Const(x) => if .Const(y) = b { x is y } else { false }
-    .Part(l, g, o, t) => if .Part(l2, g2, o2, t2) = b => l is l2 and g is g2 and o is o2 and t is t2 else false
+    .Part(l, g, o, t) =>
+        if .Part(l2, g2, o2, t2) = b => l is l2 and g is g2 and o is o2 and t is t2 else false,
 }
 
 /// Whether local `l` is followed: its value changes only by `Store`s in this body.
@@ -121,7 +132,8 @@ load_sym :: fn(e: ^Elider, p: ^const Place, ty: Ty) -> Sym {
     }
 }
 
-is_unsigned :: fn(e: ^Elider, t: Ty) -> bool => e.s.tys.is_integer(t) and not e.s.tys.is_signed_integer(t)
+is_unsigned :: fn(e: ^Elider, t: Ty) -> bool =>
+    e.s.tys.is_integer(t) and not e.s.tys.is_signed_integer(t)
 
 /// The fact the comparison `op` of `a` and `b` gives when it is true.
 comparison :: fn(op: tir.BinOp, a, b: Sym) -> ?Cmp => match op {
@@ -147,7 +159,9 @@ learn :: fn(e: ^Elider, cond: Value, truth: bool) needs Alloc {
     .Temp(t) = cond else return;
     c := e.cmp_of(t) or return;
     // Not (a < b) is b <= a; not (a <= b) is b < a.
-    fact := if truth => Fact(a: c.a, b: c.b, strict: c.strict) else Fact(a: c.b, b: c.a, strict: not c.strict);
+    fact :=
+        if truth => Fact(a: c.a, b: c.b, strict: c.strict)
+        else Fact(a: c.b, b: c.a, strict: not c.strict);
     e.facts.push(fact)
 }
 
@@ -187,7 +201,9 @@ proven :: fn(e: ^Elider, index, len: Value) -> bool {
 /// passes here: `lo <= hi`, which gives `lo <= hi + 1` for an inclusive range too, and
 /// `hi <= len` (`hi < len` if `inclusive`).
 range_proven :: fn(e: ^Elider, lo, hi: Value, len: ?Value, inclusive: bool) -> bool {
-    if not e.is_unsigned(value_type(e.f, lo)) or not e.is_unsigned(value_type(e.f, hi)) { return false }
+    if not e.is_unsigned(value_type(e.f, lo)) or not e.is_unsigned(value_type(e.f, hi)) {
+        return false
+    }
     a := e.sym_of(lo);
     b := e.sym_of(hi);
     if a is .None or b is .None or not e.holds(a, b, false) { return false }
@@ -244,7 +260,9 @@ note_stores :: fn(e: ^Elider, insts: []const Inst) -> bool needs Alloc {
         match i.op {
             .Store(p, _) => if .Local(l) = p.base { e.stored(l, .None, false) }
             .Tir(_) => { any = true }
-            .Block(_, body) => .Loop(_, body) => .Defer(_, body) => .DebugOnly(body) => if e.note_stores(body) { any = true }
+            .Block(_, body) => .Loop(_, body) => .Defer(_, body) => .DebugOnly(
+                    body,
+                ) => if e.note_stores(body) { any = true }
             .If(_, a, b) => {
                 if e.note_stores(a) { any = true }
                 if e.note_stores(b) { any = true }
@@ -263,7 +281,8 @@ note_stores :: fn(e: ^Elider, insts: []const Inst) -> bool needs Alloc {
 leaves :: fn(insts: []const Inst) -> bool {
     if insts.len is 0 { return false }
     match insts[insts.len - 1].op {
-        .Return(_) => .Br(_) => .Exit(_) => .Trap(_) => .Assert(_) => .NoArm => .Unreachable => true,
+        .Return(_) => .Br(_) => .Exit(_) => .Trap(_) => .Assert(_) => .NoArm => .Unreachable =>
+            true,
         _ => false,
     }
 }
@@ -273,7 +292,9 @@ step :: fn(e: ^Elider, inst: ^Inst) -> bool needs Alloc {
     match inst.op {
         .Check(c) => {
             if .Bounds(i, n) = c and e.proven(i, n) { return false }
-            if .Range(lo, hi, len, inclusive) = c and e.range_proven(lo, hi, len, inclusive) { return false }
+            if .Range(lo, hi, len, inclusive) = c and e.range_proven(lo, hi, len, inclusive) {
+                return false
+            }
         }
         .Move(d, v) => { e.val[d] = e.sym_of(v) }
         .Load(d, p) => { e.val[d] = e.load_sym(&p, e.f.temps[d]) }

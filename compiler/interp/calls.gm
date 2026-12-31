@@ -4,7 +4,9 @@
 /// The trap of a call of `f`, which has no body.
 call_missing :: fn(m: ^Machine, span: source.Span, f: u32) -> Flow!() needs Alloc {
     def := m.func(f);
-    if def.kind is .Foreign(_) { return !m.unsupported(span, str.format("calls to foreign functions (`{}`)", def.name)) }
+    if def.kind is .Foreign(_) {
+        return !m.unsupported(span, str.format("calls to foreign functions (`{}`)", def.name))
+    }
     !m.trap(span, str.format("internal error: `{}` has no body", def.name))
 }
 
@@ -16,9 +18,16 @@ ResolvedFn :: struct {
     base: u32,
 }
 
-resolve_fn_value :: fn(m: ^Machine, cx: u32, span: source.Span, cv: []const u8, cty: Ty) -> Flow!ResolvedFn needs Alloc {
+resolve_fn_value :: fn(
+    m: ^Machine,
+    cx: u32,
+    span: source.Span,
+    cv: []const u8,
+    cty: Ty,
+) -> Flow!ResolvedFn needs Alloc {
     if .Fn(sig) = m.kind(cty) {
-        f := m.fn_from_addr(m.word(cv, 0)) or return !m.trap(span, "internal error: a function value without code");
+        f := m.fn_from_addr(m.word(cv, 0))
+            or return !m.trap(span, "internal error: a function value without code");
         env := m.frame_of(m.word(cv, 1));
         ctx := m.word(cv, 2).to(u32);
         // Effects listed in the function type are handled where it is called (§11.6).
@@ -27,19 +36,35 @@ resolve_fn_value :: fn(m: ^Machine, cx: u32, span: source.Span, cv: []const u8, 
             k := m.find_ctx(cx, &eff);
             if k is 0 { continue }
             node := m.ctxs[us(k)];
-            ctx = m.push_ctx(ctx, node.effect_, node.installed, node.with_frame, node.with_label, node.with_fr)
+            ctx = m.push_ctx(
+                ctx,
+                node.effect_,
+                node.installed,
+                node.with_frame,
+                node.with_label,
+                node.with_fr,
+            )
         }
         return ResolvedFn(f: f, env: env, ctx: ctx, base: base)
     }
     addr := m.ptr_of(cv);
     if addr is 0 { return !m.trap(span, "call through a null function pointer") }
-    f := m.fn_from_addr(addr) or return !m.trap(span, str.format("call through an invalid function pointer {:#x}", addr));
+    f := m.fn_from_addr(addr)
+        or return !m.trap(span, str.format("call through an invalid function pointer {:#x}", addr));
     ResolvedFn(f: f, env: null, ctx: cx, base: cx)
 }
 
 /// Calls the function value `cv` of type `cty` (a second-class function or a function
 /// pointer) from context `cx`.
-call_value :: fn(m: ^Machine, cx: u32, span: source.Span, cv: []const u8, cty: Ty, args: []const []u8, dst: []u8) -> Flow!() needs Run {
+call_value :: fn(
+    m: ^Machine,
+    cx: u32,
+    span: source.Span,
+    cv: []const u8,
+    cty: Ty,
+    args: []const []u8,
+    dst: []u8,
+) -> Flow!() needs Run {
     cal := try m.resolve_fn_value(cx, span, cv, cty);
     r := m.call_function(span, cal.f, args, cal.env, cal.ctx, null, false, dst);
     if cal.ctx is not cal.base { m.pop_ctx(cal.ctx, cal.base) }
@@ -47,11 +72,31 @@ call_value :: fn(m: ^Machine, cx: u32, span: source.Span, cv: []const u8, cty: T
 }
 
 /// Calls function `f` with the argument values `args`; its result goes to `dst`.
-call_function :: fn(m: ^Machine, span: source.Span, f: u32, args: []const []u8, env: ?^Frame, cx: u32, installing: ?struct { frame: ^Frame, label: u32 }, is_clause_lit: bool, dst: []u8) -> Flow!() needs Run {
+call_function :: fn(
+    m: ^Machine,
+    span: source.Span,
+    f: u32,
+    args: []const []u8,
+    env: ?^Frame,
+    cx: u32,
+    installing: ?struct { frame: ^Frame, label: u32 },
+    is_clause_lit: bool,
+    dst: []u8,
+) -> Flow!() needs Run {
     info := m.fn_info(f);
     if info.vm is null { return m.call_missing(span, f) }
-    if args.len is not info.params.len { return !m.trap(span, str.format("internal error: `{}` called with {} arguments, expected {}", m.func(f).name, args.len, info.params.len)) }
-    if info.cost > sema.MAX_FRAME { return !m.trap(span, str.format("stack overflow: `{}` needs a frame of {} bytes", m.func(f).name, info.cost)) }
+    if args.len is not info.params.len {
+        return !m.trap(span, str.format(
+            "internal error: `{}` called with {} arguments, expected {}",
+            m.func(f).name, args.len, info.params.len,
+        ))
+    }
+    if info.cost > sema.MAX_FRAME {
+        return !m.trap(span, str.format(
+            "stack overflow: `{}` needs a frame of {} bytes",
+            m.func(f).name, info.cost,
+        ))
+    }
     mk := m.mark();
     store := m.tmp(info.frame_size);
     i: usize = 0;
@@ -67,11 +112,26 @@ call_function :: fn(m: ^Machine, span: source.Span, f: u32, args: []const []u8, 
 }
 
 /// Runs the body of function `f` in a new frame whose storage `store` holds the arguments.
-enter :: fn(m: ^Machine, span: source.Span, f: u32, info: ^FnInfo, store: []u8, env: ?^Frame, cx: u32, installing: ?struct { frame: ^Frame, label: u32 }, is_clause_lit: bool, dst: []u8) -> Flow!() needs Run {
-    if m.depth >= MAX_DEPTH or sema.stack_position() < m.stack_floor { return !m.trap(span, "stack overflow") }
+enter :: fn(
+    m: ^Machine,
+    span: source.Span,
+    f: u32,
+    info: ^FnInfo,
+    store: []u8,
+    env: ?^Frame,
+    cx: u32,
+    installing: ?struct { frame: ^Frame, label: u32 },
+    is_clause_lit: bool,
+    dst: []u8,
+) -> Flow!() needs Run {
+    if m.depth >= MAX_DEPTH or sema.stack_position() < m.stack_floor {
+        return !m.trap(span, "stack overflow")
+    }
     if m.threads.list.len > 1 { try m.tick(span) }
     on_fiber := m.fiber_stack is not ~u64(0);
-    if on_fiber and info.cost > m.fiber_stack and not m.fast() { return !m.trap(span, "stack overflow on a fiber stack") }
+    if on_fiber and info.cost > m.fiber_stack and not m.fast() {
+        return !m.trap(span, "stack overflow on a fiber stack")
+    }
     fr := m.new_frame(f, info, dst, env, store);
     fr.installing = installing;
     fr.is_clause_lit = is_clause_lit;
@@ -110,23 +170,50 @@ enter :: fn(m: ^Machine, span: source.Span, f: u32, info: ^FnInfo, store: []u8, 
 // ---------------------------------------------------------------------------------
 
 /// The clause function for `op` of `effect_` among the handler declarations `decls`.
-decl_clause :: fn(m: ^const Machine, decls: []const u32, effect_: ^const types.EffectRef, op: u32) -> ?u32 {
+decl_clause :: fn(
+    m: ^const Machine,
+    decls: []const u32,
+    effect_: ^const types.EffectRef,
+    op: u32,
+) -> ?u32 {
     for d in decls {
         info := m.p.handler_decl(d);
-        if info.effect_.eff is effect_.eff and types.cmp_ref(&info.effect_, effect_) is 0 { return info.clauses[us(op)] }
+        if info.effect_.eff is effect_.eff and types.cmp_ref(&info.effect_, effect_) is 0 {
+            return info.clauses[us(op)]
+        }
     }
     null
 }
 
-perform :: fn(m: ^Machine, cx: u32, span: source.Span, effect_: ^const types.EffectRef, op: u32, args: []const []u8, dst: []u8) -> Flow!() needs Run {
+perform :: fn(
+    m: ^Machine,
+    cx: u32,
+    span: source.Span,
+    effect_: ^const types.EffectRef,
+    op: u32,
+    args: []const []u8,
+    dst: []u8,
+) -> Flow!() needs Run {
     n := m.find_ctx(cx, effect_);
-    if n is 0 { return !m.trap(span, str.format("no handler installed for effect `{}`", m.s.tys.effect_name(effect_.eff))) }
+    if n is 0 {
+        return !m.trap(span, str.format(
+            "no handler installed for effect `{}`",
+            m.s.tys.effect_name(effect_.eff),
+        ))
+    }
     if m.p.is_ctl(effect_.eff, op) { return m.ctl_perform(span, n, op, args, dst) }
     m.call_clause(span, n, op, args, dst)
 }
 
 /// Calls the clause for operation `op` of the handler installed at context `n`.
-call_clause :: fn(m: ^Machine, span: source.Span, n: u32, op: u32, args: []const []u8, dst: []u8) -> Flow!() needs Run {
+call_clause :: fn(
+    m: ^Machine,
+    span: source.Span,
+    n: u32,
+    op: u32,
+    args: []const []u8,
+    dst: []u8,
+) -> Flow!() needs Run {
     node := m.ctxs[us(n)];
     installing: ?struct { frame: ^Frame, label: u32 } = null;
     if fr? = node.with_fr { installing = (frame: fr, label: node.with_label) }
@@ -136,7 +223,8 @@ call_clause :: fn(m: ^Machine, span: source.Span, n: u32, op: u32, args: []const
             m.call_function(span, clause, args, env, cx, installing, true, dst)
         }
         .Decl(decls, value, outer) => {
-            clause := m.decl_clause(decls, &node.effect_, op) or return !m.trap(span, "internal error: no handler declaration for the effect");
+            clause := m.decl_clause(decls, &node.effect_, op)
+                or return !m.trap(span, "internal error: no handler declaration for the effect");
             all := list([]u8);
             defer all.deinit();
             all.push(value);
@@ -162,9 +250,17 @@ native_terminal :: fn(m: ^Machine, kind: NativeKind, dst: []u8) needs Run {
 
 /// Whether the interpreter's own standard output (or error) is a terminal, and its size: the
 /// interpreted program's output goes there (`host_write`).
-host_terminal :: fn(m: ^Machine, err: bool) -> ?TermSize needs Run => if err => Err.terminal() else Out.terminal()
+host_terminal :: fn(m: ^Machine, err: bool) -> ?TermSize needs Run =>
+    if err => Err.terminal() else Out.terminal()
 
-perform_native :: fn(m: ^Machine, span: source.Span, kind: NativeKind, op: u32, args: []const []u8, dst: []u8) -> Flow!() needs Run {
+perform_native :: fn(
+    m: ^Machine,
+    span: source.Span,
+    kind: NativeKind,
+    op: u32,
+    args: []const []u8,
+    dst: []u8,
+) -> Flow!() needs Run {
     match kind {
         .Out => .Err where op is 1 => m.native_terminal(kind, dst),
         .Out => .Err => {

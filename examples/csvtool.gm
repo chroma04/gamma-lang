@@ -47,14 +47,28 @@ USAGES :: [_]string(
 
 HELP :: cli.Opt(short: 'h', long: "help", help: "show this help")
 
-HEAD_OPTIONS :: [_]cli.Opt(HELP, cli.Opt(short: 'n', value: "N", help: "how many rows (default 10)"))
-SELECT_OPTIONS :: [_]cli.Opt(HELP, cli.Opt(short: 'c', long: "columns", value: "COLUMNS", help: "names or numbers, separated by commas"))
+HEAD_OPTIONS :: [_]cli.Opt(
+    HELP,
+    cli.Opt(short: 'n', value: "N", help: "how many rows (default 10)"),
+)
+
+SELECT_OPTIONS :: [_]cli.Opt(
+    HELP,
+    cli.Opt(
+        short: 'c',
+        long: "columns",
+        value: "COLUMNS",
+        help: "names or numbers, separated by commas",
+    ),
+)
+
 SORT_OPTIONS :: [_]cli.Opt(
     HELP,
     cli.Opt(short: 'c', long: "column", value: "COLUMN", help: "a name or a number"),
     cli.Opt(long: "numeric", help: "compare as numbers (text sorts after them)"),
     cli.Opt(short: 'r', long: "reverse", help: "reverse the order"),
 )
+
 HELP_ONLY :: [_]cli.Opt(HELP)
 
 /// The options of each command, in the order of `COMMANDS`.
@@ -99,9 +113,7 @@ load :: fn(text: string) -> csv.Error!Table needs Alloc {
     defer r.deinit();
     header := try r.header();
     t := Table(header: header, rows: list([]const string));
-    while fields? = try r.next() {
-        t.rows.push(try copy_fields(fields))
-    }
+    while fields? = try r.next() { t.rows.push(try copy_fields(fields)) }
     // The header's fields last only until `r.deinit()`.
     t.header = try copy_fields(header);
     t
@@ -308,7 +320,7 @@ test "numeric sort puts text last" {
     sort_rows(t.rows.items, 1, true, true);
     expect_eq((t.rows[0][0], t.rows[3][0]), ("a", "c"));
     sort_rows(t.rows.items, 1, false, false);
-    expect_eq(t.rows[0][1], "-1")                       // as text, "-" < "1"
+    expect_eq(t.rows[0][1], "-1") // as text, "-" < "1"
 }
 
 test "command lines" {
@@ -323,5 +335,8 @@ test "command lines" {
     err := io.ListOut(list: &errors);
     c := [_]string("frobnicate");
     expect((with Out + Err: &err { parse_args(c[..]) }) is null);
-    expect_eq(string(errors.items), "csvtool: unknown command `frobnicate` (`csvtool --help` lists them)\n")
+    expect_eq(
+        string(errors.items),
+        "csvtool: unknown command `frobnicate` (`csvtool --help` lists them)\n",
+    )
 }

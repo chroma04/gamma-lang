@@ -15,8 +15,15 @@ SysSpec :: struct {
     ret: SysTy,
 }
 
-spec :: fn(ret: SysTy, a: SysTy = .Unit, b: SysTy = .Unit, c: SysTy = .Unit, d: SysTy = .Unit, e: SysTy = .Unit, n: u8 = 0) -> SysSpec =>
-    SysSpec(n: n, params: [5]SysTy(a, b, c, d, e), ret: ret)
+spec :: fn(
+    ret: SysTy,
+    a: SysTy = .Unit,
+    b: SysTy = .Unit,
+    c: SysTy = .Unit,
+    d: SysTy = .Unit,
+    e: SysTy = .Unit,
+    n: u8 = 0,
+) -> SysSpec => SysSpec(n: n, params: [5]SysTy(a, b, c, d, e), ret: ret)
 
 s0 :: fn(ret: SysTy) -> SysSpec => spec(ret)
 s1 :: fn(a: SysTy, ret: SysTy) -> SysSpec => spec(ret, a: a, n: 1)
@@ -115,7 +122,13 @@ sys_sig :: fn(tys: ^types.Types, name: string) -> ?SysSig needs Alloc {
 }
 
 /// A system operation of the core library (`SysOp`), called as `@name(..)`.
-sys_intrinsic :: fn(cx: ^FnCx, name: string, sig: SysSig, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+sys_intrinsic :: fn(
+    cx: ^FnCx,
+    name: string,
+    sig: SysSig,
+    args: []const ast.Arg,
+    span: source.Span,
+) -> ^Expr needs Load {
     if args.len is not sig.params.len {
         cx.error(span, str.format("`@{}` takes {} argument(s)", name, sig.params.len));
         return error_expr(cx.s, span)
@@ -142,7 +155,10 @@ thread_entry_arg :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
     vt := cx.infer.resolve(cx.s, v.ty);
     ok := false;
     if .FnPtr(sig) = tys.kind(vt) {
-        ok = sig.params.len is 1 and tys.kind(sig.params[0]) in (.Rawptr, .Ptr(_)) and tys.is_unit(sig.ret) and not sig.win64;
+        ok = sig.params.len is 1
+            and tys.kind(sig.params[0]) in (.Rawptr, .Ptr(_))
+            and tys.is_unit(sig.ret)
+            and not sig.win64;
         sys := cx.s.sys_effect();
         for x in sig.effects.effects {
             if s? = sys {
@@ -153,7 +169,10 @@ thread_entry_arg :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
         }
     }
     if not ok and not tys.is_error(vt) {
-        cx.error(e.span, str.format("a thread runs a `^fn(arg: rawptr) needs Sys` with the C calling convention, not `{}`", cx.show(vt)))
+        cx.error(e.span, str.format(
+            "a thread runs a `^fn(arg: rawptr) needs Sys` with the C calling convention, not `{}`",
+            cx.show(vt),
+        ))
     }
     v
 }
@@ -175,7 +194,12 @@ coerced_args :: fn(cx: ^FnCx, tys: []const Ty, args: []const ast.Arg) -> ?[]Expr
 /// `@heap_alloc`, `@heap_free`, `@heap_remap`), and those for the pieces of a block, which are
 /// objects of their own in Safe builds (§18.7): `@heap_part(p, size)` makes the `size` bytes
 /// at `p` one, `@heap_part_end(p)` ends it, and `@heap_parts_end(block)` ends all in a block.
-heap_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+heap_intrinsic :: fn(
+    cx: ^FnCx,
+    name: string,
+    args: []const ast.Arg,
+    span: source.Span,
+) -> ^Expr needs Load {
     tys := &cx.s.tys;
     usize_ty := tys.usize_ty();
     bytes := tys.intern(.ManyPtr(false, tys.int(false, 8)));
@@ -230,6 +254,9 @@ copy_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Ex
             return tir.mk(tys.unit(), .Builtin(.CopyElems, vals.items), span)
         }
     }
-    cx.error(span, "`@copy_elems` takes a slice and a slice of the same element type: `@copy_elems(dst, src)`");
+    cx.error(
+        span,
+        "`@copy_elems` takes a slice and a slice of the same element type: `@copy_elems(dst, src)`",
+    );
     error_expr(cx.s, span)
 }

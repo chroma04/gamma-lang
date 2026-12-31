@@ -10,7 +10,7 @@
 //!     return
 //! }
 //!
-//! main :: fn() {}                                 // `fetch` is checked, not run
+//! main :: fn() {} // `fetch` is checked, not run
 //! ```
 //!
 //! `http://` URLs work too, without TLS. A request made without a configuration loads the
@@ -43,18 +43,32 @@ pub Options :: struct {
 }
 
 /// Sends a `GET` request for the absolute `https` (or `http`) URL `target`.
-pub get :: fn(target: string, opts: Options = Options()) -> Error!http.Reply needs Alloc + Net + Sys =>
+pub get :: fn(
+    target: string,
+    opts: Options = Options(),
+) -> Error!http.Reply needs Alloc + Net + Sys =>
     request("GET", target, empty_slice(http.Header), empty_slice(u8), opts)
 
 /// Sends a `POST` request with `body` and its `Content-Type`.
-pub post :: fn(target: string, content_type: string, body: []const u8, opts: Options = Options()) -> Error!http.Reply needs Alloc + Net + Sys {
+pub post :: fn(
+    target: string,
+    content_type: string,
+    body: []const u8,
+    opts: Options = Options(),
+) -> Error!http.Reply needs Alloc + Net + Sys {
     headers := [_]http.Header(http.Header(name: "Content-Type", value: content_type));
     request("POST", target, headers[..], body, opts)
 }
 
 /// Sends a request with the method, header fields and body given; see `std/http`'s
 /// `request` for the fields the library adds.
-pub request :: fn(method: string, target: string, headers: []const http.Header, body: []const u8, opts: Options = Options()) -> Error!http.Reply needs Alloc + Net + Sys {
+pub request :: fn(
+    method: string,
+    target: string,
+    headers: []const http.Header,
+    body: []const u8,
+    opts: Options = Options(),
+) -> Error!http.Reply needs Alloc + Net + Sys {
     u := url.parse(target) or e => return !.Http(.Url(e));
     scheme := u.scheme or return !.Http(.UnsupportedUrl);
     if str.eq_ignore_case(scheme, "http") {
@@ -70,7 +84,16 @@ pub request :: fn(method: string, target: string, headers: []const http.Header, 
     exchange(&own, host, port, method, u, headers, body, opts.limits)
 }
 
-exchange :: fn(cfg: ^const tls.Config, host: string, port: u16, method: string, u: url.Url, headers: []const http.Header, body: []const u8, limits: http.Limits) -> Error!http.Reply needs Alloc + Net + Sys {
+exchange :: fn(
+    cfg: ^const tls.Config,
+    host: string,
+    port: u16,
+    method: string,
+    u: url.Url,
+    headers: []const http.Header,
+    body: []const u8,
+    limits: http.Limits,
+) -> Error!http.Reply needs Alloc + Net + Sys {
     t := tls.over(cfg);
     defer t.close_all();
     result := with &t => talk(host, port, method, u, headers, body, limits);
@@ -84,7 +107,15 @@ exchange :: fn(cfg: ^const tls.Config, host: string, port: u16, method: string, 
     result!
 }
 
-talk :: fn(host: string, port: u16, method: string, u: url.Url, headers: []const http.Header, body: []const u8, limits: http.Limits) -> http.Error!http.Reply needs Alloc + Net {
+talk :: fn(
+    host: string,
+    port: u16,
+    method: string,
+    u: url.Url,
+    headers: []const http.Header,
+    body: []const u8,
+    limits: http.Limits,
+) -> http.Error!http.Reply needs Alloc + Net {
     s := Net.connect(host, port) or e => return !.Io(e);
     defer Net.close(s);
     try http.send_request(s, method, u, headers, body);
@@ -93,7 +124,12 @@ talk :: fn(host: string, port: u16, method: string, u: url.Url, headers: []const
 
 /// Serves HTTPS on `l` with `handle`, one connection at a time, like `std/http`'s `serve`.
 /// It returns when accepting a connection fails; an error on a connection ends only that one.
-pub serve :: fn(l: net.Listener, cfg: ^const tls.Config, handle: http.Handler, limits: http.Limits = http.Limits()) -> IoError!() needs Alloc + Net + Sys + Clock {
+pub serve :: fn(
+    l: net.Listener,
+    cfg: ^const tls.Config,
+    handle: http.Handler,
+    limits: http.Limits = http.Limits(),
+) -> IoError!() needs Alloc + Net + Sys + Clock {
     while true {
         s := try l.accept();
         _ = answer(s, cfg, handle, limits)
@@ -101,12 +137,22 @@ pub serve :: fn(l: net.Listener, cfg: ^const tls.Config, handle: http.Handler, l
 }
 
 /// Accepts one connection on `l`, finishes the TLS handshake and answers one request on it.
-pub serve_one :: fn(l: net.Listener, cfg: ^const tls.Config, handle: http.Handler, limits: http.Limits = http.Limits()) -> Error!() needs Alloc + Net + Sys + Clock {
+pub serve_one :: fn(
+    l: net.Listener,
+    cfg: ^const tls.Config,
+    handle: http.Handler,
+    limits: http.Limits = http.Limits(),
+) -> Error!() needs Alloc + Net + Sys + Clock {
     s := l.accept() or e => return !.Http(.Io(e));
     answer(s, cfg, handle, limits)
 }
 
-answer :: fn(s: net.Socket, cfg: ^const tls.Config, handle: http.Handler, limits: http.Limits) -> Error!() needs Alloc + Net + Sys + Clock {
+answer :: fn(
+    s: net.Socket,
+    cfg: ^const tls.Config,
+    handle: http.Handler,
+    limits: http.Limits,
+) -> Error!() needs Alloc + Net + Sys + Clock {
     t := tls.over(cfg);
     defer t.close_all();
     t.serve_socket(s) or e => return !.Tls(e);

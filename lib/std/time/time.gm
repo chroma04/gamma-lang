@@ -11,7 +11,7 @@
 //! time :: import "std/time"
 //!
 //! test "dates and times" {
-//!     t := time.from_unix(1_715_938_200 * 1_000_000_000);    // time.now() needs Clock
+//!     t := time.from_unix(1_715_938_200 * 1_000_000_000); // time.now() needs Clock
 //!     buf: [time.RFC3339_LEN]u8 = ---;
 //!     expect_eq(time.format_rfc3339(t, buf[..]), "2024-05-17T09:30:00Z");
 //!     d := ok(time.parse_date("2024-02-29"));
@@ -93,10 +93,10 @@ pub days_from_civil :: fn(d: Date) -> i64 {
     y := i64(d.year);
     if m <= 2 { y -= 1 }
     era := floor_div(y, 400);
-    yoe := y - era * 400;                                        // [0, 399]
-    mp := if m > 2 => m - 3 else m + 9;                          // March is 0
-    doy := (153 * mp + 2) / 5 + i64(d.day) - 1;                  // [0, 365]
-    doe := yoe * 365 + yoe / 4 - yoe / 100 + doy;                // [0, 146096]
+    yoe := y - era * 400;                         // [0, 399]
+    mp := if m > 2 => m - 3 else m + 9;           // March is 0
+    doy := (153 * mp + 2) / 5 + i64(d.day) - 1;   // [0, 365]
+    doe := yoe * 365 + yoe / 4 - yoe / 100 + doy; // [0, 146096]
     era * 146097 + doe - 719468
 }
 
@@ -105,10 +105,10 @@ pub days_from_civil :: fn(d: Date) -> i64 {
 pub civil_from_days :: fn(days: i64) -> Date {
     z := days + 719468;
     era := floor_div(z, 146097);
-    doe := z - era * 146097;                                     // [0, 146096]
-    yoe := (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;    // [0, 399]
-    doy := doe - (365 * yoe + yoe / 4 - yoe / 100);              // [0, 365]
-    mp := (5 * doy + 2) / 153;                                   // [0, 11]
+    doe := z - era * 146097;                                      // [0, 146096]
+    yoe := (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; // [0, 399]
+    doy := doe - (365 * yoe + yoe / 4 - yoe / 100);               // [0, 365]
+    mp := (5 * doy + 2) / 153;                                    // [0, 11]
     day := doy - (153 * mp + 2) / 5 + 1;
     month := if mp < 10 => mp + 3 else mp - 9;
     year := yoe + era * 400 + (if month <= 2 => 1 else 0);
@@ -201,7 +201,7 @@ pub from_iso_week :: fn(year: i32, week: u8, day: Weekday) -> ?Date {
 /// toward the past: -1 is 1969-12-31T23:59:59.999999999.
 pub from_unix :: fn(ns: i64) -> DateTime {
     days := floor_div(ns, NS_PER_DAY);
-    rem := floor_mod(ns, NS_PER_DAY);                            // [0, NS_PER_DAY)
+    rem := floor_mod(ns, NS_PER_DAY); // [0, NS_PER_DAY)
     secs := rem / NS_PER_SEC;
     DateTime(
         date: civil_from_days(days),
@@ -217,8 +217,12 @@ pub from_unix :: fn(ns: i64) -> DateTime {
 pub to_unix :: fn(t: DateTime) -> i64 {
     secs := i64(t.hour) * 3600 + i64(t.minute) * 60 + i64(t.second);
     // The days alone can exceed an `i64` of nanoseconds while the sum fits (at the minimum).
-    total := i128(days_from_civil(t.date)) * i128(NS_PER_DAY) + i128(secs) * i128(NS_PER_SEC) + i128(t.nanosecond);
-    if total < i128(@min_value(i64)) or total > i128(@max_value(i64)) { trap("time: the date and time do not fit an i64 of nanoseconds") }
+    total := i128(days_from_civil(t.date)) * i128(NS_PER_DAY)
+        + i128(secs) * i128(NS_PER_SEC)
+        + i128(t.nanosecond);
+    if total < i128(@min_value(i64)) or total > i128(@max_value(i64)) {
+        trap("time: the date and time do not fit an i64 of nanoseconds")
+    }
     total.to(i64)
 }
 
@@ -231,10 +235,13 @@ pub now :: fn() -> DateTime needs Clock => from_unix(Clock.wall())
 
 /// `n` nanoseconds.
 pub ns :: core.ns
+
 /// `n` microseconds (checked: the result must fit in a `Duration`).
 pub us :: core.us
+
 /// `n` milliseconds (checked: the result must fit in a `Duration`).
 pub ms :: core.ms
+
 /// `n` seconds (checked: the result must fit in a `Duration`).
 pub secs :: core.secs
 
@@ -288,7 +295,11 @@ pub format_duration :: fn(d: Duration, buf: []u8) -> string {
 
 // A duration unit in text: its rank (0 for `h` down to 5 for `ns`), its length in bytes
 // and its size in nanoseconds.
-Unit :: struct { rank: usize, len: usize, ns: u64 }
+Unit :: struct {
+    rank: usize,
+    len: usize,
+    ns: u64,
+}
 
 // The unit that starts at `s[at..]`, or `null`.
 read_unit :: fn(s: string, at: usize) -> ?Unit {
@@ -304,7 +315,9 @@ read_unit :: fn(s: string, at: usize) -> ?Unit {
     if c is 'u' and next is 's' { return Unit(rank: 4, len: 2, ns: 1_000) }
     if c is 'n' and next is 's' { return Unit(rank: 5, len: 2, ns: 1) }
     // U+00B5 MICRO SIGN in UTF-8, then `s`.
-    if c is 0xC2 and next is 0xB5 and at + 2 < s.len and s[at + 2] is 's' { return Unit(rank: 4, len: 3, ns: 1_000) }
+    if c is 0xC2 and next is 0xB5 and at + 2 < s.len and s[at + 2] is 's' {
+        return Unit(rank: 4, len: 3, ns: 1_000)
+    }
     null
 }
 
@@ -364,7 +377,8 @@ pub parse_duration :: fn(s: string) -> ParseError!Duration {
         pos += unit.len;
         if not overflow {
             // `frac` is a value below 10^24, so the product is below 4 * 10^36.
-            total += whole * u128(unit.ns) + frac * u128(unit.ns) / 1_000_000_000_000_000_000_000_000;
+            total += whole * u128(unit.ns)
+                + frac * u128(unit.ns) / 1_000_000_000_000_000_000_000_000;
             if total > max {
                 overflow = true;
                 overflow_at = start

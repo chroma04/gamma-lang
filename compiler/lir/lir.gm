@@ -231,7 +231,13 @@ pub Op :: enum {
     MakeSlice(dst: u32, ptr: Value, lo: Value, hi: Value, inclusive: bool, size: u64),
     /// Formatted output (`print`, `@write`, §21.6.1): the values, then the template's pieces
     /// and specs, or (`table`) the template a shared body was given (`tir.WriteExpr`).
-    Write(sink: Sink, pieces: []const []const u8, specs: []const tir.FmtSpec, args: []Value, table: ?Value),
+    Write(
+        sink: Sink,
+        pieces: []const []const u8,
+        specs: []const tir.FmtSpec,
+        args: []Value,
+        table: ?Value,
+    ),
     /// An enum value of `variant`.
     Variant(dst: u32, variant: u32, payload: ?Value),
     /// An optional or result around `v` (a failed result: around the error).
@@ -312,10 +318,12 @@ pub Op :: enum {
 /// The temporary an instruction writes, if any.
 #allow("needless-pub")
 pub dst_of :: fn(op: ^const Op) -> ?u32 => match op^ {
-    .Move(d, _) => .Load(d, _) => .AddrOf(d, _) => .Bin(d, _, _, _) => .Un(d, _, _) => .Eq(d, _, _, _) => d,
+    .Move(d, _) => .Load(d, _) => .AddrOf(d, _) => .Bin(d, _, _, _) => .Un(d, _, _) =>
+        .Eq(d, _, _, _) => d,
     .Coerce(d, _, _) => .Aggregate(d, _) => .Variant(d, _, _) => .Wrap(d, _, _) => d,
     .Str(d, _, _) => .Fill(d, _) => .MakeSlice(d, _, _, _, _, _) => d,
-    .FnRef(d, _, _) => .Closure(d, _) => .HandlerRef(d, _) => .IsPresent(d, _, _) => .TagIs(d, _, _) => d,
+    .FnRef(d, _, _) => .Closure(d, _) => .HandlerRef(d, _) => .IsPresent(d, _, _) =>
+        .TagIs(d, _, _) => d,
     .Template(d, _) => .In(d, _, _, _) => .BitsGet(d, _, _) => .BitsSet(d, _, _, _) => d,
     .Builtin(d, _, _) => .Call(d, _, _) => .Tir(d, _) => d,
     _ => null,
@@ -334,13 +342,15 @@ pub for_each_value :: fn(op: ^const Op, f: fn(v: Value)) {
         }
     };
     match op^ {
-        .Move(_, v) => .Un(_, _, v) => .Coerce(_, _, v) => .Fill(_, v) => .Trap(v) => .BitsGet(_, v, _) => .Cancel(v) => f(v),
+        .Move(_, v) => .Un(_, _, v) => .Coerce(_, _, v) => .Fill(_, v) => .Trap(v) =>
+            .BitsGet(_, v, _) => .Cancel(v) => f(v),
         .Load(_, p) => .AddrOf(_, p) => .IsPresent(_, p, _) => .TagIs(_, p, _) => place(&p),
         .Store(p, v) => {
             place(&p);
             f(v)
         }
-        .Bin(_, _, a, b) => .Eq(_, _, a, b) => .In(_, _, a, b) => .BitsSet(_, a, _, b) => .Resume(a, b) => {
+        .Bin(_, _, a, b) => .Eq(_, _, a, b) => .In(_, _, a, b) => .BitsSet(_, a, _, b) =>
+            .Resume(a, b) => {
             f(a);
             f(b)
         }
@@ -390,7 +400,8 @@ pub for_each_value :: fn(op: ^const Op, f: fn(v: Value)) {
 #allow("needless-pub")
 pub for_each_place :: fn(op: ^const Op, f: fn(p: ^const Place)) {
     match op^ {
-        .Load(_, p) => .AddrOf(_, p) => .IsPresent(_, p, _) => .TagIs(_, p, _) => .Store(p, _) => f(&p),
+        .Load(_, p) => .AddrOf(_, p) => .IsPresent(_, p, _) => .TagIs(_, p, _) => .Store(p, _) =>
+            f(&p),
         .Check(c) => if .Unwrap(_, p, _) = c { f(&p) }
         _ => {}
     }
@@ -463,7 +474,8 @@ pub pointee :: fn(s: ^const Sema, t: Ty) -> ?Ty => match s.tys.kind(t) {
 pub field_type :: fn(s: ^Sema, t: Ty, i: u32) -> ?Ty needs Alloc {
     match s.tys.kind(t) {
         .Tuple(elems, _) => return if usize(i) < elems.len => elems[i] else null,
-        .Slice(is_const, elem) => return if i is 0 => s.tys.intern(.ManyPtr(is_const, elem)) else s.tys.usize_ty(),
+        .Slice(is_const, elem) =>
+            return if i is 0 => s.tys.intern(.ManyPtr(is_const, elem)) else s.tys.usize_ty(),
         _ => {}
     }
     fields := s.struct_fields(t) or s.c_union_fields(t) or return null;

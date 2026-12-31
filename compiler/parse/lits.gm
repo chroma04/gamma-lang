@@ -8,7 +8,10 @@ parse_decl_params :: fn(p: ^Parser) -> Abort![]ast.Param needs Alloc {
     params := (try p.parse_params()).params;
     for param in params {
         if param.comptime {
-            p.report(param.span, "parameters of a type are always compile-time; declare them `N: T`, without `const`")
+            p.report(
+                param.span,
+                "parameters of a type are always compile-time; declare them `N: T`, without `const`",
+            )
         } else if param.names.len is 0 or param.ty is null {
             p.report(param.span, "type parameters must be named and typed, like `T: type`")
         }
@@ -28,9 +31,7 @@ members :: fn(p: ^Parser, what: string, body: fn() -> Abort!() needs Alloc) need
             break
         }
         before := p.pos;
-        if body() is !_ {
-            p.recover_from(before, true)
-        }
+        if body() is !_ { p.recover_from(before, true) }
         if p.pos is before { _ = p.bump() }
     }
 }
@@ -47,7 +48,10 @@ parse_struct_lit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     _ = try p.expect(.LBrace, "to begin the struct body");
     ms := p.parse_struct_members();
     whole := p.span_from(start);
-    p.mk_expr(.Struct(new(ast.StructLit(params: params, where_: where_, members: ms, span: whole))), whole)
+    p.mk_expr(
+        .Struct(new(ast.StructLit(params: params, where_: where_, members: ms, span: whole))),
+        whole,
+    )
 }
 
 /// The fields after `{`, through the closing `}`. Fields are separated by newlines or
@@ -101,7 +105,12 @@ parse_struct_when :: fn(p: ^Parser) -> Abort!ast.StructMember needs Alloc {
         _ = try p.expect(.LBrace, "after `else`");
         else_ = p.parse_struct_members()
     }
-    ast.StructMember.When(ast.MemberWhen(ast.StructMember)(cond: cond, then: then, else_: else_, span: p.span_from(start)))
+    ast.StructMember.When(ast.MemberWhen(ast.StructMember)(
+        cond: cond,
+        then: then,
+        else_: else_,
+        span: p.span_from(start),
+    ))
 }
 
 // ----- parameter lists -----
@@ -156,7 +165,14 @@ parse_op_decl :: fn(p: ^Parser) -> Abort!ast.OpDecl needs Alloc {
     if p.eat(.Arrow) { ret = box(try p.parse_type()) }
     default: ?^ast.Expr = null;
     if p.eat(.Assign) { default = box(try p.parse_expr()) }
-    ast.OpDecl(name: name, kind: k, params: params, ret: ret, default: default, span: p.span_from(start))
+    ast.OpDecl(
+        name: name,
+        kind: k,
+        params: params,
+        ret: ret,
+        default: default,
+        span: p.span_from(start),
+    )
 }
 
 // ----- handler -----
@@ -211,7 +227,15 @@ parse_clause :: fn(p: ^Parser) -> Abort!ParsedClause needs Alloc {
     _ = try p.expect(.FatArrow, "after the clause parameters");
     block_like := p.starts_block_like();
     body := try p.parse_seq_expr();
-    ParsedClause(clause: ast.Clause(name: name, params: params.items, body: box(body), span: p.span_from(start)), block_like: block_like)
+    ParsedClause(
+        clause: ast.Clause(
+            name: name,
+            params: params.items,
+            body: box(body),
+            span: p.span_from(start),
+        ),
+        block_like: block_like,
+    )
 }
 
 // ----- foreign -----
@@ -221,7 +245,9 @@ parse_foreign :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     try p.deny_in_head("a foreign block");
     start := p.lo();
     _ = p.bump();
-    .Str(lib) = p.kind() else return !p.expected("the library name as a string literal after `foreign`");
+    .Str(lib) = p.kind() else return !p.expected(
+        "the library name as a string literal after `foreign`",
+    );
     _ = p.bump();
     _ = try p.expect(.LBrace, "to begin the foreign block");
     ms := list(ast.ForeignMember);
@@ -239,17 +265,17 @@ parse_foreign_member :: fn(p: ^Parser) -> Abort!ast.ForeignMember needs Alloc {
     attrs := list(ast.Attribute);
     global := false;
     for a in all {
-        if a.name.name is "global" and not global {
-            global = true
-        } else {
-            attrs.push(a)
-        }
+        if a.name.name is "global" and not global { global = true } else { attrs.push(a) }
     }
     if global {
         name := try p.parse_decl_ident("the name of the foreign variable");
         _ = try p.expect(.Colon, "and a type after the variable name");
         ty := box(try p.parse_type());
-        return ast.ForeignMember(attrs: attrs.items, kind: .Global(name: name, ty: ty), span: p.span_from(start))
+        return ast.ForeignMember(
+            attrs: attrs.items,
+            kind: .Global(name: name, ty: ty),
+            span: p.span_from(start),
+        )
     }
     name := try p.parse_decl_ident("the name of a foreign function");
     _ = try p.expect(.ColonColon, "and a function type after the name");
@@ -268,12 +294,23 @@ parse_enum_lit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     params: ?[]ast.Param = null;
     if p.at(.LParen) and p.paren_is_param_list() { params = try p.parse_decl_params() }
     tag_type: ?^ast.Expr = null;
-    if not p.at(.LBrace) and not p.at_word("where") { tag_type = box(try p.parse_type_in(Restr(no_brace: true))) }
+    if not p.at(.LBrace) and not p.at_word("where") {
+        tag_type = box(try p.parse_type_in(Restr(no_brace: true)))
+    }
     where_ := try p.parse_where_opt();
     _ = try p.expect(.LBrace, "to begin the enum body");
     ms := p.parse_enum_members();
     whole := p.span_from(start);
-    p.mk_expr(.Union(new(ast.UnionLit(tag_type: tag_type, params: params, where_: where_, members: ms, span: whole))), whole)
+    p.mk_expr(
+        .Union(new(ast.UnionLit(
+            tag_type: tag_type,
+            params: params,
+            where_: where_,
+            members: ms,
+            span: whole,
+        ))),
+        whole,
+    )
 }
 
 parse_enum_members :: fn(p: ^Parser) -> []ast.UnionMember needs Alloc {
@@ -298,7 +335,12 @@ parse_enum_member :: fn(p: ^Parser) -> Abort!ast.UnionMember needs Alloc {
             _ = try p.expect(.LBrace, "after `else`");
             else_ = p.parse_enum_members()
         }
-        return ast.UnionMember.When(ast.MemberWhen(ast.UnionMember)(cond: cond, then: then, else_: else_, span: p.span_from(start)))
+        return ast.UnionMember.When(ast.MemberWhen(ast.UnionMember)(
+            cond: cond,
+            then: then,
+            else_: else_,
+            span: p.span_from(start),
+        ))
     }
     if p.eat(.DotDot) {
         ty := box(try p.parse_type());
@@ -309,7 +351,12 @@ parse_enum_member :: fn(p: ^Parser) -> Abort!ast.UnionMember needs Alloc {
     if p.at(.LParen) { payload = box(try p.parse_payload()) }
     value: ?^ast.Expr = null;
     if p.eat(.Assign) { value = box(try p.parse_expr()) }
-    ast.UnionMember.Variant(ast.Variant(name: name, payload: payload, value: value, span: p.span_from(start)))
+    ast.UnionMember.Variant(ast.Variant(
+        name: name,
+        payload: payload,
+        value: value,
+        span: p.span_from(start),
+    ))
 }
 
 /// `(T)`, `(T, U)` or `(a: T, b, c: U)` after a variant name: one type, a tuple type of
@@ -372,16 +419,36 @@ parse_untagged_union :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     for f in fields {
         match f {
             .Field(fd) => {
-                if fd.attrs.len > 0 or fd.is_using or fd.vis is not .Private or fd.default is not null {
+                if fd.attrs.len > 0
+                    or fd.is_using
+                    or fd.vis is not .Private
+                    or fd.default is not null
+                {
                     p.report(fd.span, "a field of a union has only a name and a type")
                 }
-                for n in fd.names { ms.push(.Variant(ast.Variant(name: n, payload: fd.ty, value: null, span: fd.span))) }
+                for n in fd.names {
+                    ms.push(.Variant(ast.Variant(
+                        name: n,
+                        payload: fd.ty,
+                        value: null,
+                        span: fd.span,
+                    )))
+                }
             }
             .When(w) => p.report(w.span, "a union cannot have `when` fields"),
         }
     }
     whole := p.span_from(start);
-    u := p.mk_expr(.Union(new(ast.UnionLit(tag_type: null, params: params, where_: empty_slice(ast.Constraint), members: ms.items, span: whole))), whole);
+    u := p.mk_expr(
+        .Union(new(ast.UnionLit(
+            tag_type: null,
+            params: params,
+            where_: empty_slice(ast.Constraint),
+            members: ms.items,
+            span: whole,
+        ))),
+        whole,
+    );
     attrs := list(ast.Attribute);
     attrs.push(ast.Attribute(name: ast.Ident(name: "c_union", span: kw), args: null, span: kw));
     p.mk_expr(.Attributed(attrs: attrs.items, inner: box(u)), whole)

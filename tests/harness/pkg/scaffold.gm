@@ -20,11 +20,23 @@ manifest_errors_name_the_line :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
             line: 4,
             msg: "unknown key `colour`",
         ),
-        Case(text: "[dependencies]\nx = { path = \"a\", git = \"b\" }\n", line: 2, msg: "both `path` and `git`"),
+        Case(
+            text: "[dependencies]\nx = { path = \"a\", git = \"b\" }\n",
+            line: 2,
+            msg: "both `path` and `git`",
+        ),
         Case(text: "[dependencies]\n\nx = \"1.0\"\n", line: 3, msg: "must be a table"),
-        Case(text: "[dependencies]\nx-y = { path = \"a\" }\n", line: 2, msg: "invalid dependency name"),
+        Case(
+            text: "[dependencies]\nx-y = { path = \"a\" }\n",
+            line: 2,
+            msg: "invalid dependency name",
+        ),
         Case(text: "[package]\nname = \"9app\"\n", line: 2, msg: "invalid package name"),
-        Case(text: "[dependencies]\nx = { git = \"u\", tag = \"t\", rev = \"ab\" }\n", line: 2, msg: "use only one"),
+        Case(
+            text: "[dependencies]\nx = { git = \"u\", tag = \"t\", rev = \"ab\" }\n",
+            line: 2,
+            msg: "use only one",
+        ),
     );
     for c in cases {
         try w.put("app/gamma.toml", c.text);
@@ -46,13 +58,34 @@ a_dependency_needs_permission_to_leave_the_language :: fn(t: ^kit.T) -> kit.Fail
     w := try world(t, "native");
     try w.put("lib/gamma.toml", lib_manifest("lib"));
     cases :: [_]Native(
-        Native(source: "libc :: foreign \"c\" { abs :: fn(n: i32) -> i32 needs not }\npub value :: fn() -> i32 => libc.abs(-7)\n", msg: "lib.gm:1:9: error: the dependency `lib` declares C functions"),
-        Native(source: "pub value :: fn() -> i32 => 7\npub yield_now :: fn() needs Sys {}\n", msg: "uses the effect `Sys`"),
-        Native(source: "pub value :: fn() -> i32 => 7\nAll :: Sys + Out\nyield_now :: fn() needs All {}\n", msg: "uses the effect `Sys`"),
-        Native(source: "pub value :: fn() -> i32 {\n    p: ^fn() needs Sys = fn() => {};\n    if p is p => 7 else 8\n}\n", msg: "uses the effect `Sys`"),
-        Native(source: "pub value :: fn() -> i32 {\n    with SystemIo: system_io() { _ = Clock.now() }\n    7\n}\n", msg: "uses the system's own handlers"),
-        Native(source: "pub value :: fn() -> i32 {\n    make_io := system_io;\n    with SystemIo: make_io() { _ = Clock.now() }\n    7\n}\n", msg: "uses the system's own handlers"),
-        Native(source: "pub value :: fn() -> i32 {\n    with Out + Err: system_output() { print(\"\") }\n    7\n}\n", msg: "uses the system's own handlers"),
+        Native(
+            source: "libc :: foreign \"c\" { abs :: fn(n: i32) -> i32 needs not }\npub value :: fn() -> i32 => libc.abs(-7)\n",
+            msg: "lib.gm:1:9: error: the dependency `lib` declares C functions",
+        ),
+        Native(
+            source: "pub value :: fn() -> i32 => 7\npub yield_now :: fn() needs Sys {}\n",
+            msg: "uses the effect `Sys`",
+        ),
+        Native(
+            source: "pub value :: fn() -> i32 => 7\nAll :: Sys + Out\nyield_now :: fn() needs All {}\n",
+            msg: "uses the effect `Sys`",
+        ),
+        Native(
+            source: "pub value :: fn() -> i32 {\n    p: ^fn() needs Sys = fn() => {};\n    if p is p => 7 else 8\n}\n",
+            msg: "uses the effect `Sys`",
+        ),
+        Native(
+            source: "pub value :: fn() -> i32 {\n    with SystemIo: system_io() { _ = Clock.now() }\n    7\n}\n",
+            msg: "uses the system's own handlers",
+        ),
+        Native(
+            source: "pub value :: fn() -> i32 {\n    make_io := system_io;\n    with SystemIo: make_io() { _ = Clock.now() }\n    7\n}\n",
+            msg: "uses the system's own handlers",
+        ),
+        Native(
+            source: "pub value :: fn() -> i32 {\n    with Out + Err: system_output() { print(\"\") }\n    7\n}\n",
+            msg: "uses the system's own handlers",
+        ),
     );
     for c in cases {
         try w.put("lib/lib.gm", c.source);
@@ -61,7 +94,11 @@ a_dependency_needs_permission_to_leave_the_language :: fn(t: ^kit.T) -> kit.Fail
         what := str.format("the error for {}", kit.quote(c.source));
         try t.expect_contains(what, out.err, c.msg);
         try t.expect_contains(what, out.err, "add `foreign = true` to the dependency `lib` in ");
-        try t.check(count(str.split(out.err, "does not allow")) is 2, "reported more than once: {}", out.err);
+        try t.check(
+            count(str.split(out.err, "does not allow")) is 2,
+            "reported more than once: {}",
+            out.err,
+        );
         try w.sum_app("lib = { path = \"../lib\", foreign = true }\n", [_]string("lib"));
         _ = try w.ok("app", [_]string("check", "."))
     }
@@ -74,10 +111,18 @@ a_dependency_needs_permission_to_leave_the_language :: fn(t: ^kit.T) -> kit.Fail
     _ = try w.ok("app", [_]string("check", "."));
     // The value must be a truth value, and `gamma add` writes it.
     try w.put("app/gamma.toml", "[dependencies]\nlib = { path = \"../lib\", foreign = \"yes\" }\n");
-    try w.fails_with("app", [_]string("check", "."), "gamma.toml:2: `foreign` of dependency `lib` must be true or false");
+    try w.fails_with(
+        "app",
+        [_]string("check", "."),
+        "gamma.toml:2: `foreign` of dependency `lib` must be true or false",
+    );
     try w.put("app/gamma.toml", "[package]\nname = \"app\"\n");
     _ = try w.ok("app", [_]string("add", "lib", "--path", "../lib", "--foreign"));
-    try t.expect_contains("the manifest", w.get("app/gamma.toml"), "lib = { path = \"../lib\", foreign = true }\n")
+    try t.expect_contains(
+        "the manifest",
+        w.get("app/gamma.toml"),
+        "lib = { path = \"../lib\", foreign = true }\n",
+    )
 }
 
 permission_is_passed_on_by_allowed_packages_only :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -95,12 +140,19 @@ permission_is_passed_on_by_allowed_packages_only :: fn(t: ^kit.T) -> kit.Fail!()
     try w.sum_app(allowed, [_]string("mid"));
     try w.fails_with("app", [_]string("check", "."), "list it in the [dependencies]");
     // The root may name it directly.
-    try w.sum_app(str.format("{}low = {{ path = \"../low\", foreign = true }}\n", plain), [_]string("mid"));
+    try w.sum_app(
+        str.format("{}low = {{ path = \"../low\", foreign = true }}\n", plain),
+        [_]string("mid"),
+    );
     _ = try w.ok("app", [_]string("check", "."));
     // `mid` allows it, which counts once `mid` is allowed.
     try w.put("mid/gamma.toml", str.format("{}, foreign = true }}\n", mid));
     try w.sum_app(plain, [_]string("mid"));
-    try w.fails_with("app", [_]string("check", "."), "add `foreign = true` to the dependency `mid` in ");
+    try w.fails_with(
+        "app",
+        [_]string("check", "."),
+        "add `foreign = true` to the dependency `mid` in ",
+    );
     try w.sum_app(allowed, [_]string("mid"));
     _ = try w.ok("app", [_]string("check", "."))
 }
@@ -113,7 +165,11 @@ a_dependency_needs_permission_to_add_c_code :: fn(t: ^kit.T) -> kit.Fail!() need
     for key in [_]string("c-sources = [\"shim.c\"]", "libs = [\"m\"]") {
         try w.put("lib/gamma.toml", str.format("{}[build]\n{}\n", lib_manifest("lib"), key));
         try w.sum_app("lib = { path = \"../lib\" }\n", [_]string("lib"));
-        try w.fails_with("app", [_]string("run", "--backend=c", "."), "the dependency `lib` adds C code to the program");
+        try w.fails_with(
+            "app",
+            [_]string("run", "--backend=c", "."),
+            "the dependency `lib` adds C code to the program",
+        );
         try w.sum_app("lib = { path = \"../lib\", foreign = true }\n", [_]string("lib"));
         try w.prints("app", [_]string("run", "--backend=c", "."), "5\n")
     }
@@ -134,7 +190,9 @@ path_dependencies_work_as_before :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 /// Loading a package without the package manager (as tools other than the build commands
 /// do) reports a git dependency as needing a fetch.
-a_git_dependency_needs_the_package_manager_when_used_as_a_library :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+a_git_dependency_needs_the_package_manager_when_used_as_a_library :: fn(
+    t: ^kit.T,
+) -> kit.Fail!() needs kit.Run {
     w := try world(t, "library_use");
     try w.put(
         "app/gamma.toml",
@@ -142,7 +200,11 @@ a_git_dependency_needs_the_package_manager_when_used_as_a_library :: fn(t: ^kit.
     );
     try w.put("app/main.gm", "main :: fn() needs Out {}\n");
     out := try w.bad(".", [_]string("modules", w.at("app")));
-    try t.expect_contains("stderr", out.err, "dependency `http` is a git dependency; run `gamma fetch`");
+    try t.expect_contains(
+        "stderr",
+        out.err,
+        "dependency `http` is a git dependency; run `gamma fetch`",
+    );
     try t.expect_contains("stderr", out.err, "gamma.toml:4:")
 }
 
@@ -233,7 +295,9 @@ init_never_overwrites :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try w.fails_with(".", [_]string("init", "missing"), "not a directory")
 }
 
-init_does_not_claim_to_create_a_package_over_an_existing_manifest :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+init_does_not_claim_to_create_a_package_over_an_existing_manifest :: fn(
+    t: ^kit.T,
+) -> kit.Fail!() needs kit.Run {
     w := try outside(t, "init_invalid_manifest");
     defer w.dispose();
     try w.put("proj/gamma.toml", "[package\n");
@@ -249,7 +313,11 @@ names_that_cannot_be_imported_are_rejected :: fn(t: ^kit.T) -> kit.Fail!() needs
     defer w.dispose();
     for name in ("fn", "import", "true", "_", "i32", "u8", "bool", "string", "std", "core") {
         out := try w.bad(".", [_]string("new", "--vcs=none", str.format("--name={}", name), "d"));
-        try t.expect_contains(str.format("the error for {}", name), out.err, "invalid package name");
+        try t.expect_contains(
+            str.format("the error for {}", name),
+            out.err,
+            "invalid package name",
+        );
         // Nothing is created for a name that is refused.
         try t.check(not w.has("d"), "a directory was made for {}", name)
     }
@@ -260,7 +328,11 @@ names_that_cannot_be_imported_are_rejected :: fn(t: ^kit.T) -> kit.Fail!() needs
     try w.put("app/gamma.toml", "[package]\nname = \"app\"\n\n[dependencies]\n");
     for name in ("true", "i32", "std", "core", "_") {
         out := try w.bad("app", [_]string("add", name, "--path", "../mystd"));
-        try t.expect_contains(str.format("the error for {}", name), out.err, "invalid dependency name")
+        try t.expect_contains(
+            str.format("the error for {}", name),
+            out.err,
+            "invalid dependency name",
+        )
     }
     try w.put("bad/gamma.toml", "[package]\nname = \"std\"\n");
     try w.put("bad/main.gm", "main :: fn() {}\n");

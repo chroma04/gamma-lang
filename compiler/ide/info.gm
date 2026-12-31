@@ -9,14 +9,17 @@ types :: import "../types"
 HOVER_LINES :: 24
 
 /// The builtin methods of numbers (§6.6, §21.3).
-NUMBER_METHODS :: [13]string("abs_diff", "bits", "ceil", "checked", "floor", "max", "min", "round", "sat", "to", "trunc", "unsigned_abs", "wrap")
+NUMBER_METHODS :: [13]string(
+    "abs_diff", "bits", "ceil", "checked", "floor", "max", "min", "round", "sat", "to", "trunc",
+    "unsigned_abs", "wrap",
+)
 
 /// The builtin methods of arrays and slices (§21.3).
 SEQUENCE_METHODS :: [6]string("first", "get", "get_ptr", "last", "len", "ptr")
 
 TYPE_NAMES :: [20]string(
-    "bool", "cstring", "f16", "f32", "f64", "i16", "i32", "i64", "i8", "isize", "never", "rawptr", "rune", "string",
-    "type", "u16", "u32", "u64", "u8", "usize",
+    "bool", "cstring", "f16", "f32", "f64", "i16", "i32", "i64", "i8", "isize", "never", "rawptr",
+    "rune", "string", "type", "u16", "u32", "u64", "u8", "usize",
 )
 
 BUILTIN_FNS :: [5]string("assert", "eprint", "expect_eq", "print", "trap")
@@ -67,7 +70,9 @@ fn_signature :: fn(s: ^sema.Sema, f: u32, skip_receiver: bool) -> string needs A
         }
         value_param := false;
         if g? = p.generic { value_param = s.param_kind(g) is .Value(_) }
-        text := if value_param => str.format("{} :: {}", p.name, s.show(p.ty)) else str.format("{}: {}", p.name, s.show(p.ty));
+        text :=
+            if value_param => str.format("{} :: {}", p.name, s.show(p.ty))
+            else str.format("{}: {}", p.name, s.show(p.ty));
         if d? = p.default { text = str.format("{} = {}", text, src(s, d.span)) }
         params.push(text)
     }
@@ -111,7 +116,11 @@ fn_contracts :: fn(s: ^sema.Sema, f: u32) -> string needs Alloc {
 
 /// The operation `index` of the effect declared by declaration `ed`, as a declaration
 /// shows it: `Eff.op :: fn(a: T) -> R`.
-op_info :: fn(s: ^sema.Sema, ed: usize, index: u32) -> struct { kind: Kind, hover: Hover } needs Alloc {
+op_info :: fn(
+    s: ^sema.Sema,
+    ed: usize,
+    index: u32,
+) -> struct { kind: Kind, hover: Hover } needs Alloc {
     decl := &s.l.decls[ed];
     name := "";
     if .Binding(b) = decl.item.kind {
@@ -132,7 +141,10 @@ op_info :: fn(s: ^sema.Sema, ed: usize, index: u32) -> struct { kind: Kind, hove
                     .Esc => "esc",
                     .Ctl => "ctl",
                 };
-                code = str.format("{}.{} :: {}({}){}", info.name, op.name, kw, str.join(ps.items, ", "), ret)
+                code = str.format(
+                    "{}.{} :: {}({}){}",
+                    info.name, op.name, kw, str.join(ps.items, ", "), ret,
+                )
             }
         }
     }
@@ -250,7 +262,12 @@ universe_items :: fn(s: ^sema.Sema) -> List(Item) needs Alloc {
         ds := list(usize);
         for n in s.l.modules[p].scope {
             decl := &s.l.decls[n.decl];
-            if decl.item.vis is .Public and not sema.universe_hidden(s, n.decl) and decl.name.name is not "core" { ds.push(n.decl) }
+            if decl.item.vis is .Public
+                and not sema.universe_hidden(s, n.decl)
+                and decl.name.name is not "core"
+            {
+                ds.push(n.decl)
+            }
         }
         ds.items.sort();
         yield_decl := s.l.lookup(p, "Yield");
@@ -263,9 +280,15 @@ universe_items :: fn(s: ^sema.Sema) -> List(Item) needs Alloc {
             }
         }
     }
-    for n in TYPE_NAMES { items.push(Item(label: n, kind: .TypeAlias, detail: "builtin type", doc: null)) }
-    for n in BUILTIN_FNS { items.push(Item(label: n, kind: .Function, detail: "builtin function", doc: null)) }
-    for k in syntax.KEYWORD_TEXTS { items.push(Item(label: k, kind: .Keyword, detail: "", doc: null)) }
+    for n in TYPE_NAMES {
+        items.push(Item(label: n, kind: .TypeAlias, detail: "builtin type", doc: null))
+    }
+    for n in BUILTIN_FNS {
+        items.push(Item(label: n, kind: .Function, detail: "builtin function", doc: null))
+    }
+    for k in syntax.KEYWORD_TEXTS {
+        items.push(Item(label: k, kind: .Keyword, detail: "", doc: null))
+    }
     items
 }
 
@@ -313,7 +336,12 @@ value_members :: fn(s: ^sema.Sema, ty: Ty) -> List(Item) needs Alloc {
                 if .Adt(x, _) = s.tys.kind(recv) { fits = s.tys.template(x) is template }
                 if fits {
                     decl := &s.l.decls[d];
-                    items.push(Item(label: decl.name.name, kind: .Method, detail: fn_signature(s, f, true), doc: decl.item.doc))
+                    items.push(Item(
+                        label: decl.name.name,
+                        kind: .Method,
+                        detail: fn_signature(s, f, true),
+                        doc: decl.item.doc,
+                    ))
                 }
             }
         }
@@ -362,7 +390,12 @@ operation_members :: fn(s: ^sema.Sema, d: usize) -> List(Item) needs Alloc {
         ps := list(string);
         for p in op.params { ps.push(str.format("{}: {}", p.name, s.show(p.ty))) }
         ret := if s.tys.is_unit(op.ret) => "" else str.format(" -> {}", s.show(op.ret));
-        items.push(Item(label: op.name, kind: .Operation, detail: str.format("({}){}", str.join(ps.items, ", "), ret), doc: null))
+        items.push(Item(
+            label: op.name,
+            kind: .Operation,
+            detail: str.format("({}){}", str.join(ps.items, ", "), ret),
+            doc: null,
+        ))
     }
     items
 }

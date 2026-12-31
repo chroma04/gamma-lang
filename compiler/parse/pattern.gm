@@ -1,6 +1,7 @@
 // Patterns (Appendix A.6, spec §9.1).
 
-mk_pat :: fn(p: ^Parser, k: ast.PatternKind, at: source.Span) -> ast.Pattern => ast.Pattern(id: p.next_id(), kind: k, span: at)
+mk_pat :: fn(p: ^Parser, k: ast.PatternKind, at: source.Span) -> ast.Pattern =>
+    ast.Pattern(id: p.next_id(), kind: k, span: at)
 
 parse_pattern :: fn(p: ^Parser) -> Abort!ast.Pattern needs Alloc {
     try p.enter();
@@ -48,12 +49,16 @@ parse_pattern_atom :: fn(p: ^Parser) -> Abort!ast.Pattern needs Alloc {
         }
         .Punct(.Question) => {
             at := p.span();
-            d := diag.error(at, "a bare name binds the value as it is; `x?` binds a present value (§9.3)");
+            d := diag.error(
+                at,
+                "a bare name binds the value as it is; `x?` binds a present value (§9.3)",
+            );
             d.add_fix("remove `?`", at, "");
             !p.fail_diag(d)
         }
         .Punct(.LParen) => p.parse_tuple_pattern(),
-        .Punct(.Minus) => .Int(_) => .Float(_) => .Str(_) => .Keyword(.True) => .Keyword(.False) => p.parse_literal_pattern(),
+        .Punct(.Minus) => .Int(_) => .Float(_) => .Str(_) => .Keyword(.True) => .Keyword(.False) =>
+            p.parse_literal_pattern(),
         .Ident(_) => p.parse_path_pattern(),
         _ => !p.expected("a pattern"),
     }
@@ -93,7 +98,10 @@ finish_range_pattern :: fn(p: ^Parser, start: u32, lo: ast.Expr) -> Abort!ast.Pa
     qualified := p.kind() is .Ident(_);
     hi := try (if qualified => p.parse_qualified_path() else p.parse_literal_bound());
     if qualified and not (hi.kind is .Field(_, _)) {
-        return !p.fail(hi.span, "a range bound must be a literal or a qualified constant such as `m.MAX`")
+        return !p.fail(
+            hi.span,
+            "a range bound must be a literal or a qualified constant such as `m.MAX`",
+        )
     }
     p.mk_pat(.Range(lo: box(lo), hi: box(hi), inclusive: inclusive), p.span_from(start))
 }
@@ -118,7 +126,7 @@ parse_path_pattern :: fn(p: ^Parser) -> Abort!ast.Pattern needs Alloc {
     // `G(args)(f: p, …)`: the first parentheses instantiate a generic struct type.
     if p.at(.LParen) and p.after_parens_is(.LParen) {
         args := try p.parse_call_args();
-        path = p.mk_expr(.Call(callee: box(path), args: args.args, trailing_comma: args.trailing_comma), p.span_from(start))
+        path = p.mk_expr(.Call(callee: box(path), args: args), p.span_from(start))
     }
     if p.at(.LParen) {
         args := try p.parse_pat_args();

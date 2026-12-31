@@ -11,7 +11,7 @@ big :: import "std/big"
 test "a factorial and a power" {
     f := big.from_i64(1);
     defer f.deinit();
-    for i in 1..=30 { f.mul_i64(i) }                // f is now 30!
+    for i in 1..=30 { f.mul_i64(i) } // f is now 30!
     s := f.to_string();
     defer free(s);
     expect_eq(s, "265252859812191058636308480000000");
@@ -19,10 +19,10 @@ test "a factorial and a power" {
     p := ok(big.parse("-2"));
     defer p.deinit();
     p.pow(127);
-    p.add(f);                                       // p = -2^127 + 30!
+    p.add(f); // p = -2^127 + 30!
     expect_eq(p.sign(), -1);
     expect_eq(p.compare(f), -1);
-    expect(p.to_i64() is null)                          // too large for an i64
+    expect(p.to_i64() is null) // too large for an i64
 }
 ```
 

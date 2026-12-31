@@ -13,10 +13,10 @@ test "parse and write JSON" {
     expect_eq(doc.root.get("name")?, json.Value.String("gamma"));
     out := list(u8);
     defer out.deinit();
-    ok(json.write(&out, doc.root));                 // the tree again; 2 would indent it
+    ok(json.write(&out, doc.root)); // the tree again; 2 would indent it
     expect_eq(string(out.items), "{\"name\":\"gamma\",\"tags\":[1,2.5]}");
     out.clear();
-    w := json.writer(&out);                         // or build output directly
+    w := json.writer(&out); // or build output directly
     ok(w.begin_object());
     ok(w.key("id"));
     ok(w.write_int(7));

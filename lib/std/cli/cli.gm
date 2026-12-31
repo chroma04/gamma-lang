@@ -124,7 +124,7 @@ pub parse :: fn(args: []const string, opts: []const Opt) needs Yield(Arg) {
                 return
             }
             body := a[2..a.len];
-            eq := body.len;                          // `body.len` when there is no `=`
+            eq := body.len; // `body.len` when there is no `=`
             for k in 0..body.len {
                 if body[k] is '=' {
                     eq = k;

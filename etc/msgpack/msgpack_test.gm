@@ -13,7 +13,10 @@ test "smallest encodings" {
     enc(fn(o: ^List(u8)) => int(o, -33), [_]u8(0xd0, 0xdf)[..]);
     enc(fn(o: ^List(u8)) => int(o, 256), [_]u8(0xcd, 0x01, 0x00)[..]);
     enc(fn(o: ^List(u8)) => int(o, -40000), [_]u8(0xd2, 0xff, 0xff, 0x63, 0xc0)[..]);
-    enc(fn(o: ^List(u8)) => uint(o, @max_value(u64)), [_]u8(0xcf, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff)[..]);
+    enc(
+        fn(o: ^List(u8)) => uint(o, @max_value(u64)),
+        [_]u8(0xcf, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff)[..],
+    );
     enc(fn(o: ^List(u8)) => float(o, 1.5), [_]u8(0xcb, 0x3f, 0xf8, 0, 0, 0, 0, 0, 0)[..]);
     enc(fn(o: ^List(u8)) => str(o, "hi"), [_]u8(0xa2, 'h', 'i')[..]);
     enc(fn(o: ^List(u8)) => bin(o, [_]u8(1, 2)[..]), [_]u8(0xc4, 2, 1, 2)[..]);
@@ -53,7 +56,7 @@ test "parse and re-encode" {
     doc2 := parse(again.items)!;
     defer doc2.deinit();
     expect_eq(doc2.root.get("n")?.as_i64()?, i64.min);
-    expect_eq(again.len, out.len + 4)                    // the float32 comes back as a float64
+    expect_eq(again.len, out.len + 4) // the float32 comes back as a float64
 }
 
 test "malformed input" {

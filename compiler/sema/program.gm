@@ -147,7 +147,11 @@ pub backtrace_name :: fn(p: ^Prog, f: u32) -> ?string needs Alloc => backtrace_n
 pub backtrace_name_of :: fn(s: ^const Sema, f: u32) -> ?string needs Alloc {
     sig := s.fns[f];
     def := s.def_of(f);
-    if s.l.modules[sig.module].is_prelude or (sig.span is not source.DUMMY and s.l.sm.file(sig.span.file).path.starts_with("<core>")) { return null }
+    if s.l.modules[sig.module].is_prelude
+        or (sig.span is not source.DUMMY and s.l.sm.file(sig.span.file).path.starts_with("<core>"))
+    {
+        return null
+    }
     if sig.name is "<entry>" { return null }
     name := sig.name;
     parent: ?string = null;

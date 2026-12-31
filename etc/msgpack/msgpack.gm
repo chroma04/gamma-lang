@@ -348,7 +348,7 @@ read_all :: fn(r: ^Reader) -> Error!Value needs Alloc {
 }
 
 read_array :: fn(r: ^Reader, n: u64, depth: usize) -> Error!Value needs Alloc {
-    if n > (r.b.len - r.pos).wrap(u64) { return !.Truncated(r.pos) }   // each element needs a byte
+    if n > (r.b.len - r.pos).wrap(u64) { return !.Truncated(r.pos) } // each element needs a byte
     items := list(Value);
     for _ in 0..n { items.push(try r.read(depth + 1)) }
     .Array(items.items)

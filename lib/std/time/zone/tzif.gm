@@ -21,7 +21,9 @@ Header :: struct {
 
 read_header :: fn(d: []const u8, at: usize) -> ZoneError!Header {
     if at > d.len or d.len - at < 44 { return !.Invalid(d.len) }
-    if d[at] is not 'T' or d[at + 1] is not 'Z' or d[at + 2] is not 'i' or d[at + 3] is not 'f' { return !.Invalid(at) }
+    if d[at] is not 'T' or d[at + 1] is not 'Z' or d[at + 2] is not 'i' or d[at + 3] is not 'f' {
+        return !.Invalid(at)
+    }
     v := d[at + 4];
     if v is not 0 and v is not '2' and v is not '3' and v is not '4' { return !.Invalid(at + 4) }
     h := Header(
@@ -78,7 +80,12 @@ fill :: fn(z: ^Zone, d: []const u8, h: Header, body: usize, wide: bool) -> ZoneE
         e := ai;
         while e < h.charcnt and z.abbrs[e] is not 0 { e += 1 }
         if e >= h.charcnt { return !.Invalid(cpos + ai) }
-        z.types[i] = LType(off: off, dst: d[p + 4], abbr_start: ai.to(u32), abbr_len: (e - ai).to(u32))
+        z.types[i] = LType(
+            off: off,
+            dst: d[p + 4],
+            abbr_start: ai.to(u32),
+            abbr_len: (e - ai).to(u32),
+        )
     }
 }
 
@@ -110,9 +117,7 @@ pub parse :: fn(data: []const u8) -> ZoneError!Zone needs Alloc {
         while j < data.len and data[j] is not '\n' { j += 1 }
         if j >= data.len { return !.Invalid(data.len) }
         footer := data[end + 1..j];
-        if footer.len > 0 {
-            rule = parse_rule(footer) or e => { return !.Invalid(end + 1 + e) }
-        }
+        if footer.len > 0 { rule = parse_rule(footer) or e => { return !.Invalid(end + 1 + e) } }
     }
     z := empty_zone();
     z.alloc = Alloc.current();

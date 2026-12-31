@@ -46,7 +46,11 @@ Req :: struct {
     spec: load.GitSpec,
 }
 
-req_same :: fn(a, b: Req) -> bool => a.requirer is b.requirer and a.dep is b.dep and a.url is b.url and load.spec_equal(a.spec, b.spec)
+req_same :: fn(a, b: Req) -> bool =>
+    a.requirer is b.requirer
+        and a.dep is b.dep
+        and a.url is b.url
+        and load.spec_equal(a.spec, b.spec)
 
 /// The revision chosen for a git package.
 Choice :: struct {
@@ -73,11 +77,10 @@ read_manifest :: fn(dir: string) -> string!load.Manifest needs Alloc + Fs {
 
 /// Values by package source, in the order their keys were first put (a resolution
 /// handles a few packages, so lookups are linear).
-KeyMap :: struct(V: type) {
-    entries: List(struct { key: Key, value: V }),
-}
+KeyMap :: struct(V: type) { entries: List(struct { key: Key, value: V }) }
 
-key_map :: fn(V: type) -> KeyMap(V) needs Alloc => KeyMap(V)(entries: list(struct { key: Key, value: V }))
+key_map :: fn(V: type) -> KeyMap(V) needs Alloc =>
+    KeyMap(V)(entries: list(struct { key: Key, value: V }))
 
 /// The value for `key`, if there is one.
 get :: fn(V: type, m: ^const KeyMap(V), key: Key) -> ?V {
@@ -165,7 +168,12 @@ pub Resolver :: struct {
     stack: List(StackItem),
 }
 
-resolver :: fn(root: string, opts: Options, refresh: Refresh, old: ?Lock) -> Resolver needs Alloc + Env => Resolver(
+resolver :: fn(
+    root: string,
+    opts: Options,
+    refresh: Refresh,
+    old: ?Lock,
+) -> Resolver needs Alloc + Env => Resolver(
     root: root,
     opts: opts,
     refresh: refresh,
@@ -197,8 +205,15 @@ locked_entry :: fn(r: ^const Resolver, key: Key) -> ?LockedPackage {
 
 /// Resolves the graph of the root package. Returns the resolution and the lock it implies,
 /// or `null` if there are no git or archive dependencies.
-run_resolver :: fn(r: ^Resolver) -> string!? struct { res: load.Resolution, lock: Lock } needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
-    root := canonicalize(r.root) or return !str.format("cannot read {}: No such file or directory (os error 2)", r.root);
+run_resolver :: fn(r: ^Resolver) -> string!?
+
+struct { res: load.Resolution, lock: Lock }
+needs
+Alloc + Clock + Env + Err + Fs + Proc + Rand
+
+{
+    root := canonicalize(r.root)
+        or return !str.format("cannot read {}: No such file or directory (os error 2)", r.root);
     manifest := try read_manifest(root);
     while true {
         r.chosen.entries.clear();
@@ -309,7 +324,13 @@ record_dep :: fn(r: ^Resolver, owner: ?Owner, key: Key) needs Alloc {
 
 /// Visits the package in `dir`; `owner` is the git package it belongs to, with the root of
 /// its checkout.
-walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: string, owner: ?Owner) -> string!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+walk :: fn(
+    r: ^Resolver,
+    dir: string,
+    manifest: ^const load.Manifest,
+    display: string,
+    owner: ?Owner,
+) -> string!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     for i, s in enumerate(r.stack.items) {
         if s.dir is dir {
             any_fetched := false;
@@ -336,11 +357,17 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
                 if o? = owner {
                     if c? = canon {
                         if not load.starts_with(c, o.root) {
-                            return !str.format("dependency `{}` of `{}`: the path `{}` leaves the repository", dep.name, display, p)
+                            return !str.format(
+                                "dependency `{}` of `{}`: the path `{}` leaves the repository",
+                                dep.name, display, p,
+                            )
                         }
                         r.add_scope(o.key, c)
                     } else {
-                        return !str.format("dependency `{}` of `{}`: the path `{}` does not exist in the repository", dep.name, display, p)
+                        return !str.format(
+                            "dependency `{}` of `{}`: the path `{}` does not exist in the repository",
+                            dep.name, display, p,
+                        )
                     }
                 }
                 target := canon or joined;
@@ -368,12 +395,25 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
     r.res.packages.push(load.ResolvedPackage(dir: dir, deps: deps))
 }
 
-visit_fetched :: fn(r: ^Resolver, dep: load.Dependency, url: string, subdir: ?string, key: Key, co: string, owner: ?Owner, deps: ^List(load.Dep), is_archive: bool) -> string!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+visit_fetched :: fn(
+    r: ^Resolver,
+    dep: load.Dependency,
+    url: string,
+    subdir: ?string,
+    key: Key,
+    co: string,
+    owner: ?Owner,
+    deps: ^List(load.Dep),
+    is_archive: bool,
+) -> string!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     pkg_dir := subdir_of(co, subdir) or {
         return !str.format("dependency `{}`: {} has no directory `{}`", dep.name, url, subdir or "")
     };
     if not is_file(join(pkg_dir, "gamma.toml")) {
-        return !str.format("dependency `{}`: {} has no gamma.toml in its package directory", dep.name, url)
+        return !str.format(
+            "dependency `{}`: {} has no gamma.toml in its package directory",
+            dep.name, url,
+        )
     }
     r.record_dep(owner, key);
     r.add_scope(key, pkg_dir);
@@ -469,7 +509,9 @@ relative_scope :: fn(root: string, scope: []const string) -> []const string need
     for rel in rels {
         covered := false;
         for kept in out {
-            if kept.len is 0 or rel is kept or rel.starts_with(str.format("{}/", kept)) { covered = true }
+            if kept.len is 0 or rel is kept or rel.starts_with(str.format("{}/", kept)) {
+                covered = true
+            }
         }
         if not covered { out.push(rel) }
     }
@@ -503,7 +545,13 @@ verify :: fn(r: ^Resolver) -> string!() needs Alloc + Clock + Fs {
     }
 }
 
-verify_one :: fn(r: ^Resolver, key: Key, root: string, expected: ?string, what: string) -> string!() needs Alloc + Clock + Fs {
+verify_one :: fn(
+    r: ^Resolver,
+    key: Key,
+    root: string,
+    expected: ?string,
+    what: string,
+) -> string!() needs Alloc + Clock + Fs {
     if r.checksums.get(key) is not null { return }
     used := empty_slice(string);
     if s? = r.scopes.get(key) { used = s.items }
@@ -521,15 +569,14 @@ verify_one :: fn(r: ^Resolver, key: Key, root: string, expected: ?string, what: 
                 name := r.entry_name(key);
                 if fresh {
                     _ = remove_tree(root);
-                    return !str.format("checksum mismatch for package {} (expected {}, found {})", name, want, sum)
+                    return !str.format(
+                        "checksum mismatch for package {} (expected {}, found {})",
+                        name, want, sum,
+                    )
                 }
                 return !str.format(
                     "checksum mismatch for package {} (expected {}, found {}); gamma.lock was edited or the cached {} {} was modified (`gamma cache clean --all` removes it)",
-                    name,
-                    want,
-                    sum,
-                    what,
-                    root,
+                    name, want, sum, what, root,
                 )
             }
         }

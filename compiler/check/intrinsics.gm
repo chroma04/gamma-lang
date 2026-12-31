@@ -8,7 +8,9 @@ intrinsic :: fn(cx: ^FnCx, i: ast.IntrinsicExpr, span: source.Span) -> ^Expr nee
     n := i.name.name;
     in_prelude := cx.s.l.modules[cx.module].is_prelude;
     // Compiler-internal heap primitives behind the core library's heap allocator.
-    if in_prelude and n in ("alloc_tag", "alloc_check", "heap_alloc", "heap_free", "heap_remap") { return cx.heap_intrinsic(n, args, span) }
+    if in_prelude and n in ("alloc_tag", "alloc_check", "heap_alloc", "heap_free", "heap_remap") {
+        return cx.heap_intrinsic(n, args, span)
+    }
     if in_prelude and n is "copy_elems" { return cx.copy_intrinsic(args, span) }
     if in_prelude or cx.s.l.modules[cx.module].is_std {
         if sig? = sys_sig(&cx.s.tys, n) { return cx.sys_intrinsic(n, sig, args, span) }
@@ -30,16 +32,21 @@ intrinsic :: fn(cx: ^FnCx, i: ast.IntrinsicExpr, span: source.Span) -> ^Expr nee
             cx.error(span, "`@black_box` takes one value: `@black_box(x)`");
             error_expr(cx.s, span)
         }
-        "sqrt" => "fma" => "clz" => "ctz" => "popcount" => "bswap" => "bitreverse" => "rotl" => "rotr" => cx.numeric_intrinsic(n, args, span),
+        "sqrt" => "fma" => "clz" => "ctz" => "popcount" => "bswap" => "bitreverse" => "rotl" =>
+            "rotr" => cx.numeric_intrinsic(n, args, span),
         "type_name" => {
             t := cx.intrinsic_type_arg(n, args, 0, span) or return error_expr(cx.s, span);
             // Named in each instance (§16.1).
             if cx.s.tys.has_param(t) { return tir.mk(cx.s.tys.string_ty(), .TypeName(t), span) }
             tir.mk(cx.s.tys.string_ty(), .Str(cx.show(t)), span)
         }
-        "atomic_load" => "atomic_store" => "atomic_swap" => "atomic_cas" => "atomic_add" => "atomic_sub" => "atomic_and" => "atomic_or" => "atomic_xor" => "atomic_max" => "atomic_min" => "fence" => "volatile_load" => "volatile_store" => cx.atomic_intrinsic(n, args, span),
+        "atomic_load" => "atomic_store" => "atomic_swap" => "atomic_cas" => "atomic_add" =>
+            "atomic_sub" => "atomic_and" => "atomic_or" => "atomic_xor" => "atomic_max" =>
+            "atomic_min" => "fence" => "volatile_load" => "volatile_store" =>
+            cx.atomic_intrinsic(n, args, span),
         "location" => cx.source_location(span),
-        "unreachable" => tir.mk(cx.s.tys.never_ty(), .Builtin(.Unreachable, empty_slice(Expr)), span),
+        "unreachable" =>
+            tir.mk(cx.s.tys.never_ty(), .Builtin(.Unreachable, empty_slice(Expr)), span),
         "expect_true" => "expect_false" => {
             if args.len is 1 and .Positional(b) = args[0].kind {
                 bool_ty := cx.s.tys.bool_ty();
@@ -52,7 +59,12 @@ intrinsic :: fn(cx: ^FnCx, i: ast.IntrinsicExpr, span: source.Span) -> ^Expr nee
         // The pieces of a block that an allocator hands out as objects of their own.
         "heap_part" => "heap_part_end" => "heap_parts_end" => {
             if not positional(args, if n is "heap_part" => 2 else 1) {
-                cx.error(span, if n is "heap_part" => "`@heap_part` takes a pointer and a size: `@heap_part(p, size)`" else str.format("`@{}` takes one pointer: `@{}(p)`", n, n));
+                cx.error(
+                    span,
+                    if n is "heap_part" =>
+                        "`@heap_part` takes a pointer and a size: `@heap_part(p, size)`"
+                    else str.format("`@{}` takes one pointer: `@{}(p)`", n, n),
+                );
                 return error_expr(cx.s, span)
             }
             cx.heap_intrinsic(n, args, span)
@@ -73,9 +85,15 @@ intrinsic :: fn(cx: ^FnCx, i: ast.IntrinsicExpr, span: source.Span) -> ^Expr nee
         "variants" => cx.variants_intrinsic(n, args, span),
         "variant_name" => cx.variant_name_intrinsic(args, span),
         _ => {
-            internal := n in ("alloc_tag", "alloc_check", "heap_alloc", "heap_free", "heap_remap", "copy_elems") or sys_sig(&cx.s.tys, n) is not null;
+            internal := n in (
+                "alloc_tag", "alloc_check", "heap_alloc", "heap_free", "heap_remap", "copy_elems",
+            )
+                or sys_sig(&cx.s.tys, n) is not null;
             if internal {
-                cx.error(i.name.span, str.format("`@{}` is internal to the core and standard libraries (§20.1)", n))
+                cx.error(i.name.span, str.format(
+                    "`@{}` is internal to the core and standard libraries (§20.1)",
+                    n,
+                ))
             } else {
                 cx.error(i.name.span, str.format("unknown intrinsic `@{}` (§20.3 lists them)", n))
             }
@@ -86,14 +104,18 @@ intrinsic :: fn(cx: ^FnCx, i: ast.IntrinsicExpr, span: source.Span) -> ^Expr nee
 
 /// Whether `args` are `n` positional arguments.
 positional :: fn(args: []const ast.Arg, n: usize) -> bool {
-    for a in args {
-        .Positional(_) = a.kind else return false;
-    }
+    for a in args { .Positional(_) = a.kind else return false }
     args.len is n
 }
 
 /// The type argument at position `i` of `@name(…)`, or `null` after an error.
-intrinsic_type_arg :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, i: usize, span: source.Span) -> ?Ty needs Load {
+intrinsic_type_arg :: fn(
+    cx: ^FnCx,
+    name: string,
+    args: []const ast.Arg,
+    i: usize,
+    span: source.Span,
+) -> ?Ty needs Load {
     if i < args.len and .Positional(e) = args[i].kind {
         t := cx.resolve_ty(&e);
         return if cx.s.tys.is_error(t) => null else t
@@ -103,13 +125,20 @@ intrinsic_type_arg :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, i: usiz
 }
 
 /// `@size_of(T)` and `@align_of(T)`.
-layout_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+layout_intrinsic :: fn(
+    cx: ^FnCx,
+    name: string,
+    args: []const ast.Arg,
+    span: source.Span,
+) -> ^Expr needs Load {
     t := cx.intrinsic_type_arg(name, args, 0, span) or return error_expr(cx.s, span);
     if cx.s.tys.kind(t) is .Never {
         cx.error(span, str.format("`never` has no values, so `@{}` does not apply to it", name));
         return error_expr(cx.s, span)
     }
-    if cx.s.tys.has_param(t) { return tir.mk(cx.s.tys.usize_ty(), .SizeOf(t, name is "align_of"), span) }
+    if cx.s.tys.has_param(t) {
+        return tir.mk(cx.s.tys.usize_ty(), .SizeOf(t, name is "align_of"), span)
+    }
     if cx.layout_pending(name, t, span) { return error_expr(cx.s, span) }
     l := cx.s.layout(t);
     v := if name is "size_of" => l.size else l.align;
@@ -120,17 +149,28 @@ layout_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sou
 /// cycle if so.
 layout_pending :: fn(cx: ^FnCx, name: string, t: Ty, span: source.Span) -> bool needs Alloc {
     id := cx.s.pending_layout(t) or return false;
-    cx.error(span, str.format("`@{}` needs the layout of `{}`, which depends on this value: the declarations form a cycle (§3.4)", name, cx.s.tys.adt_name(id)));
+    cx.error(span, str.format(
+        "`@{}` needs the layout of `{}`, which depends on this value: the declarations form a cycle (§3.4)",
+        name, cx.s.tys.adt_name(id),
+    ));
     true
 }
 
 /// `@min_value(T)` and `@max_value(T)`.
-limit_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+limit_intrinsic :: fn(
+    cx: ^FnCx,
+    name: string,
+    args: []const ast.Arg,
+    span: source.Span,
+) -> ^Expr needs Load {
     t := cx.intrinsic_type_arg(name, args, 0, span) or return error_expr(cx.s, span);
     tys := &cx.s.tys;
     if .Param(p) = tys.kind(t) {
         if not cx.s.param_has(p, .Int) {
-            cx.error(span, str.format("`@{}({})` needs `where Int({})`", name, cx.show(t), cx.show(t)));
+            cx.error(span, str.format(
+                "`@{}({})` needs `where Int({})`",
+                name, cx.show(t), cx.show(t),
+            ));
             return error_expr(cx.s, span)
         }
         return tir.mk(t, .IntLimit(t, name is "max_value"), span)
@@ -143,7 +183,12 @@ limit_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sour
 }
 
 /// `@sqrt(x)`, `@fma(a, b, c)` on floats and the bit operations on integers.
-numeric_intrinsic :: fn(cx: ^FnCx, n: string, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+numeric_intrinsic :: fn(
+    cx: ^FnCx,
+    n: string,
+    args: []const ast.Arg,
+    span: source.Span,
+) -> ^Expr needs Load {
     tys := &cx.s.tys;
     rotate := n in ("rotl", "rotr");
     arity: usize = if n is "fma" => 3 else if rotate => 2 else 1;
@@ -176,7 +221,10 @@ numeric_intrinsic :: fn(cx: ^FnCx, n: string, args: []const ast.Arg, span: sourc
     if not ok {
         if not tys.is_error(t) {
             want := if float => "a float" else "an integer";
-            cx.error(span, str.format("`@{}` needs {} of a known type, not `{}`", n, want, cx.show(t)))
+            cx.error(span, str.format(
+                "`@{}` needs {} of a known type, not `{}`",
+                n, want, cx.show(t),
+            ))
         }
         return error_expr(cx.s, span)
     }
@@ -205,7 +253,12 @@ numeric_intrinsic :: fn(cx: ^FnCx, n: string, args: []const ast.Arg, span: sourc
                 .Usize => .Isize => true,
                 _ => false,
             };
-            if not whole { cx.error(span, str.format("`@bswap` needs an integer of whole bytes, not `{}`", cx.show(t))) }
+            if not whole {
+                cx.error(span, str.format(
+                    "`@bswap` needs an integer of whole bytes, not `{}`",
+                    cx.show(t),
+                ))
+            }
             op = .Bswap
         }
         "rotl" => { op = .Rotl }
@@ -226,7 +279,12 @@ memory_order_ty :: fn(cx: ^FnCx) -> Ty needs Load {
 }
 
 /// The atomic (§19.6) and volatile (§19.5) intrinsics.
-atomic_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+atomic_intrinsic :: fn(
+    cx: ^FnCx,
+    name: string,
+    args: []const ast.Arg,
+    span: source.Span,
+) -> ^Expr needs Load {
     tys := &cx.s.tys;
     op: tir.Builtin = .Fence;
     n_values: usize = 0;
@@ -312,25 +370,36 @@ atomic_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sou
         match tys.kind(pt) {
             .Ptr(is_const, pointee) => {
                 if writes and is_const {
-                    cx.error(exprs[0].span, str.format("`@{}` writes through the pointer, so it needs a `^T`, not `{}`", name, cx.show(pt)))
+                    cx.error(exprs[0].span, str.format(
+                        "`@{}` writes through the pointer, so it needs a `^T`, not `{}`",
+                        name, cx.show(pt),
+                    ))
                 }
                 elem = pointee
             }
             .Error => return error_expr(cx.s, span),
             _ => {
-                cx.error(exprs[0].span, str.format("`@{}` needs a pointer `^T`, not `{}`", name, cx.show(pt)));
+                cx.error(exprs[0].span, str.format(
+                    "`@{}` needs a pointer `^T`, not `{}`",
+                    name, cx.show(pt),
+                ));
                 return error_expr(cx.s, span)
             }
         }
         ek := tys.kind(elem);
-        int := (ek is .Int(_, 8) or ek is .Int(_, 16) or ek is .Int(_, 32) or ek is .Int(_, 64)) or ek is .Usize or ek is .Isize;
+        int := (ek is .Int(_, 8) or ek is .Int(_, 16) or ek is .Int(_, 32) or ek is .Int(_, 64))
+            or ek is .Usize
+            or ek is .Isize;
         ptr := ek in (.Ptr(_), .ManyPtr(_), .Rawptr);
         if .Optional(inner) = ek {
             if cx.s.is_nullable_pointer(inner) { ptr = true }
         }
         ok := match op {
             .AtomicRmw(_) => int,
-            _ => if volatile => int or ptr or ek is .Float(_) or cx.s.bits_struct_ty(elem) is not null else int or ptr or ek is .Bool
+            _ =>
+                if volatile =>
+                    int or ptr or ek is .Float(_) or cx.s.bits_struct_ty(elem) is not null
+                else int or ptr or ek is .Bool,
         };
         if not ok {
             cx.error(exprs[0].span, str.format("`@{}` is not defined on `{}`", name, cx.show(elem)))
@@ -362,8 +431,13 @@ atomic_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sou
                         _ => false,
                     };
                     if bad {
-                        what := if op is .AtomicCas => "as the failure order of `@atomic_cas`" else "for this operation";
-                        cx.error(e.span, str.format("`.{}` is not a valid memory order {} (§19.6)", order, what))
+                        what :=
+                            if op is .AtomicCas => "as the failure order of `@atomic_cas`"
+                            else "for this operation";
+                        cx.error(e.span, str.format(
+                            "`.{}` is not a valid memory order {} (§19.6)",
+                            order, what,
+                        ))
                     }
                 }
             }
@@ -388,7 +462,10 @@ hash_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Ex
         xt := cx.infer.resolve(cx.s, x.ty);
         allowed := cx.eq_allowed(xt);
         if not tys.has_infer(xt) and not tys.is_error(xt) and not allowed {
-            cx.error(span, str.format("`@hash` is defined only for types with `is`, and `{}` has none (§16.8)", cx.show(xt)))
+            cx.error(span, str.format(
+                "`@hash` is defined only for types with `is`, and `{}` has none (§16.8)",
+                cx.show(xt),
+            ))
         }
         u64_ty := tys.int(false, 64);
         seed := cx.expr(&se, u64_ty);
@@ -419,11 +496,19 @@ prefetch_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) ->
 }
 
 /// `@variants(U)`: every variant of an enum without payloads, as an array.
-variants_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+variants_intrinsic :: fn(
+    cx: ^FnCx,
+    name: string,
+    args: []const ast.Arg,
+    span: source.Span,
+) -> ^Expr needs Load {
     tys := &cx.s.tys;
     t := cx.intrinsic_type_arg(name, args, 0, span) or return error_expr(cx.s, span);
     if tys.kind(t) is .Param(_) {
-        cx.error(span, str.format("`@variants` needs a concrete enum type, not the type parameter `{}`", cx.show(t)));
+        cx.error(span, str.format(
+            "`@variants` needs a concrete enum type, not the type parameter `{}`",
+            cx.show(t),
+        ));
         return error_expr(cx.s, span)
     }
     uv := cx.s.union_variants(t) or {
@@ -433,7 +518,10 @@ variants_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: s
     };
     for v in uv.variants {
         if v.payload is not null {
-            cx.error(span, str.format("`@variants({})` needs an enum without payloads, but variant `{}` has one", cx.show(t), v.name));
+            cx.error(span, str.format(
+                "`@variants({})` needs an enum without payloads, but variant `{}` has one",
+                cx.show(t), v.name,
+            ));
             return error_expr(cx.s, span)
         }
     }
@@ -445,7 +533,11 @@ variants_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: s
 }
 
 /// `@variant_name(x)`: the name of the variant `x` holds.
-variant_name_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+variant_name_intrinsic :: fn(
+    cx: ^FnCx,
+    args: []const ast.Arg,
+    span: source.Span,
+) -> ^Expr needs Load {
     tys := &cx.s.tys;
     if not (args.len is 1 and args[0].kind is .Positional(_)) {
         cx.error(span, "`@variant_name` takes one enum value: `@variant_name(x)`");
@@ -457,7 +549,10 @@ variant_name_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span
     if tys.is_error(t) { return error_expr(cx.s, span) }
     uv := cx.s.union_variants(t) or {
         why := if cx.is_c_union(t) => " (an untagged `union` has no tag)" else "";
-        cx.error(span, str.format("`@variant_name` takes a value of an enum type, not `{}`{}", cx.show(t), why));
+        cx.error(span, str.format(
+            "`@variant_name` takes a value of an enum type, not `{}`{}",
+            cx.show(t), why,
+        ));
         return error_expr(cx.s, span)
     };
     arms := list(tir.Arm);
@@ -470,7 +565,12 @@ variant_name_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span
 }
 
 /// `@offset_of(S, field)`.
-offset_of_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+offset_of_intrinsic :: fn(
+    cx: ^FnCx,
+    name: string,
+    args: []const ast.Arg,
+    span: source.Span,
+) -> ^Expr needs Load {
     t := cx.intrinsic_type_arg(name, args, 0, span) or return error_expr(cx.s, span);
     if cx.layout_pending(name, t, span) { return error_expr(cx.s, span) }
     field := "";
@@ -494,7 +594,11 @@ offset_of_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: 
     for i in 0..fields.len {
         if fields[i].name is field {
             if cx.s.tys.has_param(t) { return tir.mk(cx.s.tys.usize_ty(), .OffsetOf(t, i), span) }
-            return tir.mk(cx.s.tys.usize_ty(), .Int(bigint.from_u64(cx.s.layout(t).offsets[i])), span)
+            return tir.mk(
+                cx.s.tys.usize_ty(),
+                .Int(bigint.from_u64(cx.s.layout(t).offsets[i])),
+                span,
+            )
         }
     }
     cx.error(span, str.format("`{}` has no field `{}`", cx.show(t), field));
@@ -509,7 +613,10 @@ write_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^E
         if a.kind is .Named(_) { bad = true }
     }
     if bad {
-        cx.error(span, "`@write` takes a sink, a template string and the values for its placeholders");
+        cx.error(
+            span,
+            "`@write` takes a sink, a template string and the values for its placeholders",
+        );
         return error_expr(cx.s, span)
     }
     .Positional(sink_e) = args[0].kind else return error_expr(cx.s, span);
@@ -517,19 +624,29 @@ write_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^E
     bytes := tys.string_ty();
     sink_params := list(Ty);
     sink_params.push(bytes);
-    sink_ty := tys.intern(.Fn(types.FnTy(params: sink_params.items, ret: tys.unit(), effects: types.empty_effects(), win64: false)));
+    sink_ty := tys.intern(.Fn(types.FnTy(
+        params: sink_params.items,
+        ret: tys.unit(),
+        effects: types.empty_effects(),
+        win64: false,
+    )));
     sink := cx.expr(&sink_e, sink_ty);
     st := cx.infer.resolve(cx.s, sink.ty);
     mut_sig: ?types.FnTy = null;
     match tys.kind(st) {
         .Fn(sig) => .FnPtr(sig) => {
-            if sig.params.len is 1 and sig.params[0] is bytes and tys.is_unit(sig.ret) { mut_sig = sig }
+            if sig.params.len is 1 and sig.params[0] is bytes and tys.is_unit(sig.ret) {
+                mut_sig = sig
+            }
         }
         .Error => return error_expr(cx.s, span),
         _ => {}
     }
     sig := mut_sig or {
-        cx.error(sink_e.span, str.format("a `@write` sink is a `fn(bytes: []const u8)`, not `{}`", cx.show(st)));
+        cx.error(sink_e.span, str.format(
+            "a `@write` sink is a `fn(bytes: []const u8)`, not `{}`",
+            cx.show(st),
+        ));
         return error_expr(cx.s, span)
     };
     // The sink's effects are the effects of the `@write`.
@@ -575,7 +692,10 @@ asm_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Exp
         if .Positional(e) = a.kind { exprs.push(e) }
     }
     if exprs.len is not 4 {
-        cx.error(span, "`@asm` takes a template, outputs, inputs and clobbers: `@asm(template, outputs, inputs, clobbers)`");
+        cx.error(
+            span,
+            "`@asm` takes a template, outputs, inputs and clobbers: `@asm(template, outputs, inputs, clobbers)`",
+        );
         return error_expr(cx.s, span)
     }
     if exprs.len is not args.len { cx.error(span, "`@asm` takes positional arguments only") }
@@ -608,23 +728,31 @@ asm_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Exp
             match cx.const_str_here(&parts[0].value) {
                 .Str(s) => { cs = s }
                 .No => {
-                    cx.error(parts[0].value.span, "an `@asm` constraint must be a compile-time string");
+                    cx.error(
+                        parts[0].value.span,
+                        "an `@asm` constraint must be a compile-time string",
+                    );
                     ok = false;
                     continue
                 }
-                .Unsupported => return cx.unsupported(parts[0].value.span, "constant `@asm` constraints"),
+                .Unsupported =>
+                    return cx.unsupported(parts[0].value.span, "constant `@asm` constraints"),
             }
             v := cx.expr(&parts[1].value, null);
             t := cx.infer.resolve(cx.s, v.ty);
             fine := if k is 0 {
                 // An output is written through a pointer to its place.
-                if .Ptr(is_const, pointee) = tys.kind(t) => not is_const and cx.asm_scalar(pointee) else false
+                if .Ptr(is_const, pointee) = tys.kind(t) => not is_const and cx.asm_scalar(pointee)
+                else false
             } else {
                 cx.asm_scalar(t) or tys.is_error(t)
             };
             if not fine and not tys.is_error(t) {
                 what := if k is 0 => "an output needs a `^T` pointer to" else "an input must be";
-                cx.error(parts[1].value.span, str.format("{} an integer, float, `bool` or pointer, not `{}`", what, cx.show(t)));
+                cx.error(parts[1].value.span, str.format(
+                    "{} an integer, float, `bool` or pointer, not `{}`",
+                    what, cx.show(t),
+                ));
                 ok = false
             }
             vals.push(tir.mk(tys.string_ty(), .Str(cs), parts[0].value.span)^);
@@ -674,14 +802,20 @@ int_limit :: fn(s: ^Sema, t: Ty, max: bool) -> ?bigint.Int needs Alloc {
 }
 
 /// `@stack_size(f)`.
-stack_size_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+stack_size_intrinsic :: fn(
+    cx: ^FnCx,
+    args: []const ast.Arg,
+    span: source.Span,
+) -> ^Expr needs Load {
     if args.len is 1 and .Positional(fe) = args[0].kind {
         f := cx.expr(&fe, null);
         if .FnRef(id) = f.kind {
             n := stack_size(cx.s, id, span) or return error_expr(cx.s, span);
             return tir.mk(cx.s.tys.usize_ty(), .Int(bigint.from_u64(n)), span)
         }
-        if not cx.s.tys.is_error(f.ty) { cx.error(f.span, "`@stack_size` needs the name of a function (§14.8)") }
+        if not cx.s.tys.is_error(f.ty) {
+            cx.error(f.span, "`@stack_size` needs the name of a function (§14.8)")
+        }
         return error_expr(cx.s, span)
     }
     cx.error(span, "`@stack_size` takes one function: `@stack_size(f)`");

@@ -22,9 +22,7 @@
 ALPHABET :: "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
 /// Why decoding failed: a character outside the alphabet, at this offset.
-pub Error :: enum {
-    BadCharacter(usize),
-}
+pub Error :: enum { BadCharacter(usize) }
 
 /// Appends the encoding of `data`.
 pub encode :: fn(data: []const u8, out: ^List(u8)) needs Alloc {
@@ -57,7 +55,7 @@ pub encode :: fn(data: []const u8, out: ^List(u8)) needs Alloc {
 pub decode :: fn(text: string, out: ^List(u8)) -> Error!() needs Alloc {
     ones: usize = 0;
     while ones < text.len and text[ones] is '1' { ones += 1 }
-    bytes := list(u8);                                  // least significant first
+    bytes := list(u8); // least significant first
     defer bytes.deinit();
     for k in ones..text.len {
         v := ALPHABET.index_of(text[k]) or return !.BadCharacter(k);

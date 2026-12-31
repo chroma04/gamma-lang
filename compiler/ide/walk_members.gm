@@ -8,7 +8,9 @@ find_field :: fn(members: []const ast.StructMember, name: string, found: ^?Found
             .Field(f) => {
                 for n in f.names {
                     if n.name is name {
-                        if found^ is null { found^ = Found(name_span: n.span, whole: f.span, is_variant: false) }
+                        if found^ is null {
+                            found^ = Found(name_span: n.span, whole: f.span, is_variant: false)
+                        }
                         break
                     }
                 }
@@ -26,7 +28,9 @@ find_variant :: fn(members: []const ast.UnionMember, name: string, found: ^?Foun
         match m {
             .Variant(v) => {
                 if v.name.name is name {
-                    if found^ is null { found^ = Found(name_span: v.name.span, whole: v.span, is_variant: true) }
+                    if found^ is null {
+                        found^ = Found(name_span: v.name.span, whole: v.span, is_variant: true)
+                    }
                 }
             }
             .Spread(_) => {}

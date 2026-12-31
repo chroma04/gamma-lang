@@ -112,7 +112,9 @@ NO_LABEL: u32 : 0xffff_ffff
 /// The code of `f`.
 emit_fn :: fn(m: ^Module, f: ^Fn) -> Code needs Alloc {
     ra := allocate_registers(f);
-    emit_with(m, f, &ra, false) or emit_with(m, f, &ra, true) or trap("native: a function is too large")
+    emit_with(m, f, &ra, false)
+        or emit_with(m, f, &ra, true)
+        or trap("native: a function is too large")
 }
 
 /// The code of `f` with the registers `ra`; `null` if a jump does not reach its target. With
@@ -129,7 +131,9 @@ emit_with :: fn(m: ^Module, f: ^Fn, ra: ^const Regs, far: bool) -> ?Code needs A
             if i.op is .Call {
                 calls = true;
                 n: i64 = 0;
-                for_each_arg_reg(f, i, fn(_: u32, r: u8) { if r is NOREG { n += 8 } });
+                for_each_arg_reg(f, i, fn(_: u32, r: u8) {
+                    if r is NOREG { n += 8 }
+                });
                 args = args.max(n + 8 * i64(cpu.shadow))
             }
         }
@@ -150,12 +154,16 @@ emit_with :: fn(m: ^Module, f: ^Fn, ra: ^const Regs, far: bool) -> ?Code needs A
     }
     at += (if wide => 16 else 8) * i64(ra.homes);
     used := make_fill(f.slots.len, false);
-    for k, s in enumerate(f.slots.items) { if s.pinned { used[k] = true } }
+    for k, s in enumerate(f.slots.items) {
+        if s.pinned { used[k] = true }
+    }
     for b in f.order {
         for v in f.blocks[b].ins {
             i := &f.ins[v];
             if i.op is .Slot { used[i.x] = true }
-            for_each_operand(f, i, fn(x: u32) { if f.ins[x].op is .Slot { used[f.ins[x].x] = true } })
+            for_each_operand(f, i, fn(x: u32) {
+                if f.ins[x].op is .Slot { used[f.ins[x].x] = true }
+            })
         }
     }
     slot_at := make_fill(f.slots.len, i64(0));
@@ -167,8 +175,12 @@ emit_with :: fn(m: ^Module, f: ^Fn, ra: ^const Regs, far: bool) -> ?Code needs A
         at += s.size.to(i64)
     }
     pushed := list(u8);
-    for r in cpu.ints { if (ra.saved >> u64(r)) & 1 is not 0 { pushed.push(r) } }
-    for r in cpu.floats { if (ra.saved >> u64(r)) & 1 is not 0 { pushed.push(r) } }
+    for r in cpu.ints {
+        if (ra.saved >> u64(r)) & 1 is not 0 { pushed.push(r) }
+    }
+    for r in cpu.floats {
+        if (ra.saved >> u64(r)) & 1 is not 0 { pushed.push(r) }
+    }
     n := pushed.len.to(i64);
     area: i64 = 0;
     link_at: i64 = -1;
@@ -177,7 +189,9 @@ emit_with :: fn(m: ^Module, f: ^Fn, ra: ^const Regs, far: bool) -> ?Code needs A
     // Calls need the stack pointer to be a multiple of 16.
     if f.arch is .X64 {
         ints: i64 = 0;
-        for r in pushed { if not is_xmm(r) { ints += 1 } }
+        for r in pushed {
+            if not is_xmm(r) { ints += 1 }
+        }
         if ints < n {
             at = (at + 15) / 16 * 16;
             save_at = at;
@@ -192,7 +206,9 @@ emit_with :: fn(m: ^Module, f: ^Fn, ra: ^const Regs, far: bool) -> ?Code needs A
         // address with them. On Windows, so does one with a large frame: a frame of a page takes a
         // call in the prologue, and what tells the system where the return address is reaches 504
         // bytes.
-        if called or n > 0 or (f.os is .Windows and at > 496) { area = (n + 3) / 2 * 16 } else if calls and at > 0 {
+        if called or n > 0 or (f.os is .Windows and at > 496) {
+            area = (n + 3) / 2 * 16
+        } else if calls and at > 0 {
             link_at = (at + 7) / 8 * 8;
             at = link_at + 8
         }
@@ -236,7 +252,9 @@ emit_with :: fn(m: ^Module, f: ^Fn, ra: ^const Regs, far: bool) -> ?Code needs A
                 // How much is needed is known when the jumps before it are.
                 e.pads.push(e.out.out.len.to(u32));
                 nops(&e.out.out, usize(LOOP_PAD))
-            } else { while e.out.out.len % 16 is not 0 { e.out.w32(NOP_A64) } }
+            } else {
+                while e.out.out.len % 16 is not 0 { e.out.w32(NOP_A64) }
+            }
         }
         e.labels[b] = e.out.out.len.to(u32);
         e.block(b, k is 0)
@@ -250,20 +268,41 @@ emit_with :: fn(m: ^Module, f: ^Fn, ra: ^const Regs, far: bool) -> ?Code needs A
             e.stub(&s)
         }
     }
-    if m.debug_info { for k, s in enumerate(f.slots.items) { e.debug.slots.push((slot_at[k] - e.incoming, s.align)) } }
+    if m.debug_info {
+        for k, s in enumerate(f.slots.items) {
+            e.debug.slots.push((slot_at[k] - e.incoming, s.align))
+        }
+    }
     if f.arch is .X64 { e.shorten() }
     for j in e.out.jumps {
-        if f.arch is .X64 => patch_x64(&e, j.at, e.labels[j.target]) else if not patch_a64(&e, j.at, e.labels[j.target]) { return null }
+        if f.arch is .X64 => patch_x64(&e, j.at, e.labels[j.target])
+        else if not patch_a64(&e, j.at, e.labels[j.target]) {
+            return null
+        }
     }
-    for t in e.tables { for k in 0..t.1.len { t.1[k] = e.labels[t.1[k]] } }
-    Code(sym: f.sym, bytes: e.out.out, fixes: e.out.fixes, cold: f.cold, tables: e.tables, debug: e.debug, unwinds: e.unwinds, leaves: e.leaves, exits: e.exits, fails: e.fails)
+    for t in e.tables {
+        for k in 0..t.1.len { t.1[k] = e.labels[t.1[k]] }
+    }
+    Code(
+        sym: f.sym,
+        bytes: e.out.out,
+        fixes: e.out.fixes,
+        cold: f.cold,
+        tables: e.tables,
+        debug: e.debug,
+        unwinds: e.unwinds,
+        leaves: e.leaves,
+        exits: e.exits,
+        fails: e.fails,
+    )
 }
 
 /// The most arguments that a function has which `report` calls.
 REPORT_ARGS: i64 : 6
 
 /// Says that the code to come is from byte `pos` of source file `file`.
-mark_at :: fn(e: ^Emitter, file, pos: u32) needs Alloc => e.debug.marks.push(Mark(at: e.out.out.len.to(u32), file: file, pos: pos))
+mark_at :: fn(e: ^Emitter, file, pos: u32) needs Alloc =>
+    e.debug.marks.push(Mark(at: e.out.out.len.to(u32), file: file, pos: pos))
 
 /// Notes that the caller's stack pointer is `n` from this one from here on.
 set_cfa :: fn(e: ^Emitter, n: i64) needs Alloc {
@@ -274,52 +313,69 @@ set_cfa :: fn(e: ^Emitter, n: i64) needs Alloc {
 
 /// Notes that from here on, the caller's value of the register that DWARF calls `reg` is `n`
 /// bytes below the caller's stack pointer.
-saved_at :: fn(e: ^Emitter, reg: u8, n: i64) needs Alloc { if e.m.debug_info { e.debug.frame.push(FrameRule(at: e.out.out.len.to(u32), reg: reg, off: n)) } }
+saved_at :: fn(e: ^Emitter, reg: u8, n: i64) needs Alloc {
+    if e.m.debug_info { e.debug.frame.push(FrameRule(at: e.out.out.len.to(u32), reg: reg, off: n)) }
+}
 
 /// Notes for Windows on AArch64 what the frame is in the code for failed checks that starts here,
 /// where it is not that of the function; `overflow`: that of the prologue's.
 failing :: fn(e: ^Emitter, overflow: bool) needs Alloc {
     if e.f.os is not .Windows or e.f.arch is .X64 or (e.area > 0 and not overflow) { return }
     n: i64 = if overflow => -1 else e.link_at;
-    if last? = e.fails.last() { if last.1 is n { return } }
+    if last? = e.fails.last() {
+        if last.1 is n { return }
+    }
     e.fails.push((e.out.out.len.to(u32), n))
 }
 
 /// Notes for the system what the prologue just did, or on AArch64 the epilogue (see `Unwind`).
-unwind :: fn(e: ^Emitter, r: u8, n: i64, two: bool = false) needs Alloc { if e.f.os is .Windows { e.unwinds.push(Unwind(at: e.out.out.len.to(u32), reg: r, n: n, two: two)) } }
+unwind :: fn(e: ^Emitter, r: u8, n: i64, two: bool = false) needs Alloc {
+    if e.f.os is .Windows {
+        e.unwinds.push(Unwind(at: e.out.out.len.to(u32), reg: r, n: n, two: two))
+    }
+}
 
 /// The size of a page of the stack on Windows.
 STACK_PAGE: i64 : 4096
 
 // What the two kinds of processors do in their own ways (`emit_x64.gm`, `emit_a64.gm`).
 
-prologue :: fn(e: ^Emitter) needs Alloc => if e.f.arch is .X64 => e.prologue_x64() else e.prologue_a64()
+prologue :: fn(e: ^Emitter) needs Alloc =>
+    if e.f.arch is .X64 => e.prologue_x64() else e.prologue_a64()
 
 /// The code of `s`.
-stub :: fn(e: ^Emitter, s: ^const Stub) needs Alloc => if e.f.arch is .X64 => e.stub_x64(s) else e.stub_a64(s)
+stub :: fn(e: ^Emitter, s: ^const Stub) needs Alloc =>
+    if e.f.arch is .X64 => e.stub_x64(s) else e.stub_a64(s)
 
 /// Emits instruction `i`, whose value is `v`, in block `b`; `after` follows it.
-ins :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Alloc => if e.f.arch is .X64 => e.ins_x64(b, v, i, after) else e.ins_a64(b, v, i, after)
+ins :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Alloc =>
+    if e.f.arch is .X64 => e.ins_x64(b, v, i, after) else e.ins_a64(b, v, i, after)
 
 /// Puts the constant or address that `v` is in register `r`.
-remat :: fn(e: ^Emitter, v: u32, r: u8, keep_flags: bool = false) needs Alloc => if e.f.arch is .X64 => e.remat_x64(v, r, keep_flags) else e.remat_a64(v, r)
+remat :: fn(e: ^Emitter, v: u32, r: u8, keep_flags: bool = false) needs Alloc =>
+    if e.f.arch is .X64 => e.remat_x64(v, r, keep_flags) else e.remat_a64(v, r)
 
 /// Does the move `m` on its own.
-one_move :: fn(e: ^Emitter, m: ^const PMove) needs Alloc => if e.f.arch is .X64 => e.one_move_x64(m) else e.one_move_a64(m)
+one_move :: fn(e: ^Emitter, m: ^const PMove) needs Alloc =>
+    if e.f.arch is .X64 => e.one_move_x64(m) else e.one_move_a64(m)
 
 /// An instruction that stops the program.
 stop :: fn(e: ^Emitter) needs Alloc => if e.f.arch is .X64 => e.ud2_x64() else e.out.w32(0)
 
 /// Jumps to block or label `l`, or does if condition `code` holds. The condition `code ~ 1` is
 /// the opposite one.
-jmp_to :: fn(e: ^Emitter, l: u32) needs Alloc => if e.f.arch is .X64 => e.out.jmp(l) else e.out.b_to(l)
+jmp_to :: fn(e: ^Emitter, l: u32) needs Alloc =>
+    if e.f.arch is .X64 => e.out.jmp(l) else e.out.b_to(l)
 
-jump_if :: fn(e: ^Emitter, code: u8, l: u32) needs Alloc => if e.f.arch is .X64 => e.out.jcc(code, l) else e.jump_if_a64(code, l)
+jump_if :: fn(e: ^Emitter, code: u8, l: u32) needs Alloc =>
+    if e.f.arch is .X64 => e.out.jcc(code, l) else e.jump_if_a64(code, l)
 
-call_symbol :: fn(e: ^Emitter, s: u32) needs Alloc => if e.f.arch is .X64 => e.out.call_sym(s) else e.out.bl(s)
+call_symbol :: fn(e: ^Emitter, s: u32) needs Alloc =>
+    if e.f.arch is .X64 => e.out.call_sym(s) else e.out.bl(s)
 
 /// `d = s`, whole registers of either kind.
-move_reg :: fn(e: ^Emitter, d: u8, s: u8) needs Alloc => if e.f.arch is .X64 => e.out.mov_rr(d, s) else e.out.mov_a64(d, s)
+move_reg :: fn(e: ^Emitter, d: u8, s: u8) needs Alloc =>
+    if e.f.arch is .X64 => e.out.mov_rr(d, s) else e.out.mov_a64(d, s)
 
 /// The largest frame that fits in what the runtime keeps free below the limit of a stack
 /// (`GM_STACK_RESERVE`) with room for the runtime's own functions: only a function that calls
@@ -334,11 +390,15 @@ label :: fn(e: ^Emitter) -> u32 needs Alloc {
     (e.labels.len - 1).to(u32)
 }
 
-place :: fn(e: ^Emitter, l: u32) { e.labels[l] = e.out.out.len.to(u32) }
+place :: fn(e: ^Emitter, l: u32) {
+    e.labels[l] = e.out.out.len.to(u32)
+}
 
 home :: fn(e: ^const Emitter, v: u32) -> i64 {
     i := &e.f.ins[v];
-    if i.op is .Param and param_reg(e.f, i.x) is NOREG { return e.incoming + 8 * i64(e.cpu.shadow + param_word(e.f, i.x)) }
+    if i.op is .Param and param_reg(e.f, i.x) is NOREG {
+        return e.incoming + 8 * i64(e.cpu.shadow + param_word(e.f, i.x))
+    }
     insist(e.ra.home[v] is not NONE);
     e.home_at + (if e.wide => 16 else 8) * i64(e.ra.home[v])
 }
@@ -366,18 +426,23 @@ float_const :: fn(e: ^Emitter, i: ^const Ins) -> u32 needs Alloc {
 }
 
 /// How register `r` goes to and from the stack.
-stack_mt :: fn(e: ^const Emitter, r: u8) -> Mt => if not is_xmm(r) => .I64 else if e.wide => .V128 else .F64
+stack_mt :: fn(e: ^const Emitter, r: u8) -> Mt =>
+    if not is_xmm(r) => .I64 else if e.wide => .V128 else .F64
 
 /// Moves `src` to register `r`.
 load_loc :: fn(e: ^Emitter, r: u8, src: Loc, keep_flags: bool = false) needs Alloc => match src {
     .Reg(s) => e.move_reg(r, s),
-    .Stack(d) => if e.f.arch is .X64 => e.out.load_mem(e.stack_mt(r), r, &rsp_mem(d)) else e.load_a64(e.stack_mt(r), r, &sp_mem(d)),
+    .Stack(d) =>
+        if e.f.arch is .X64 => e.out.load_mem(e.stack_mt(r), r, &rsp_mem(d))
+        else e.load_a64(e.stack_mt(r), r, &sp_mem(d)),
     .Remat(v) => e.remat(v, r, keep_flags),
 }
 
 store_loc :: fn(e: ^Emitter, dst: Loc, r: u8) needs Alloc => match dst {
     .Reg(d) => e.move_reg(d, r),
-    .Stack(d) => if e.f.arch is .X64 => e.out.store_mem(e.stack_mt(r), r, &rsp_mem(d)) else e.store_a64(e.stack_mt(r), r, &sp_mem(d)),
+    .Stack(d) =>
+        if e.f.arch is .X64 => e.out.store_mem(e.stack_mt(r), r, &rsp_mem(d))
+        else e.store_a64(e.stack_mt(r), r, &sp_mem(d)),
     .Remat(_) => {}
 }
 
@@ -408,7 +473,9 @@ parallel :: fn(e: ^Emitter, ms: []const PMove, keep: bool = true) needs Alloc {
         while k < left.len {
             m := left[k];
             blocked := false;
-            for j in 0..left.len { if j is not k and same_loc(left[j].src, m.dst) { blocked = true } }
+            for j in 0..left.len {
+                if j is not k and same_loc(left[j].src, m.dst) { blocked = true }
+            }
             if blocked {
                 k += 1;
                 continue
@@ -425,11 +492,15 @@ parallel :: fn(e: ^Emitter, ms: []const PMove, keep: bool = true) needs Alloc {
         t := e.cpu.cycle;
         if .Reg(d) = m.dst and not is_xmm(d) {
             t = if e.f.arch is .X64 => R11 else X16;
-            for x in left { if not in_register(x.dst) and not in_register(x.src) { t = e.cpu.cycle } }
+            for x in left {
+                if not in_register(x.dst) and not in_register(x.src) { t = e.cpu.cycle }
+            }
         }
         e.load_loc(t, m.dst, true);
         e.cycle = is_xmm(t);
-        for j in 0..left.len { if same_loc(left[j].src, m.dst) { left[j].src = .Reg(t) } }
+        for j in 0..left.len {
+            if same_loc(left[j].src, m.dst) { left[j].src = .Reg(t) }
+        }
     }
     e.cycle = false;
     for m in late { if .Reg(d) = m.dst and not keep => e.load_loc(d, m.src) else e.one_move(&m) }
@@ -442,13 +513,21 @@ gap_moves :: fn(e: ^Emitter, pos: u32) needs Alloc {
     now := list(PMove);
     while e.move < ms.len and ms[e.move].pos <= pos and not ms[e.move].after {
         x := ms[e.move];
-        now.push(PMove(dst: e.part_loc(x.to), src: e.part_loc(x.from), float: e.ra.ivs[x.to].float));
+        now.push(PMove(
+            dst: e.part_loc(x.to),
+            src: e.part_loc(x.from),
+            float: e.ra.ivs[x.to].float,
+        ));
         e.move += 1
     }
     e.parallel(now.items);
     while e.move < ms.len and ms[e.move].pos <= pos {
         x := ms[e.move];
-        e.one_move(&PMove(dst: e.part_loc(x.to), src: e.part_loc(x.from), float: e.ra.ivs[x.to].float));
+        e.one_move(&PMove(
+            dst: e.part_loc(x.to),
+            src: e.part_loc(x.from),
+            float: e.ra.ivs[x.to].float,
+        ));
         e.move += 1
     }
 }
@@ -471,12 +550,16 @@ edge_moves :: fn(e: ^Emitter, b: u32, s: u32) -> List(PMove) needs Alloc {
             y := ra.part_at(v, start);
             if x is y { continue }
             dst := e.part_loc(y);
-            if ra.ivs[y].reg is IN_MEMORY and (ra.store_at_def[v] or is_remat(&e.f.ins[v])) { continue }
+            if ra.ivs[y].reg is IN_MEMORY and (ra.store_at_def[v] or is_remat(&e.f.ins[v])) {
+                continue
+            }
             out.push(PMove(dst: dst, src: e.part_loc(x), float: ra.ivs[y].float))
         }
     }
     slot: usize = 0;
-    for k, p in enumerate(e.f.blocks[s].preds.items) { if p is b { slot = k } }
+    for k, p in enumerate(e.f.blocks[s].preds.items) {
+        if p is b { slot = k }
+    }
     for v in e.f.blocks[s].ins {
         i := &e.f.ins[v];
         if i.op is not .Phi { break }
@@ -489,7 +572,9 @@ edge_moves :: fn(e: ^Emitter, b: u32, s: u32) -> List(PMove) needs Alloc {
 
 /// Whether `ms` does anything.
 moves_any :: fn(ms: ^const List(PMove)) -> bool {
-    for m in ms { if not same_loc(m.dst, m.src) { return true } }
+    for m in ms {
+        if not same_loc(m.dst, m.src) { return true }
+    }
     false
 }
 
@@ -562,7 +647,14 @@ done :: fn(e: ^Emitter, v: u32, r: u8) needs Alloc {
 trap_if :: fn(e: ^Emitter, code: u8, i: ^const Ins, pos: u32) needs Alloc {
     l := e.label();
     at :: fn(v: u32) -> ?Loc => if v is NONE => null else e.loc(v, pos + 3);
-    e.stubs.push(Stub(label: l, site: i.x, a: at(i.a), b: at(i.b), c: at(i.c), mark: e.debug.marks.last()));
+    e.stubs.push(Stub(
+        label: l,
+        site: i.x,
+        a: at(i.a),
+        b: at(i.b),
+        c: at(i.c),
+        mark: e.debug.marks.last(),
+    ));
     if i.op is .Check and i.b is NONE {
         // The constant compared with, for the message.
         k := e.f.new_ins(Ins(op: .Iconst, imm: i.imm));
@@ -574,8 +666,20 @@ trap_if :: fn(e: ^Emitter, code: u8, i: ^const Ins, pos: u32) needs Alloc {
 /// Moves the values that the return `i` gives into the registers of results.
 return_values :: fn(e: ^Emitter, i: ^const Ins, at: u32) needs Alloc {
     ms := list(PMove);
-    if i.a is not NONE { ms.push(PMove(dst: .Reg(e.cpu.result_reg(i.ty, .None)), src: e.loc(i.a, at), float: is_float_mt(i.ty))) }
-    if i.b is not NONE { ms.push(PMove(dst: .Reg(e.cpu.result_reg(i.ty2, i.ty)), src: e.loc(i.b, at), float: is_float_mt(i.ty2))) }
+    if i.a is not NONE {
+        ms.push(PMove(
+            dst: .Reg(e.cpu.result_reg(i.ty, .None)),
+            src: e.loc(i.a, at),
+            float: is_float_mt(i.ty),
+        ))
+    }
+    if i.b is not NONE {
+        ms.push(PMove(
+            dst: .Reg(e.cpu.result_reg(i.ty2, i.ty)),
+            src: e.loc(i.b, at),
+            float: is_float_mt(i.ty2),
+        ))
+    }
     e.parallel(ms.items, false)
 }
 
@@ -590,10 +694,15 @@ report :: fn(e: ^Emitter, site: ^const Site, a, b, c: ?Loc) needs Alloc {
     ms := list(PMove);
     n: usize = 0;
     int :: fn(x: i64) -> Loc needs Alloc => .Remat(e.f.new_ins(Ins(op: .Iconst, imm: x)));
-    sym :: fn(x: u32) -> Loc needs Alloc => if x is NONE => int(0) else .Remat(e.f.new_ins(Ins(op: .Sym, x: x)));
+    sym :: fn(x: u32) -> Loc needs Alloc =>
+        if x is NONE => int(0) else .Remat(e.f.new_ins(Ins(op: .Sym, x: x)));
     arg :: fn(l: Loc) needs Alloc {
         insist(i64(n.to(u32)) < REPORT_ARGS);
-        ms.push(PMove(dst: if n < e.cpu.args.len => .Reg(e.cpu.args[n]) else .Stack(8 * i64(n.to(u32))), src: l, float: false));
+        ms.push(PMove(
+            dst: if n < e.cpu.args.len => .Reg(e.cpu.args[n]) else .Stack(8 * i64(n.to(u32))),
+            src: l,
+            float: false,
+        ));
         n += 1
     };
     zero := int(0);
@@ -704,7 +813,9 @@ call :: fn(e: ^Emitter, i: ^const Ins, v: u32, pos: u32, after: u32) needs Alloc
         } else {
             if is_xmm(r) { floats += 1 }
             regs.push(PMove(dst: .Reg(r), src: l, float: is_xmm(r)));
-            if twice and is_xmm(r) { regs.push(PMove(dst: .Reg(e.cpu.args[r - FLOAT0]), src: l, float: false)) }
+            if twice and is_xmm(r) {
+                regs.push(PMove(dst: .Reg(e.cpu.args[r - FLOAT0]), src: l, float: false))
+            }
         }
     });
     if i.a is not NONE {
@@ -718,13 +829,26 @@ call :: fn(e: ^Emitter, i: ^const Ins, v: u32, pos: u32, after: u32) needs Alloc
     } else {
         s := i.imm.to(u32);
         // A function of C with a variable number of arguments wants the number of floats.
-        if floats > 0 and e.f.arch is .X64 and not e.cpu.positional and e.m.syms[s].kind is .Extern { e.out.mov_ri(RAX, floats) }
+        if floats > 0
+            and e.f.arch is .X64
+            and not e.cpu.positional
+            and e.m.syms[s].kind is .Extern
+        {
+            e.out.mov_ri(RAX, floats)
+        }
         e.call_symbol(s)
     }
     // The floats of a struct that C returns in more than two registers.
-    if i.b is not NONE { for k in 0..i.scale { e.float_part(i, i.b, k, true) } }
+    if i.b is not NONE {
+        for k in 0..i.scale { e.float_part(i, i.b, k, true) }
+    }
     second := if after is not NONE and e.f.ins[after].op is .Res2 => e.f.ins[after].ty else Mt.None;
-    e.results(if i.ty is .None => NONE else v, e.cpu.result_reg(i.ty, .None), after, e.cpu.result_reg(second, i.ty))
+    e.results(
+        if i.ty is .None => NONE else v,
+        e.cpu.result_reg(i.ty, .None),
+        after,
+        e.cpu.result_reg(second, i.ty),
+    )
 }
 
 /// Puts the result `v` of an instruction (`NONE`: none) that is in the register `r`, and its
@@ -754,19 +878,29 @@ store_home_from :: fn(e: ^Emitter, v: u32, r: u8) needs Alloc {
 /// The jump out of the switch `i`, which ends block `b`, for a number that is past the end if
 /// `code` holds, and the table of the places to go to otherwise. The edges with moves go to
 /// labels in `extra`, by their blocks.
-switch_table :: fn(e: ^Emitter, b: u32, i: ^const Ins, code: u8, extra: ^List((u32, u32))) -> u32 needs Alloc {
+switch_table :: fn(
+    e: ^Emitter,
+    b: u32,
+    i: ^const Ins,
+    code: u8,
+    extra: ^List((u32, u32)),
+) -> u32 needs Alloc {
     tab := make(u32, usize(i.n));
     target :: fn(s: u32) -> u32 needs Alloc {
         ms := e.edge_moves(b, s);
         if not moves_any(&ms) { return s }
-        for x in extra { if x.0 is s { return x.1 } }
+        for x in extra {
+            if x.0 is s { return x.1 }
+        }
         l := e.label();
         extra.push((s, l));
         l
     };
     e.jump_if(code, target(i.c));
     for k, s in enumerate(e.f.args_of(i)) { tab[k] = target(s) }
-    t := e.m.kept_data(8, true, fn(d) needs Alloc { for _ in 0..i.n { put_ptr(d, e.f.sym) } });
+    t := e.m.kept_data(8, true, fn(d) needs Alloc {
+        for _ in 0..i.n { put_ptr(d, e.f.sym) }
+    });
     e.tables.push((t, tab));
     t
 }

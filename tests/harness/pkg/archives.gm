@@ -85,7 +85,11 @@ gzip_stored :: fn(data: []const u8) -> []u8 needs Alloc {
 
 /// Writes the gzip-compressed tar file `rel` of the world with `files` and symbolic `links`
 /// (path and target).
-make_tgz :: fn(w: ^const World, rel: string, files, links: []const Item) -> kit.Fail!() needs kit.Run {
+make_tgz :: fn(
+    w: ^const World,
+    rel: string,
+    files, links: []const Item,
+) -> kit.Fail!() needs kit.Run {
     tar := list(u8);
     for f in files { tar_entry(&tar, f.name, f.text, null) }
     for l in links { tar_entry(&tar, l.name, "", l.text) }
@@ -120,7 +124,9 @@ SKIP_CURL :: "curl is not installed"
 // Tests
 // ---------------------------------------------------------------------------------
 
-archive_dependencies_are_downloaded_locked_and_verified :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+archive_dependencies_are_downloaded_locked_and_verified :: fn(
+    t: ^kit.T,
+) -> kit.Fail!() needs kit.Run {
     if not kit.runs("curl") { return !t.skip(SKIP_CURL) }
     w := try world(t, "archives");
     try util_archive(&w, "dist/util-1.0.0.tar.gz", 5);
@@ -148,10 +154,11 @@ archive_dependencies_are_downloaded_locked_and_verified :: fn(t: ^kit.T) -> kit.
     dirs := w.archive_dirs();
     try t.check(dirs.len is 1, "{} unpacked archives", dirs.len);
     lib := kit.join(dirs[0], "lib.gm");
-    try t.check(fs.exists(lib) and fs.exists(kit.join(dirs[0], "gamma.toml")), "the unpacked archive has no package");
-    when @target.os is not .Windows {
-        try expect_read_only(t, dirs[0])
-    }
+    try t.check(
+        fs.exists(lib) and fs.exists(kit.join(dirs[0], "gamma.toml")),
+        "the unpacked archive has no package",
+    );
+    when @target.os is not .Windows { try expect_read_only(t, dirs[0]) }
     // A modified unpacked archive is noticed against the lock.
     original := try t.read(lib);
     try make_writable(t, lib);
@@ -190,17 +197,29 @@ archive_dependencies_are_downloaded_locked_and_verified :: fn(t: ^kit.T) -> kit.
     try expect_field(t, w.get("app/gamma.lock"), "util", "archive", str.format("sha256:{}", hash2));
 
     // A `sha256` in the manifest must match the file.
-    try w.sum_app(str.format("util = {{ url = \"{}\", sha256 = \"{}\" }}\n", url2, zeros()), [_]string("util"));
+    try w.sum_app(
+        str.format("util = {{ url = \"{}\", sha256 = \"{}\" }}\n", url2, zeros()),
+        [_]string("util"),
+    );
     out = try w.bad("app", [_]string("run", "."));
     try t.expect_contains("stderr", out.err, "SHA-256");
     try t.expect_contains("stderr", out.err, "gamma.toml says");
     upper := make(u8, hash2.len);
-    try w.sum_app(str.format("util = {{ url = \"{}\", sha256 = \"{}\" }}\n", url2, str.to_upper(hash2, upper)), [_]string("util"));
+    try w.sum_app(
+        str.format("util = {{ url = \"{}\", sha256 = \"{}\" }}\n", url2, str.to_upper(
+            hash2,
+            upper,
+        )),
+        [_]string("util"),
+    );
     try w.prints("app", [_]string("run", "."), "6\n");
     // A hash in the manifest also stops a first download of another file.
     w.rm("app/gamma.lock");
     try force_remove(t, w.cache_dir());
-    try w.sum_app(str.format("util = {{ url = \"{}\", sha256 = \"{}\" }}\n", url, hash2), [_]string("util"));
+    try w.sum_app(
+        str.format("util = {{ url = \"{}\", sha256 = \"{}\" }}\n", url, hash2),
+        [_]string("util"),
+    );
     try w.fails_with("app", [_]string("run", "."), "gamma.toml says")
 }
 
@@ -224,29 +243,43 @@ archive_subdirectories_add_and_bad_archives :: fn(t: ^kit.T) -> kit.Fail!() need
     );
     url := w.url_of("dist/mono.tgz");
     hash := try sha256_of(&w, "dist/mono.tgz");
-    try w.sum_app(str.format("inner = {{ url = \"{}\", subdir = \"pkgs/inner\" }}\n", url), [_]string("inner"));
+    try w.sum_app(
+        str.format("inner = {{ url = \"{}\", subdir = \"pkgs/inner\" }}\n", url),
+        [_]string("inner"),
+    );
     try w.prints("app", [_]string("run", "."), "8\n");
     try expect_field(t, w.get("app/gamma.lock"), "inner", "subdir", "pkgs/inner");
     // A subdirectory that is not there.
-    try w.sum_app(str.format("inner = {{ url = \"{}\", subdir = \"pkgs/nope\" }}\n", url), [_]string("inner"));
+    try w.sum_app(
+        str.format("inner = {{ url = \"{}\", subdir = \"pkgs/nope\" }}\n", url),
+        [_]string("inner"),
+    );
     try w.fails_with("app", [_]string("run", "."), "has no directory `pkgs/nope`");
 
     // `gamma add --url`.
     try w.put("app2/gamma.toml", "# my app\n[package]\nname = \"app2\"\n");
-    try w.put("app2/main.gm", "inner :: import \"inner\"\nmain :: fn() needs Out {\n    print(\"{}\\n\", inner.value())\n}\n");
-    _ = try w.ok("app2", [_]string("add", "inner", "--url", url, "--sha256", hash, "--subdir", "pkgs/inner"));
+    try w.put(
+        "app2/main.gm",
+        "inner :: import \"inner\"\nmain :: fn() needs Out {\n    print(\"{}\\n\", inner.value())\n}\n",
+    );
+    _ = try w.ok("app2", [_]string(
+        "add", "inner", "--url", url, "--sha256", hash, "--subdir", "pkgs/inner",
+    ));
     manifest := w.get("app2/gamma.toml");
     try t.check(manifest.starts_with("# my app\n"), "{}", manifest);
-    try t.expect_contains(
-        "the manifest",
-        manifest,
-        str.format("inner = {{ url = \"{}\", sha256 = \"{}\", subdir = \"pkgs/inner\" }}", url, hash),
-    );
+    try t.expect_contains("the manifest", manifest, str.format(
+        "inner = {{ url = \"{}\", sha256 = \"{}\", subdir = \"pkgs/inner\" }}",
+        url, hash,
+    ));
     try w.prints("app2", [_]string("run", "."), "8\n");
     try t.expect_contains("gamma.lock", w.get("app2/gamma.lock"), "archive = ");
     // A failing add leaves the manifest as it was.
     before := w.get("app2/gamma.toml");
-    try w.fails_with("app2", [_]string("add", "other", "--url", w.url_of("dist/missing.tgz")), "cannot download");
+    try w.fails_with(
+        "app2",
+        [_]string("add", "other", "--url", w.url_of("dist/missing.tgz")),
+        "cannot download",
+    );
     try t.expect_text("the manifest", before, w.get("app2/gamma.toml"));
     _ = try w.bad("app2", [_]string("add", "x", "--url", url, "--git", url));
     _ = try w.bad("app2", [_]string("add", "x", "--path", "../y", "--sha256", hash));
@@ -255,7 +288,10 @@ archive_subdirectories_add_and_bad_archives :: fn(t: ^kit.T) -> kit.Fail!() need
 
     // Archives that are not acceptable.
     try w.put("dist/plain.tgz", "this is not an archive");
-    try w.sum_app(str.format("bad = {{ url = \"{}\" }}\n", w.url_of("dist/plain.tgz")), [_]string("bad"));
+    try w.sum_app(
+        str.format("bad = {{ url = \"{}\" }}\n", w.url_of("dist/plain.tgz")),
+        [_]string("bad"),
+    );
     try w.fails_with("app", [_]string("fetch"), "gzip");
     try make_tgz(
         &w,
@@ -263,7 +299,10 @@ archive_subdirectories_add_and_bad_archives :: fn(t: ^kit.T) -> kit.Fail!() need
         [_]Item(Item(name: "pkg/gamma.toml", text: lib_manifest("bad"))),
         [_]Item(Item(name: "pkg/leak", text: "../../../etc/passwd")),
     );
-    try w.sum_app(str.format("bad = {{ url = \"{}\" }}\n", w.url_of("dist/dots.tgz")), [_]string("bad"));
+    try w.sum_app(
+        str.format("bad = {{ url = \"{}\" }}\n", w.url_of("dist/dots.tgz")),
+        [_]string("bad"),
+    );
     try w.fails_with("app", [_]string("fetch"), "points outside the package");
     for d in w.archive_dirs() {
         try t.check(not fs.exists(kit.join(d, "leak")), "{} was unpacked", kit.join(d, "leak"))
@@ -277,7 +316,10 @@ archive_subdirectories_add_and_bad_archives :: fn(t: ^kit.T) -> kit.Fail!() need
         Bad(dep: "x = { url = \"\" }", msg: "is empty"),
     );
     for c in cases {
-        try w.put("app/gamma.toml", str.format("[package]\nname = \"app\"\n[dependencies]\n{}\n", c.dep));
+        try w.put("app/gamma.toml", str.format(
+            "[package]\nname = \"app\"\n[dependencies]\n{}\n",
+            c.dep,
+        ));
         out := try w.bad("app", [_]string("check", "."));
         what := str.format("the error for {}", c.dep);
         try t.expect_contains(what, out.err, "gamma.toml:4: ");

@@ -21,7 +21,22 @@
 pub version_loops :: fn(s: ^Sema, f: ^Func) -> u32 needs Alloc {
     temps := list(Ty);
     temps.extend(f.temps);
-    v := Versioner(s: s, f: f, temps: temps, val: list(u32), copy: list(u32), stored: list(bool), nodes: list(Node), sure_of: list(Need), wants: list(Want), pre: list(Inst), inner: list(u32), pending: list(u32), temp_map: list(u32), label_map: list(u32));
+    v := Versioner(
+        s: s,
+        f: f,
+        temps: temps,
+        val: list(u32),
+        copy: list(u32),
+        stored: list(bool),
+        nodes: list(Node),
+        sure_of: list(Need),
+        wants: list(Want),
+        pre: list(Inst),
+        inner: list(u32),
+        pending: list(u32),
+        temp_map: list(u32),
+        label_map: list(u32),
+    );
     f.body = v.loops_in(f.body);
     f.temps = v.temps.items;
     v.changed
@@ -125,7 +140,9 @@ loops_in :: fn(v: ^Versioner, insts: []Inst) -> []Inst needs Alloc {
             .Block(l, body) => { x.op = .Block(l, v.loops_in(body)) }
             .If(c, a, b) => { x.op = .If(c, v.loops_in(a), v.loops_in(b)) }
             .DebugOnly(body) => { x.op = .DebugOnly(v.loops_in(body)) }
-            .With(l, tl, install, on, body) => { x.op = .With(l, tl, install, on, v.loops_in(body)) }
+            .With(l, tl, install, on, body) => {
+                x.op = .With(l, tl, install, on, v.loops_in(body))
+            }
             .Loop(l, body) => {
                 n: usize = 0;
                 if simple(body, &n) and n <= MAX_VERSIONED {
@@ -155,9 +172,12 @@ simple :: fn(insts: []const Inst, n: ^usize) -> bool {
         match i.op {
             .Block(_, body) => .DebugOnly(body) => if not simple(body, n) { return false }
             .If(_, a, b) => if not simple(a, n) or not simple(b, n) { return false }
-            .Move(_) => .Load(_) => .AddrOf(_) => .Bin(_) => .Un(_) => .Eq(_) => .Coerce(_) => .Builtin(_) => {}
-            .Call(_) => .Aggregate(_) => .Str(_) => .Fill(_) => .MakeSlice(_) => .Variant(_) => .Wrap(_) => {}
-            .In(_) => .BitsGet(_) => .BitsSet(_) => .IsPresent(_) => .TagIs(_) => .Store(_) => .Check(_) => {}
+            .Move(_) => .Load(_) => .AddrOf(_) => .Bin(_) => .Un(_) => .Eq(_) => .Coerce(_) =>
+                .Builtin(_) => {}
+            .Call(_) => .Aggregate(_) => .Str(_) => .Fill(_) => .MakeSlice(_) => .Variant(_) =>
+                .Wrap(_) => {}
+            .In(_) => .BitsGet(_) => .BitsSet(_) => .IsPresent(_) => .TagIs(_) => .Store(_) =>
+                .Check(_) => {}
             .Br(_) => .BrIf(_) => .Return(_) => .Trap(_) => .Assert(_) => .NoArm => .Unreachable => {}
             _ => return false,
         }
@@ -233,7 +253,8 @@ find_stores :: fn(v: ^Versioner, insts: []const Inst) needs Alloc {
 }
 
 /// Whether the value of local `l` changes only by the `Store`s of this function.
-tracked :: fn(v: ^const Versioner, l: u32) -> bool => usize(l) < v.f.locals.len and not v.f.locals[l].addressed and not v.f.locals[l].captured
+tracked :: fn(v: ^const Versioner, l: u32) -> bool =>
+    usize(l) < v.f.locals.len and not v.f.locals[l].addressed and not v.f.locals[l].captured
 
 unsigned :: fn(v: ^const Versioner, t: Ty) -> bool => match v.s.tys.kind(t) {
     .Usize => true,
@@ -349,8 +370,12 @@ counter :: fn(v: ^Versioner, body: []const Inst) -> ?Counter needs Alloc {
                 (d, a, b, inclusive) := cmp or return null;
                 l := local_of(loads.items, a) or return null;
                 limit := v.node_of(b);
-                if d is not t or limit is NO_NODE or v.nodes[limit].trend is not .Flat { return null }
-                if not v.stored[l] or not v.tracked(l) or not v.unsigned(v.f.locals[l].ty) { return null }
+                if d is not t or limit is NO_NODE or v.nodes[limit].trend is not .Flat {
+                    return null
+                }
+                if not v.stored[l] or not v.tracked(l) or not v.unsigned(v.f.locals[l].ty) {
+                    return null
+                }
                 return Counter(local: l, limit: limit, inclusive: inclusive, body: k + 1)
             }
             _ => return null,
@@ -401,11 +426,7 @@ scan :: fn(t: ^Steps, insts: []const Inst) needs Alloc {
             .Store(p, x) => if .Local(l) = p.base and l is t.c.local {
                 t.stores += 1;
                 by := t.added(x);
-                if n? = by {
-                    t.by = if (t.by or n) is n => n else 0
-                } else {
-                    t.ok = false
-                }
+                if n? = by { t.by = if (t.by or n) is n => n else 0 } else { t.ok = false }
             }
             .Block(_, b) => .DebugOnly(b) => t.scan(b),
             .If(_, a, b) => {
@@ -438,17 +459,23 @@ look :: fn(v: ^Versioner, insts: []const Inst) needs Alloc {
             .Move(d, x) => { v.val[d] = v.node_of(x) }
             .Load(d, p) => { v.val[d] = v.load_node(&p, v.temps[d]) }
             .Coerce(d, .IntWiden, x) => { v.val[d] = v.widen(x, v.temps[d]) }
-            .Builtin(d, .Convert, args) => if t? = d and args.len is 1 { v.val[t] = v.widen(args[0], v.temps[t]) }
+            .Builtin(d, .Convert, args) => if t? = d and args.len is 1 {
+                v.val[t] = v.widen(args[0], v.temps[t])
+            }
             .Bin(d, op, a, b) => {
                 n := v.bin_node(op, a, b, v.temps[d]);
                 v.val[d] = n;
-                if n is not NO_NODE and op in (.Add(_), .Sub(_), .Mul(_)) { v.want(at, .Exact(n), null) }
+                if n is not NO_NODE and op in (.Add(_), .Sub(_), .Mul(_)) {
+                    v.want(at, .Exact(n), null)
+                }
             }
             .Check(c) => match c {
                 .Bounds(index, len) => {
                     a := v.as_usize(v.node_of(index));
                     b := v.node_of(len);
-                    if a is not NO_NODE and b is not NO_NODE and v.nodes[b].trend is .Flat { v.want(at, .Less(a, b), null) }
+                    if a is not NO_NODE and b is not NO_NODE and v.nodes[b].trend is .Flat {
+                        v.want(at, .Less(a, b), null)
+                    }
                 }
                 .Range(lo, hi, len, false) => {
                     a := v.node_of(lo);
@@ -464,7 +491,12 @@ look :: fn(v: ^Versioner, insts: []const Inst) needs Alloc {
                         if o? = order {
                             if l? = len {
                                 n := v.node_of(l);
-                                if n is not NO_NODE and v.nodes[n].trend is .Flat and v.nodes[n].ty is v.nodes[b].ty { v.want(at, .AtMost(b, n), o) }
+                                if n is not NO_NODE
+                                    and v.nodes[n].trend is .Flat
+                                    and v.nodes[n].ty is v.nodes[b].ty
+                                {
+                                    v.want(at, .AtMost(b, n), o)
+                                }
                             } else {
                                 v.want(at, o, null)
                             }
@@ -473,14 +505,18 @@ look :: fn(v: ^Versioner, insts: []const Inst) needs Alloc {
                 }
                 _ => {}
             }
-            .Store(p, x) => if .Local(l) = p.base { v.copy[l] = if p.proj.len is 0 => v.node_of(x) else NO_NODE }
+            .Store(p, x) => if .Local(l) = p.base {
+                v.copy[l] = if p.proj.len is 0 => v.node_of(x) else NO_NODE
+            }
             .Block(l, body) => {
                 v.look(body);
                 v.forget(body);
                 for k in 0..v.pending.len {
                     if v.pending[k] is l { v.pending[k] = NO_NODE }
                 }
-                while v.pending.len > 0 and v.pending[v.pending.len - 1] is NO_NODE { _ = v.pending.pop() }
+                while v.pending.len > 0 and v.pending[v.pending.len - 1] is NO_NODE {
+                    _ = v.pending.pop()
+                }
             }
             .DebugOnly(body) => {
                 v.ifs += 1;
@@ -500,7 +536,9 @@ look :: fn(v: ^Versioner, insts: []const Inst) needs Alloc {
                 v.forget(b);
                 v.ifs -= 1
             }
-            .Br(l) => .BrIf(_, _, l) => if v.inner.items.index_of(l) is not null { v.pending.push(l) }
+            .Br(l) => .BrIf(_, _, l) => if v.inner.items.index_of(l) is not null {
+                v.pending.push(l)
+            }
             _ => {}
         }
     }
@@ -523,7 +561,9 @@ forget :: fn(v: ^Versioner, insts: []const Inst) {
 
 widen :: fn(v: ^Versioner, x: Value, to: Ty) -> u32 needs Alloc {
     n := v.node_of(x);
-    if n is NO_NODE or not v.unsigned(to) or v.bits_of(to) < v.bits_of(v.nodes[n].ty) { return NO_NODE }
+    if n is NO_NODE or not v.unsigned(to) or v.bits_of(to) < v.bits_of(v.nodes[n].ty) {
+        return NO_NODE
+    }
     if v.nodes[n].ty is to => n else v.widen_node(n, to)
 }
 
@@ -593,7 +633,8 @@ sure :: fn(v: ^const Versioner, need: Need) -> bool {
     false
 }
 
-met :: fn(v: ^const Versioner, w: ^const Want) -> bool => v.sure(w.need) and (if n? = w.also => v.sure(n) else true)
+met :: fn(v: ^const Versioner, w: ^const Want) -> bool =>
+    v.sure(w.need) and (if n? = w.also => v.sure(n) else true)
 
 // ---------------------------------------------------------------------------------
 // The test
@@ -613,14 +654,26 @@ new_temp :: fn(v: ^Versioner, t: Ty) -> u32 needs Alloc {
     (v.temps.len - 1).to(u32)
 }
 
-bin :: fn(v: ^Versioner, op: tir.BinOp, a, b: Value, t: Ty, span: source.Span) -> Value needs Alloc {
+bin :: fn(
+    v: ^Versioner,
+    op: tir.BinOp,
+    a, b: Value,
+    t: Ty,
+    span: source.Span,
+) -> Value needs Alloc {
     d := v.new_temp(t);
     v.put(.Bin(d, op, a, b), span);
     .Temp(d)
 }
 
 /// Goes to `escape` unless `a op b`.
-leave_unless :: fn(v: ^Versioner, op: tir.BinOp, a, b: Value, escape: u32, span: source.Span) needs Alloc {
+leave_unless :: fn(
+    v: ^Versioner,
+    op: tir.BinOp,
+    a, b: Value,
+    escape: u32,
+    span: source.Span,
+) needs Alloc {
     c := v.bin(op, a, b, v.s.tys.bool_ty(), span);
     v.put(.BrIf(c, true, escape), span)
 }

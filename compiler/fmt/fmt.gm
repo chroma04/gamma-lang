@@ -1,64 +1,123 @@
 //! The source formatter behind `gamma fmt`.
 //!
-//! The formatter works on the token stream and never changes meaning: it keeps
-//! every line break of the source (except for surplus blank lines), re-indents
-//! lines by bracket nesting, normalizes the spacing between the tokens of a
-//! line and copies comments and literals verbatim, except that the lines of a `\\` string
-//! are put in one column. The text between two
-//! consecutive tokens (the "gap") holds exactly the whitespace, comments and
-//! semicolons, and is re-read from the source. Before returning, the result is
-//! lexed again and must give the same tokens as the input.
+//! The formatter gives every syntax tree one text: where the source breaks its lines, how it
+//! is indented and spaced, and which optional separators it has make no difference. Only what
+//! is not in the tree is kept as written: comments, a single blank line between statements,
+//! members or declarations, and the spelling of literals.
+//!
+//! The source is parsed first. A walk over its syntax (`syntax.gm`, `expr.gm`) turns the
+//! tokens into a list of operations (`build.gm`) with groups that are laid out on one line or
+//! on several, which `print.gm` decides by the width of the line. Before returning, the result
+//! is parsed again and must give the same tokens, comments and tree as the input.
 
+ast :: import "../ast"
 diag :: import "../diag"
+parse :: import "../parse"
 source :: import "../source"
 str :: import "std/str"
 syntax :: import "../syntax"
 
-/// Why a text cannot be formatted: a lexical error as `line:col: message`, or an internal
+/// Why a text cannot be formatted: a syntax error as `line:col: message`, or an internal
 /// error.
-pub FormatError :: struct {
-    pub message: string,
-}
+pub FormatError :: struct { pub message: string }
 
-/// Formats Gamma source text. Fails, without producing output, if the text has lexical
+/// Formats Gamma source text. Fails, without producing output, if the text has syntax
 /// errors. The result is allocated from the current allocator.
 pub format_source :: fn(src: string) -> FormatError!string needs Alloc {
-    toks := try lex_checked(src);
-    out := layout(src, toks);
-    toks2 := lex_checked(out.items) or e => {
-        return !FormatError(message: str.format("internal error: formatted output does not lex: {}", e.message))
+    before := try parsed(src);
+    p := start(src, before.toks);
+    p.file();
+    if e? = p.error { return !FormatError(message: at_position(src, e.at, e.message)) }
+    out := p.print_ops().items;
+    after := parsed(out) or e => {
+        return !FormatError(message: str.format(
+            "internal error: formatted output does not parse: {}",
+            e.message,
+        ))
     };
-    if i? = first_difference(src, toks, out.items, toks2) {
+    if d? = first_difference(src, before.toks, out, after.toks) {
         shown := str.format(
             "internal error: formatting would change token {} ({} became {})",
-            i,
-            show_token(src, toks, i),
-            show_token(out.items, toks2, i),
+            d.0, show_token(src, before.toks, d.0), show_token(out, after.toks, d.1),
         );
         return !FormatError(message: shown)
     }
-    out.items
+    if before.tree is not after.tree {
+        return !FormatError(message: "internal error: formatting would change the syntax tree")
+    }
+    if not same_comments(src, before.toks, out, after.toks) {
+        return !FormatError(message: "internal error: formatting would lose a comment")
+    }
+    out
 }
 
-/// The tokens of `src`, or the first lexical error.
-lex_checked :: fn(src: string) -> FormatError![]const Token needs Alloc {
+/// A text that has no syntax errors.
+Parsed :: struct {
+    toks: []const Token,
+    /// The syntax tree as `gamma parse --dump` shows it.
+    tree: string,
+}
+
+/// Parses `src`, or returns its first error.
+parsed :: fn(src: string) -> FormatError!Parsed needs Alloc {
     diags := diag.diagnostics();
     lexed := syntax.lex(0, src, &diags);
+    ids: ast.NodeId = 0;
+    tree := list(u8);
+    if not diags.has_errors() {
+        f := parse.parse_file(0, &lexed, &ids, &diags);
+        if not diags.has_errors() { ast.dump_file(&f, &tree) }
+    }
     for d in diags.list {
         if d.severity is .Error {
-            lo := usize(d.span.lo);
-            if lo > src.len { lo = src.len }
-            // A position inside a character is taken to be at the start of the text.
-            before: string = if lo < src.len and not source.is_char_start(src[lo]) => "" else src[0..lo];
-            line: usize = 1;
-            for b in before {
-                if b is '\n' { line += 1 }
-            }
-            col := source.char_count(last_line(before)) + 1;
-            return !FormatError(message: str.format("{}:{}: {}", line, col, d.message))
+            return !FormatError(message: at_position(src, usize(d.span.lo), d.message))
         }
     }
-    lexed.tokens.items
+    Parsed(toks: lexed.tokens.items, tree: tree.items)
+}
+
+/// `line:col: message` for a position in `src`.
+at_position :: fn(src: string, at: usize, message: string) -> string needs Alloc {
+    lo := at.min(src.len);
+    // A position inside a character is taken to be at the start of the text.
+    before: string = if lo < src.len and not source.is_char_start(src[lo]) => "" else src[0..lo];
+    line: usize = 1;
+    for b in before {
+        if b is '\n' { line += 1 }
+    }
+    str.format("{}:{}: {}", line, source.char_count(last_line(before)) + 1, message)
+}
+
+/// Whether the same comments are between the tokens of both texts, in the same order.
+same_comments :: fn(
+    a_src: string,
+    a: []const Token,
+    b_src: string,
+    b: []const Token,
+) -> bool needs Alloc {
+    xs := all_comments(a_src, a);
+    ys := all_comments(b_src, b);
+    xs.items is ys.items
+}
+
+all_comments :: fn(src: string, toks: []const Token) -> List(string) needs Alloc {
+    out := list(string);
+    from: usize = 0;
+    for t in toks {
+        to := if t.kind is .Eof => src.len else usize(t.span.lo);
+        i := from;
+        while i < to {
+            if src[i] is not '/' {
+                i += 1;
+                continue
+            }
+            end := line_end(src, i);
+            out.push(trim_end(src[i..end]));
+            i = end
+        }
+        from = usize(t.span.hi)
+    }
+    out
 }
 
 /// The text of a token.
@@ -87,38 +146,42 @@ punct_of :: fn(k: TokenKind) -> ?Punct => match k {
     _ => null,
 }
 
-/// The index of the first token at which the streams differ in kind or text.
-first_difference :: fn(a_src: string, a: []const Token, b_src: string, b: []const Token) -> ?usize {
-    // The end of the text is not compared.
-    a_len := trimmed_len(a);
-    b_len := trimmed_len(b);
-    n := if a_len > b_len => a_len else b_len;
-    for i in 0..n {
-        if i >= a_len or i >= b_len { return i }
-        x := a[i];
-        y := b[i];
-        if kind_code(x.kind) is not kind_code(y.kind) { return i }
-        if px? = punct_of(x.kind) {
-            if punct_of(y.kind) is not px { return i }
+/// The index in each text of the first token at which the streams differ in kind or text.
+/// Separators are not compared: some are optional, and the syntax tree shows the others.
+first_difference :: fn(
+    a_src: string,
+    a: []const Token,
+    b_src: string,
+    b: []const Token,
+) -> ?(usize, usize) {
+    i: usize = 0;
+    j: usize = 0;
+    while true {
+        while is_separator(kind_at(a, i)) { i += 1 }
+        while is_separator(kind_at(b, j)) { j += 1 }
+        x := a.get(i) or return null;
+        y := b.get(j) or return (i, j);
+        if kind_code(x.kind) is not kind_code(y.kind) { return (i, j) }
+        if x.kind is .Eof { return null }
+        same := if .Str(xs) = x.kind
+            and .Str(ys) = y.kind
+            and is_line_string(token_text(a_src, x))
+        {
+            // The lines of a line string are indented again: its content is compared.
+            xs.bytes is ys.bytes
+        } else if px? = punct_of(x.kind) {
             // `is not` and `not in` are the same wherever they are written.
-            if px in (.IsNot, .NotIn) { continue }
-        }
-        if x.kind is .Eof { continue }
-        // The lines of a line string are indented again: its content is compared.
-        if .Str(xs) = x.kind and .Str(ys) = y.kind and is_line_string(token_text(a_src, x)) and is_line_string(token_text(b_src, y)) {
-            if xs.bytes is not ys.bytes { return i }
-            continue
-        }
-        if token_text(a_src, x) is not token_text(b_src, y) { return i }
+            punct_of(y.kind) is px
+        } else {
+            token_text(a_src, x) is token_text(b_src, y)
+        };
+        if not same { return (i, j) }
+        i += 1;
+        j += 1
     }
-    null
 }
 
-trimmed_len :: fn(t: []const Token) -> usize {
-    n := t.len;
-    if n > 0 and t[n - 1].kind is .Eof { n -= 1 }
-    n
-}
+is_separator :: fn(k: TokenKind) -> bool => is_punct(k, .Comma) or is_punct(k, .Semi)
 
 /// The text of token `i` as `{:?}` shows a string, or `<end>`.
 show_token :: fn(src: string, toks: []const Token, i: usize) -> []u8 needs Alloc {

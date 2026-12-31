@@ -72,8 +72,14 @@ WIN64_CPU :: Cpu(
 /// The scratch registers are `x16`, `x17`, `v30` and `v31`; `x18` belongs to the system on some,
 /// and `x29` is the frame pointer.
 A64_CPU :: Cpu(
-    ints: [_]u8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28),
-    floats: [_]u8(32, 33, 34, 35, 36, 37, 38, 39, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 40, 41, 42, 43, 44, 45, 46, 47),
+    ints: [_]u8(
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28,
+    ),
+    floats: [_]u8(
+        32, 33, 34, 35, 36, 37, 38, 39, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 40,
+        41, 42, 43, 44, 45, 46, 47,
+    ),
     kept: 0xff00_1ff8_0000,
     half_kept: 0xff00_0000_0000,
     args: [_]u8(0, 1, 2, 3, 4, 5, 6, 7),
@@ -84,7 +90,8 @@ A64_CPU :: Cpu(
     entry_cfa: 0,
 )
 
-cpu_of :: fn(a: Arch, os: Os) -> Cpu => if a is .A64 => A64_CPU else if os is .Windows => WIN64_CPU else X64_CPU
+cpu_of :: fn(a: Arch, os: Os) -> Cpu =>
+    if a is .A64 => A64_CPU else if os is .Windows => WIN64_CPU else X64_CPU
 
 /// The register of a result of type `ty`: of the first one if `first` is `None`, else of the one
 /// after a result of type `first`.
@@ -94,7 +101,8 @@ result_reg :: fn(c: ^const Cpu, ty: Mt, first: Mt) -> u8 {
 }
 
 /// How many arguments of the class of floats, or of integers, go in registers.
-arg_regs :: fn(c: ^const Cpu, float: bool) -> usize => if float and not c.positional => 8 else c.args.len
+arg_regs :: fn(c: ^const Cpu, float: bool) -> usize =>
+    if float and not c.positional => 8 else c.args.len
 
 /// Whether calls destroy `r`.
 is_volatile :: fn(c: ^const Cpu, r: u8) -> bool => (c.kept >> u64(r)) & 1 is 0

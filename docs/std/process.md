@@ -135,7 +135,10 @@ True if the program ended with exit code 0.
 ### `output`
 
 ```gamma
-output :: fn(argv: []const string, opts: SpawnOptions = SpawnOptions()) -> IoError!Output needs Proc + Alloc
+output :: fn(
+    argv: []const string,
+    opts: SpawnOptions = SpawnOptions(),
+) -> IoError!Output needs Proc + Alloc
 ```
 
 Runs the program to completion and collects what it writes to its standard output and
@@ -146,7 +149,10 @@ waited for.
 ### `status`
 
 ```gamma
-status :: fn(argv: []const string, opts: SpawnOptions = SpawnOptions()) -> IoError!ExitStatus needs Proc
+status :: fn(
+    argv: []const string,
+    opts: SpawnOptions = SpawnOptions(),
+) -> IoError!ExitStatus needs Proc
 ```
 
 Runs the program to completion, with `opts` as given, and returns how it ended.
@@ -154,7 +160,12 @@ Runs the program to completion, with `opts` as given, and returns how it ended.
 ### `output_within`
 
 ```gamma
-output_within :: fn(argv: []const string, limit: Duration, opts: SpawnOptions = SpawnOptions(), input: ?[]const u8 = null) -> IoError!Output needs Proc + Alloc + Clock + Sys
+output_within :: fn(
+    argv: []const string,
+    limit: Duration,
+    opts: SpawnOptions = SpawnOptions(),
+    input: ?[]const u8 = null,
+) -> IoError!Output needs Proc + Alloc + Clock + Sys
 ```
 
 Runs the program like `output`, but kills it once it has run for `limit` (with its whole

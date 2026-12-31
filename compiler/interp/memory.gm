@@ -17,12 +17,16 @@
 
 PAGE_BITS: u64 : 12
 PAGE: u64 : 4096
+
 /// The smallest slot is 16 bytes, the largest half a page.
 MIN_SHIFT: u64 : 4
+
 MAX_SHIFT: u64 : 11
 CLASSES: usize : 8
+
 /// The shift of the pages of a large allocation: every address of them is in slot 0.
 LARGE: u64 : 63
+
 /// How many tombstones of retired pages are kept.
 TOMBSTONES: usize : 65536
 
@@ -75,7 +79,10 @@ pub MemError :: enum {
 /// The message of the trap `e` causes.
 mem_message :: fn(e: MemError) -> string needs Alloc => match e {
     .Null => "invalid memory access: null pointer dereference",
-    .Unmapped(addr, len) => str.format("invalid memory access: {} byte(s) at address {:#x} are not inside any allocation", len, addr),
+    .Unmapped(addr, len) => str.format(
+        "invalid memory access: {} byte(s) at address {:#x} are not inside any allocation",
+        len, addr,
+    ),
     .Dead(addr, kind) => {
         what := match kind {
             .Stack => .Temp => "a local variable whose lifetime has ended",
@@ -84,11 +91,19 @@ mem_message :: fn(e: MemError) -> string needs Alloc => match e {
         };
         str.format("invalid memory access: address {:#x} points into {}", addr, what)
     }
-    .OutOfBounds(x) => str.format("invalid memory access: {} byte(s) at address {:#x} are out of bounds of the allocation at {:#x} ({} bytes)", x.len, x.addr, x.base, x.size),
-    .Misaligned(addr, align) => str.format("invalid memory access: address {:#x} is not aligned to {} bytes", addr, align),
-    .ReadOnly(addr) => str.format("invalid memory access: write to read-only memory at address {:#x}", addr),
+    .OutOfBounds(x) => str.format(
+        "invalid memory access: {} byte(s) at address {:#x} are out of bounds of the allocation at {:#x} ({} bytes)",
+        x.len, x.addr, x.base, x.size,
+    ),
+    .Misaligned(addr, align) =>
+        str.format("invalid memory access: address {:#x} is not aligned to {} bytes", addr, align),
+    .ReadOnly(addr) =>
+        str.format("invalid memory access: write to read-only memory at address {:#x}", addr),
     .Exhausted => "address space exhausted",
-    .TooLarge(size, kind) => if kind in (.Stack, .Temp) => str.format("stack overflow: a local of {} bytes does not fit", size) else str.format("out of memory allocating {} bytes", size)
+    .TooLarge(size, kind) =>
+        if kind in (.Stack, .Temp) =>
+            str.format("stack overflow: a local of {} bytes does not fit", size)
+        else str.format("out of memory allocating {} bytes", size),
 }
 
 pub Memory :: struct {
@@ -110,7 +125,15 @@ pub Memory :: struct {
 memory :: fn(data_base: u64, ptr_bytes: u64) -> Memory needs Alloc {
     limit := if ptr_bytes >= 8 => ~u64(0) else u64(1) << (ptr_bytes * 8);
     base := (data_base + PAGE - 1) / PAGE * PAGE;
-    Memory(pages: list(Page), base: base, limit: limit, open: [CLASSES]usize(..0), retired: list(usize), retired_head: 0, tombstones: 0)
+    Memory(
+        pages: list(Page),
+        base: base,
+        limit: limit,
+        open: [CLASSES]usize(..0),
+        retired: list(usize),
+        retired_head: 0,
+        tombstones: 0,
+    )
 }
 
 /// The address of the next new page, if the space has `n` more.
@@ -121,7 +144,13 @@ next_pages :: fn(m: ^const Memory, n: u64) -> ?u64 {
 }
 
 /// A new zero-filled allocation of `size` bytes aligned to `align`: its base address.
-alloc :: fn(m: ^Memory, size: u64, align: u64, kind: AllocKind, mutable: bool) -> MemError!u64 needs Alloc {
+alloc :: fn(
+    m: ^Memory,
+    size: u64,
+    align: u64,
+    kind: AllocKind,
+    mutable: bool,
+) -> MemError!u64 needs Alloc {
     if size > u64(@max_value(usize) >> 1) { return !.TooLarge(size, kind) }
     data := empty_slice(u8);
     if size > 0 {
@@ -130,9 +159,7 @@ alloc :: fn(m: ^Memory, size: u64, align: u64, kind: AllocKind, mutable: bool) -
         data = with (handler Alloc {
             current() => Alloc.current(),
             exhausted(_, _) => return !.TooLarge(size, kind),
-        }) {
-            make_fill(us(size), u8(0))
-        }
+        }) { make_fill(us(size), u8(0)) }
     }
     slot := Slot(data: data.ptr, size: size, used: true, live: true, mutable: mutable, kind: kind);
     // The slot also holds the address one past the end.
@@ -147,7 +174,10 @@ alloc :: fn(m: ^Memory, size: u64, align: u64, kind: AllocKind, mutable: bool) -
                 free(data);
                 return !.Exhausted
             };
-            slots := make_fill(usize(per), Slot(data: data.ptr, size: 0, used: false, live: false, mutable: false, kind: .Heap));
+            slots := make_fill(
+                usize(per),
+                Slot(data: data.ptr, size: 0, used: false, live: false, mutable: false, kind: .Heap),
+            );
             m.pages.push(Page(slots: slots.ptr, base: addr, shift: shift, count: 0, dead: 0));
             m.open[c] = m.pages.len
         }
@@ -171,7 +201,9 @@ alloc :: fn(m: ^Memory, size: u64, align: u64, kind: AllocKind, mutable: bool) -
         return !.Exhausted
     };
     one := new(slot);
-    for _ in 0..us(n) { m.pages.push(Page(slots: (one).cast([^]Slot), base: addr, shift: LARGE, count: 1, dead: 0)) }
+    for _ in 0..us(n) {
+        m.pages.push(Page(slots: (one).cast([^]Slot), base: addr, shift: LARGE, count: 1, dead: 0))
+    }
     addr
 }
 
@@ -224,7 +256,9 @@ fault :: fn(m: ^const Memory, addr: u64, len: u64, align: u64, write: bool) -> M
     if addr is 0 { return .Null }
     at := m.locate(addr) or return .Unmapped(addr, len);
     if not at.slot.live { return .Dead(addr, at.slot.kind) }
-    if len > at.slot.size - (addr - at.base) { return .OutOfBounds(addr, len, at.base, at.slot.size) }
+    if len > at.slot.size - (addr - at.base) {
+        return .OutOfBounds(addr, len, at.base, at.slot.size)
+    }
     if write and not at.slot.mutable { return .ReadOnly(addr) }
     .Unmapped(addr, len)
 }
@@ -308,7 +342,11 @@ release_page :: fn(m: ^Memory, pi: usize) -> usize needs Alloc {
         s := &ss[0];
         if s.live and s.size > 0 { free(s.data[0..us(s.size)]) }
         k := pi;
-        while k < m.pages.len and m.pages[k].shift is LARGE and m.pages[k].base is pg.base and m.pages[k].slots is not null {
+        while k < m.pages.len
+            and m.pages[k].shift is LARGE
+            and m.pages[k].base is pg.base
+            and m.pages[k].slots is not null
+        {
             m.pages[k].slots = null;
             k += 1
         }
@@ -334,7 +372,10 @@ mem_deinit :: fn(m: ^Memory) needs Alloc {
 
 /// The allocation containing `addr` (a one-past-the-end address belongs to the allocation
 /// it ends): its base, size, kind and whether it is live.
-describe :: fn(m: ^const Memory, addr: u64) -> ?struct { base: u64, size: u64, kind: AllocKind, live: bool } {
+describe :: fn(
+    m: ^const Memory,
+    addr: u64,
+) -> ?struct { base: u64, size: u64, kind: AllocKind, live: bool } {
     at := m.locate(addr) or return null;
     (base: at.base, size: at.slot.size, kind: at.slot.kind, live: at.slot.live)
 }
@@ -342,23 +383,47 @@ describe :: fn(m: ^const Memory, addr: u64) -> ?struct { base: u64, size: u64, k
 // Memory access of the machine: loads and stores that trap, temporaries and literals.
 
 /// Reads `dst.len` bytes at `addr` aligned to `align` into `dst`.
-load_at :: fn(m: ^Machine, span: source.Span, addr: u64, align: u64, dst: []u8) -> Flow!() needs Alloc {
+load_at :: fn(
+    m: ^Machine,
+    span: source.Span,
+    addr: u64,
+    align: u64,
+    dst: []u8,
+) -> Flow!() needs Alloc {
     if dst.len is 0 { return }
     b := m.mem.read(addr, u64(dst.len), align) or e => return !m.mem_trap(span, e);
     dst.copy_from(b)
 }
 
-store_at :: fn(m: ^Machine, span: source.Span, addr: u64, align: u64, data: []const u8) -> Flow!() needs Alloc {
+store_at :: fn(
+    m: ^Machine,
+    span: source.Span,
+    addr: u64,
+    align: u64,
+    data: []const u8,
+) -> Flow!() needs Alloc {
     if data.len is 0 { return }
     m.mem.write(addr, data, align) or e => return !m.mem_trap(span, e)
 }
 
-alloc_mem :: fn(m: ^Machine, span: source.Span, size: u64, align: u64, kind: AllocKind, mutable: bool) -> Flow!u64 needs Alloc =>
+alloc_mem :: fn(
+    m: ^Machine,
+    span: source.Span,
+    size: u64,
+    align: u64,
+    kind: AllocKind,
+    mutable: bool,
+) -> Flow!u64 needs Alloc =>
     m.mem.alloc(size, align, kind, mutable) or e => return !m.mem_trap(span, e)
 
 /// The address of static (read-only) bytes, made once per `bytes` (a string literal),
 /// followed by a 0 byte if `nul`.
-string_literal :: fn(m: ^Machine, span: source.Span, bytes: []const u8, nul: bool) -> Flow!u64 needs Alloc {
+string_literal :: fn(
+    m: ^Machine,
+    span: source.Span,
+    bytes: []const u8,
+    nul: bool,
+) -> Flow!u64 needs Alloc {
     key := bytes.ptr.addr();
     cache := if nul => &m.cstrings else &m.strings;
     if a? = cache.get(key) { return a }

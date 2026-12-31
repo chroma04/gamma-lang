@@ -35,7 +35,14 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
             }
             for n in p.names {
                 pid := s.new_param(n.name, kind);
-                params.push(sema.ParamInfo(name: n.name, ty: ty, span: h.span, default: null, generic: pid, rest: false))
+                params.push(sema.ParamInfo(
+                    name: n.name,
+                    ty: ty,
+                    span: h.span,
+                    default: null,
+                    generic: pid,
+                    rest: false,
+                ))
             }
         }
     }
@@ -59,7 +66,10 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
         for p in params {
             g := p.generic or continue;
             if g not in seen {
-                s.error(h.span, str.format("the parameter `{}` must appear in the type the handler is for", p.name));
+                s.error(h.span, str.format(
+                    "the parameter `{}` must appear in the type the handler is for",
+                    p.name,
+                ));
                 return
             }
         }
@@ -78,12 +88,22 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
             }
         }
     } else {
-        probe := sema.HandlerTemplate(generics: generics.items, effect_: eref, for_ty: for_ty, effects: effects, clauses: empty_slice(u32), span: h.span);
+        probe := sema.HandlerTemplate(
+            generics: generics.items,
+            effect_: eref,
+            for_ty: for_ty,
+            effects: effects,
+            clauses: empty_slice(u32),
+            span: h.span,
+        );
         for d in s.handler_decls {
             if template_probe_is(s, &probe, &d.effect_, d.for_ty) { duplicate = true }
         }
         for t in s.handler_templates {
-            if t.effect_.eff is eref.eff and s.may_unify(t.for_ty, for_ty) and t.effect_.args.len is eref.args.len {
+            if t.effect_.eff is eref.eff
+                and s.may_unify(t.for_ty, for_ty)
+                and t.effect_.args.len is eref.args.len
+            {
                 all := true;
                 for i, x in enumerate(t.effect_.args) {
                     if not s.arg_may_unify(x, eref.args[i]) { all = false }
@@ -93,7 +113,10 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
         }
     }
     if duplicate {
-        s.error(h.span, str.format("a handler of `{}` that applies to `{}` is already declared; a type may match only one declaration of an effect", info.name, s.show(for_ty)));
+        s.error(h.span, str.format(
+            "a handler of `{}` that applies to `{}` is already declared; a type may match only one declaration of an effect",
+            info.name, s.show(for_ty),
+        ));
         return
     }
     for c in h.clauses {
@@ -101,13 +124,17 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
         for o in info.ops {
             if o.name is c.name.name { known = true }
         }
-        if not known { s.error(c.name.span, str.format("`{}` has no operation `{}`", info.name, c.name.name)) }
+        if not known {
+            s.error(c.name.span, str.format("`{}` has no operation `{}`", info.name, c.name.name))
+        }
     }
     clauses := list(u32);
     exits := false;
     for o in info.ops {
         found := decl_clause(h, o.name);
-        if ci? = found and o.kind is not .Fn and clause_may_break(s, &h.clauses[ci]) { exits = true }
+        if ci? = found and o.kind is not .Fn and clause_may_break(s, &h.clauses[ci]) {
+            exits = true
+        }
         if found is null and o.default is null {
             missing_decl_clause(s, h, &eref, &o, &effects);
             continue
@@ -116,7 +143,14 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
         sig := clause_signature(s, &eref, &o);
         cparams := list(sema.ParamInfo);
         cparams.extend(params.items);
-        cparams.push(sema.ParamInfo(name: "self", ty: for_ty, span: h.for_ty.span, default: null, generic: null, rest: false));
+        cparams.push(sema.ParamInfo(
+            name: "self",
+            ty: for_ty,
+            span: h.for_ty.span,
+            default: null,
+            generic: null,
+            rest: false,
+        ));
         cparams.extend(sig.params);
         at := if ci? = found => h.clauses[ci].span else h.span;
         fn_id := s.new_nested_fn(.Clause, o.name, at, module, cparams.items, sig.ret, effects);
@@ -124,16 +158,43 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
         s.fns[fn_id].generics = generics.items;
         clauses.push(fn_id);
         if ci? = found {
-            s.pending_clauses.push(sema.PendingClause(module: module, clause: &h.clauses[ci], fn_id: fn_id, kind: o.kind, effect_: eref))
+            s.pending_clauses.push(sema.PendingClause(
+                module: module,
+                clause: &h.clauses[ci],
+                fn_id: fn_id,
+                kind: o.kind,
+                effect_: eref,
+            ))
         } else if d? = o.default {
             // No clause: the operation gives its default result (§12.1).
-            s.pending_clauses.push(sema.PendingClause(module: module, clause: null, default: (value: d, module: info.module), fn_id: fn_id, kind: o.kind, effect_: eref))
+            s.pending_clauses.push(sema.PendingClause(
+                module: module,
+                clause: null,
+                default: (value: d, module: info.module),
+                fn_id: fn_id,
+                kind: o.kind,
+                effect_: eref,
+            ))
         }
     }
     if generics.len is 0 {
-        s.handler_decls.push(sema.HandlerDeclInfo(effect_: eref, for_ty: for_ty, effects: effects, clauses: clauses.items, exits: exits))
+        s.handler_decls.push(sema.HandlerDeclInfo(
+            effect_: eref,
+            for_ty: for_ty,
+            effects: effects,
+            clauses: clauses.items,
+            exits: exits,
+        ))
     } else {
-        s.handler_templates.push(sema.HandlerTemplate(generics: generics.items, effect_: eref, for_ty: for_ty, effects: effects, clauses: clauses.items, exits: exits, span: h.span))
+        s.handler_templates.push(sema.HandlerTemplate(
+            generics: generics.items,
+            effect_: eref,
+            for_ty: for_ty,
+            effects: effects,
+            clauses: clauses.items,
+            exits: exits,
+            span: h.span,
+        ))
     }
 }
 
@@ -182,7 +243,12 @@ template_instance_is :: fn(s: ^Sema, k: usize, eref: ^const EffectRef, t: Ty) ->
     template_probe_is(s, &tpl, eref, t)
 }
 
-template_probe_is :: fn(s: ^Sema, tpl: ^const sema.HandlerTemplate, eref: ^const EffectRef, t: Ty) -> bool needs Load {
+template_probe_is :: fn(
+    s: ^Sema,
+    tpl: ^const sema.HandlerTemplate,
+    eref: ^const EffectRef,
+    t: Ty,
+) -> bool needs Load {
     if tpl.effect_.eff is not eref.eff { return false }
     args := handler_template_args(s, tpl, t) or return false;
     map := template_map(tpl, args);
@@ -236,12 +302,21 @@ check_clause :: fn(s: ^Sema, p: sema.PendingClause) needs Load {
     }
     cx := fn_cx(s, p.module, sig.ret, sig.effects);
     cx.fn_id = p.fn_id;
-    cx.clause = ClauseInfo(op_kind: p.kind, handler_: null, decl_clause: p.fn_id, with_expect: null, effect_: p.effect_);
+    cx.clause = ClauseInfo(
+        op_kind: p.kind,
+        handler_: null,
+        decl_clause: p.fn_id,
+        with_expect: null,
+        effect_: p.effect_,
+    );
     ids: []u32 = empty_slice(u32);
     body := error_expr(s, sig.span);
     if c? = p.clause {
         if c.params.len is not runtime.len {
-            cx.error(c.span, str.format("the clause for `{}` takes {} parameters (the first is the handler value)", c.name.name, runtime.len))
+            cx.error(c.span, str.format(
+                "the clause for `{}` takes {} parameters (the first is the handler value)",
+                c.name.name, runtime.len,
+            ))
         }
         ids = cx.declare_clause_params(c, runtime.items);
         body = cx.clause_value(c, p.kind, sig.ret)
@@ -272,9 +347,14 @@ check_decl_breaks :: fn(s: ^Sema) needs Load {
             for f in s.handler_decls[d].clauses {
                 for b in s.decl_clause_breaks {
                     if b.fn_id is not f or b.ty is w.ty { continue }
-                    if s.tys.kind(b.ty) is .Never or s.tys.is_error(b.ty) or b.span in reported { continue }
+                    if s.tys.kind(b.ty) is .Never or s.tys.is_error(b.ty) or b.span in reported {
+                        continue
+                    }
                     reported.push(b.span);
-                    e := diag.error(b.span, str.format("this `break` gives a `with` a `{}`, but the `with` has the type `{}` (§12.7)", s.show(b.ty), s.show(w.ty)));
+                    e := diag.error(b.span, str.format(
+                        "this `break` gives a `with` a `{}`, but the `with` has the type `{}` (§12.7)",
+                        s.show(b.ty), s.show(w.ty),
+                    ));
                     e.add_label(w.span, "the `with` that installs the handler");
                     s.emit(e)
                 }
@@ -319,7 +399,13 @@ handlers_of_type :: fn(s: ^Sema, t: Ty) -> []u32 needs Load {
         clauses := list(u32);
         for c in tpl.clauses { clauses.push(s.instantiate(c, args, tpl.span)) }
         id := s.handler_decls.len.to(u32);
-        s.handler_decls.push(sema.HandlerDeclInfo(effect_: subst_eref(s, &tpl.effect_, map), for_ty: t, effects: s.subst_effects(&tpl.effects, map), clauses: clauses.items, exits: tpl.exits));
+        s.handler_decls.push(sema.HandlerDeclInfo(
+            effect_: subst_eref(s, &tpl.effect_, map),
+            for_ty: t,
+            effects: s.subst_effects(&tpl.effects, map),
+            clauses: clauses.items,
+            exits: tpl.exits,
+        ));
         s.handler_instances.push(sema.TemplateInstance(template: k, args: args, decl: id));
         out.push(id)
     }
@@ -330,8 +416,17 @@ handlers_of_type :: fn(s: ^Sema, t: Ty) -> []u32 needs Load {
 /// itself needs the effect it handles is offered a clause passing the operation on to the
 /// handler outside, which is what most such clauses do; the choice stays written, since
 /// a handler of `Alloc` decides what running out of memory means (§15.2).
-missing_decl_clause :: fn(s: ^Sema, h: ^const ast.HandlerDecl, eref: ^const types.EffectRef, o: ^const sema.OpInfo, effects: ^const types.EffectSet) needs Alloc {
-    d := diag.error(h.span, str.format("this handler has no clause for the operation `{}`", o.name));
+missing_decl_clause :: fn(
+    s: ^Sema,
+    h: ^const ast.HandlerDecl,
+    eref: ^const types.EffectRef,
+    o: ^const sema.OpInfo,
+    effects: ^const types.EffectSet,
+) needs Alloc {
+    d := diag.error(h.span, str.format(
+        "this handler has no clause for the operation `{}`",
+        o.name,
+    ));
     needs_itself := false;
     for e in effects.effects {
         if e.eff is eref.eff { needs_itself = true }

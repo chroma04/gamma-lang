@@ -52,15 +52,20 @@ split :: fn(s: string) -> Parts {
         if eneg { exp = -exp }
     }
     Parts(
-        neg: neg, int_start: int_start, int_end: int_end,
-        frac_start: frac_start, frac_end: frac_end, exp: exp)
+        neg: neg,
+        int_start: int_start,
+        int_end: int_end,
+        frac_start: frac_start,
+        frac_end: frac_end,
+        exp: exp,
+    )
 }
 
 // The significant digits of a literal: the digits of both parts without leading and
 // trailing zeros, and the decimal exponent of the first of them (the value is
 // `d.ddd * 10^exp`). A literal that is zero has no digits.
 Normal :: struct {
-    first: usize,     // index into the literal of the first significant digit (digits may skip the point)
+    first: usize, // index into the literal of the first significant digit (digits may skip the point)
     count: usize,
     exp: i64,
 }

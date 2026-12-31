@@ -20,10 +20,12 @@ sat_bits :: fn(signed: bool, bits: u32, below: bool) -> u128 {
 }
 
 /// The trap of the operation `sym` whose result is out of range.
-overflow_trap :: fn(m: ^const Machine, span: source.Span, sym: string) -> Flow needs Alloc => m.trap(span, str.format("integer overflow in `{}`", sym))
+overflow_trap :: fn(m: ^const Machine, span: source.Span, sym: string) -> Flow needs Alloc =>
+    m.trap(span, str.format("integer overflow in `{}`", sym))
 
 /// The trap of an integer division or remainder by zero.
-div_zero_trap :: fn(m: ^const Machine, span: source.Span) -> Flow needs Alloc => m.trap(span, "division by zero")
+div_zero_trap :: fn(m: ^const Machine, span: source.Span) -> Flow needs Alloc =>
+    m.trap(span, "division by zero")
 
 /// An overflow of the checked operation `sym`: a trap, except in Fast mode, where the
 /// wrapped result stands.
@@ -35,7 +37,16 @@ checked_overflow :: fn(m: ^const Machine, span: source.Span, sym: string) -> Flo
 /// The bits of the result of `+ - * <<` that overflowed, as the flavor `fl` (not `Opt`) says:
 /// `low` if it wraps (or is checked, in Fast mode), the limit on the side `below` says if it
 /// saturates, and otherwise a trap.
-overflow_result :: fn(m: ^const Machine, span: source.Span, fl: ast.Flavor, signed: bool, bits: u32, low: u128, below: bool, sym: string) -> Flow!u128 needs Alloc {
+overflow_result :: fn(
+    m: ^const Machine,
+    span: source.Span,
+    fl: ast.Flavor,
+    signed: bool,
+    bits: u32,
+    low: u128,
+    below: bool,
+    sym: string,
+) -> Flow!u128 needs Alloc {
     match fl {
         .Sat => return sat_bits(signed, bits, below),
         .Checked => try m.checked_overflow(span, sym),
@@ -47,7 +58,14 @@ overflow_result :: fn(m: ^const Machine, span: source.Span, fl: ast.Flavor, sign
 /// The amount to shift an integer of type `lt` of `bits` bits by, given as the sign `neg` and
 /// magnitude `mag` of the shift amount: it traps if the amount is not below `bits`, and in
 /// Fast mode reduces it.
-shift_check :: fn(m: ^Machine, span: source.Span, lt: Ty, neg: bool, mag: u128, bits: u32) -> Flow!u32 needs Alloc {
+shift_check :: fn(
+    m: ^Machine,
+    span: source.Span,
+    lt: Ty,
+    neg: bool,
+    mag: u128,
+    bits: u32,
+) -> Flow!u32 needs Alloc {
     if not neg and mag < u128(bits) { return mag.wrap(u32) }
     if m.fast() {
         if neg { return 0 }
@@ -106,14 +124,22 @@ int_arith :: fn(op: tir.BinOp, signed: bool, bits: u32, a, c: u128) -> Arith {
         _ => {
             if bits <= 63 {
                 p := x * z;
-                return Arith(low: num_ext(true, bits, p.bits(u128)), over: p < lo or p > hi, below: p < 0)
+                return Arith(
+                    low: num_ext(true, bits, p.bits(u128)),
+                    over: p < lo or p > hi,
+                    below: p < 0,
+                )
             }
             if x is 0 or z is 0 { return Arith(low: 0, over: false, below: false) }
             if x is -1 or z is -1 {
                 o := if x is -1 => z else x;
                 if o is int_lo(128) { return Arith(low: o.bits(u128), over: true, below: false) }
                 p := -o;
-                return Arith(low: num_ext(true, bits, p.bits(u128)), over: p < lo or p > hi, below: p < 0)
+                return Arith(
+                    low: num_ext(true, bits, p.bits(u128)),
+                    over: p < lo or p > hi,
+                    below: p < 0,
+                )
             }
             p := x *% z;
             over := p / x is not z or p < lo or p > hi;
@@ -136,7 +162,17 @@ int_shl :: fn(signed: bool, bits: u32, a: u128, n: u32) -> Arith {
 }
 
 /// The result `r` of `+ - * <<` on integers of type `t`, as the flavor `fl` says.
-finish_int :: fn(m: ^Machine, span: source.Span, fl: ast.Flavor, r: Arith, t: Ty, info: struct { signed: bool, bits: u32 }, sym: string, res_ty: Ty, dst: []u8) -> Flow!() needs Alloc {
+finish_int :: fn(
+    m: ^Machine,
+    span: source.Span,
+    fl: ast.Flavor,
+    r: Arith,
+    t: Ty,
+    info: struct { signed: bool, bits: u32 },
+    sym: string,
+    res_ty: Ty,
+    dst: []u8,
+) -> Flow!() needs Alloc {
     low := num_ext(info.signed, info.bits, r.low);
     match fl {
         .Opt => {
@@ -154,32 +190,76 @@ finish_int :: fn(m: ^Machine, span: source.Span, fl: ast.Flavor, r: Arith, t: Ty
                 m.put_uint(dst, low);
                 return
             }
-            m.put_uint(dst, try m.overflow_result(span, fl, info.signed, info.bits, low, r.below, sym))
+            m.put_uint(dst, try m.overflow_result(
+                span,
+                fl,
+                info.signed,
+                info.bits,
+                low,
+                r.below,
+                sym,
+            ))
         }
     }
 }
 
 /// The shift amount `y` of type `rt` for an integer of `bits` bits: it traps if the amount
 /// is not below `bits`, and in Fast mode reduces it.
-shift_amount :: fn(m: ^Machine, span: source.Span, lt, rt: Ty, y: []const u8, bits: u32) -> Flow!u32 needs Alloc {
-    rinfo := m.int_info(rt) or return !m.trap(span, "internal error: a shift by a value that is not an integer");
+shift_amount :: fn(
+    m: ^Machine,
+    span: source.Span,
+    lt, rt: Ty,
+    y: []const u8,
+    bits: u32,
+) -> Flow!u32 needs Alloc {
+    rinfo := m.int_info(rt)
+        or return !m.trap(span, "internal error: a shift by a value that is not an integer");
     v := m.get_int(rt, y);
     neg := rinfo.signed and (v >> 127) is 1;
     m.shift_check(span, lt, neg, if neg => 0 -% v else v, bits)
 }
 
 /// The binary operator `op` on integers of type `lt` (and shifts by `rt`), into `dst`.
-int_binop :: fn(m: ^Machine, span: source.Span, op: tir.BinOp, lt, rt, res_ty: Ty, x, y: []const u8, dst: []u8) -> Flow!() needs Alloc {
-    info := m.int_info(lt) or return !m.trap(span, "internal error: an integer operator on a value that is not an integer");
+int_binop :: fn(
+    m: ^Machine,
+    span: source.Span,
+    op: tir.BinOp,
+    lt, rt, res_ty: Ty,
+    x, y: []const u8,
+    dst: []u8,
+) -> Flow!() needs Alloc {
+    info := m.int_info(lt)
+        or return !m.trap(
+            span,
+            "internal error: an integer operator on a value that is not an integer",
+        );
     a := num_ext(info.signed, info.bits, m.get_uint(x));
     match op {
         .Add(fl) => .Sub(fl) => .Mul(fl) => {
             c := num_ext(info.signed, info.bits, m.get_uint(y));
-            m.finish_int(span, fl, int_arith(op, info.signed, info.bits, a, c), lt, info, tir.binop_symbol(op), res_ty, dst)
+            m.finish_int(
+                span,
+                fl,
+                int_arith(op, info.signed, info.bits, a, c),
+                lt,
+                info,
+                tir.binop_symbol(op),
+                res_ty,
+                dst,
+            )
         }
         .Shl(fl) => {
             n := try m.shift_amount(span, lt, rt, y, info.bits);
-            m.finish_int(span, fl, int_shl(info.signed, info.bits, a, n), lt, info, "<<", res_ty, dst)
+            m.finish_int(
+                span,
+                fl,
+                int_shl(info.signed, info.bits, a, n),
+                lt,
+                info,
+                "<<",
+                res_ty,
+                dst,
+            )
         }
         .Shr => {
             n := try m.shift_amount(span, lt, rt, y, info.bits);
@@ -225,7 +305,15 @@ int_cmp :: fn(signed: bool, x, y: u128) -> i32 {
 }
 
 /// `base` raised to `n`, for `pow` and its flavors.
-pow :: fn(m: ^Machine, span: source.Span, fl: ast.Flavor, t: Ty, res_ty, ety: Ty, bb, nb: []const u8, dst: []u8) -> Flow!() needs Alloc {
+pow :: fn(
+    m: ^Machine,
+    span: source.Span,
+    fl: ast.Flavor,
+    t: Ty,
+    res_ty, ety: Ty,
+    bb, nb: []const u8,
+    dst: []u8,
+) -> Flow!() needs Alloc {
     info := m.int_info(t) or return !m.trap(span, "pow on a non-integer");
     signed := info.signed;
     bits := info.bits;
@@ -272,7 +360,12 @@ pow :: fn(m: ^Machine, span: source.Span, fl: ast.Flavor, t: Ty, res_ty, ety: Ty
         .Sat => m.put_uint(dst, sat_bits(signed, bits, bval.neg and n % 2 is 1)),
         .Wrap => m.put_uint(dst, int_pow_wrapped(signed, bits, base, n)),
         .Checked => {
-            if not m.fast() { return !m.trap(span, str.format("integer overflow in `pow` ({}^{})", m.int_text(t, bb), n)) }
+            if not m.fast() {
+                return !m.trap(span, str.format(
+                    "integer overflow in `pow` ({}^{})",
+                    m.int_text(t, bb), n,
+                ))
+            }
             m.put_uint(dst, int_pow_wrapped(signed, bits, base, n))
         }
     }

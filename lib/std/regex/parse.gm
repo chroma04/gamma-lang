@@ -36,7 +36,8 @@ next_rune :: fn(p: ^Parser) -> ?u32 {
     0xfffd
 }
 
-is_word :: fn(c: u32) -> bool => (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c is '_'
+is_word :: fn(c: u32) -> bool =>
+    (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c is '_'
 
 // alternation := concat ('|' concat)*
 parse_alt :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc {
@@ -121,14 +122,22 @@ parse_atom :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc
         inner := flags^;
         if p.pat[p.pos..].starts_with("?") {
             rest := p.pat[p.pos..];
-            if rest.starts_with("?P<") or (rest.starts_with("?<") and not rest.starts_with("?<=") and not rest.starts_with("?<!")) {
+            if rest.starts_with("?P<")
+                or (rest.starts_with("?<")
+                    and not rest.starts_with("?<=")
+                    and not rest.starts_with("?<!"))
+            {
                 p.pos += if rest.starts_with("?P<") => 3 else 2;
                 name_start := p.pos;
                 while p.pos < p.pat.len and is_word(u32(p.pat[p.pos])) { p.pos += 1 }
-                if p.pos >= p.pat.len or p.pat[p.pos] is not '>' or p.pos is name_start { return !fail(name_start, "bad group name") }
+                if p.pos >= p.pat.len or p.pat[p.pos] is not '>' or p.pos is name_start {
+                    return !fail(name_start, "bad group name")
+                }
                 name := p.pat[name_start..p.pos];
                 for other in p.names {
-                    if p.pat[other.start..other.end] is name { return !fail(name_start, "duplicate group name") }
+                    if p.pat[other.start..other.end] is name {
+                        return !fail(name_start, "duplicate group name")
+                    }
                 }
                 p.names.push(Match(start: name_start, end: p.pos));
                 p.pos += 1;
@@ -167,9 +176,7 @@ parse_atom :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc
         if e is 'B' { return add_node(p, .Assert(.NotWordBoundary)) }
         p.pos = start;
         first := p.ranges.len;
-        if try class_escape(p) {
-            return finish_class(p, first, false, flags)
-        }
+        if try class_escape(p) { return finish_class(p, first, false, flags) }
         r := try escape_char(p, start);
         return char_node(p, r, flags)
     }
@@ -280,13 +287,26 @@ add_named :: fn(p: ^Parser, name: string) -> Error!() needs Alloc {
     if name is "digit" {
         r.push(Range(lo: '0', hi: '9'))
     } else if name is "word" {
-        r.extend([_]Range(Range(lo: '0', hi: '9'), Range(lo: 'A', hi: 'Z'), Range(lo: '_', hi: '_'), Range(lo: 'a', hi: 'z')))
+        r.extend([_]Range(
+            Range(lo: '0', hi: '9'),
+            Range(lo: 'A', hi: 'Z'),
+            Range(lo: '_', hi: '_'),
+            Range(lo: 'a', hi: 'z'),
+        ))
     } else if name is "perl_space" {
-        r.extend([_]Range(Range(lo: '\t', hi: '\n'), Range(lo: 0x0c, hi: '\r'), Range(lo: ' ', hi: ' ')))
+        r.extend([_]Range(
+            Range(lo: '\t', hi: '\n'),
+            Range(lo: 0x0c, hi: '\r'),
+            Range(lo: ' ', hi: ' '),
+        ))
     } else if name is "alpha" {
         r.extend([_]Range(Range(lo: 'A', hi: 'Z'), Range(lo: 'a', hi: 'z')))
     } else if name is "alnum" {
-        r.extend([_]Range(Range(lo: '0', hi: '9'), Range(lo: 'A', hi: 'Z'), Range(lo: 'a', hi: 'z')))
+        r.extend([_]Range(
+            Range(lo: '0', hi: '9'),
+            Range(lo: 'A', hi: 'Z'),
+            Range(lo: 'a', hi: 'z'),
+        ))
     } else if name is "upper" {
         r.push(Range(lo: 'A', hi: 'Z'))
     } else if name is "lower" {
@@ -296,9 +316,18 @@ add_named :: fn(p: ^Parser, name: string) -> Error!() needs Alloc {
     } else if name is "blank" {
         r.extend([_]Range(Range(lo: '\t', hi: '\t'), Range(lo: ' ', hi: ' ')))
     } else if name is "punct" {
-        r.extend([_]Range(Range(lo: '!', hi: '/'), Range(lo: ':', hi: '@'), Range(lo: '[', hi: '`'), Range(lo: '{', hi: '~')))
+        r.extend([_]Range(
+            Range(lo: '!', hi: '/'),
+            Range(lo: ':', hi: '@'),
+            Range(lo: '[', hi: '`'),
+            Range(lo: '{', hi: '~'),
+        ))
     } else if name is "xdigit" {
-        r.extend([_]Range(Range(lo: '0', hi: '9'), Range(lo: 'A', hi: 'F'), Range(lo: 'a', hi: 'f')))
+        r.extend([_]Range(
+            Range(lo: '0', hi: '9'),
+            Range(lo: 'A', hi: 'F'),
+            Range(lo: 'a', hi: 'f'),
+        ))
     } else if name is "cntrl" {
         r.extend([_]Range(Range(lo: 0, hi: 0x1f), Range(lo: 0x7f, hi: 0x7f)))
     } else if name is "print" {
@@ -310,7 +339,10 @@ add_named :: fn(p: ^Parser, name: string) -> Error!() needs Alloc {
     }
 }
 
-POSIX_NAMES :: [_]string("alnum", "alpha", "ascii", "blank", "cntrl", "digit", "graph", "lower", "print", "punct", "space", "upper", "word", "xdigit")
+POSIX_NAMES :: [_]string(
+    "alnum", "alpha", "ascii", "blank", "cntrl", "digit", "graph", "lower", "print", "punct",
+    "space", "upper", "word", "xdigit",
+)
 
 // Sorts and merges the ranges from `from` on.
 normalize :: fn(p: ^Parser, from: usize) {
@@ -358,7 +390,12 @@ fold_ranges :: fn(p: ^Parser, from: usize) -> Error!() needs Alloc {
     }
 }
 
-finish_class :: fn(p: ^Parser, first: usize, negated: bool, flags: ^const Flags) -> Error!u32 needs Alloc {
+finish_class :: fn(
+    p: ^Parser,
+    first: usize,
+    negated: bool,
+    flags: ^const Flags,
+) -> Error!u32 needs Alloc {
     if flags.fold { try fold_ranges(p, first) }
     if negated { try negate(p, first) } else { normalize(p, first) }
     add_node(p, .Class(first: first.to(u32), count: (p.ranges.len - first).to(u32)))
@@ -379,8 +416,13 @@ escape_char :: fn(p: ^Parser, start: usize) -> Error!u32 {
         if braced { p.pos += 1 }
         v: u32 = 0;
         digits := 0;
-        while p.pos < p.pat.len and (not braced or p.pat[p.pos] is not '}') and (braced or digits < 2) {
-            d := u32(ascii.hex_value(p.pat[p.pos]) or return !fail(start, "bad hexadecimal escape"));
+        while p.pos < p.pat.len
+            and (not braced or p.pat[p.pos] is not '}')
+            and (braced or digits < 2)
+        {
+            d := u32(
+                ascii.hex_value(p.pat[p.pos]) or return !fail(start, "bad hexadecimal escape"),
+            );
             v = v *? 16 +? d or return !fail(start, "bad hexadecimal escape");
             p.pos += 1;
             digits += 1
@@ -389,7 +431,9 @@ escape_char :: fn(p: ^Parser, start: usize) -> Error!u32 {
             if p.pos >= p.pat.len { return !fail(start, "bad hexadecimal escape") }
             p.pos += 1
         }
-        if digits is 0 or (not braced and digits is not 2) or v > 0x10ffff { return !fail(start, "bad hexadecimal escape") }
+        if digits is 0 or (not braced and digits is not 2) or v > 0x10ffff {
+            return !fail(start, "bad hexadecimal escape")
+        }
         return v
     }
     if e < 0x80 and not is_word(e) { return e }
@@ -415,7 +459,9 @@ parse_class :: fn(p: ^Parser, flags: ^const Flags, start: usize) -> Error!u32 ne
             while end < p.pat.len and p.pat[end] in 'a'..='z' { end += 1 }
             if p.pat[end..].starts_with(":]") {
                 name := p.pat[p.pos + 2..end];
-                if POSIX_NAMES[..].index_of(name) is null { return !fail(p.pos, "unknown class name") }
+                if POSIX_NAMES[..].index_of(name) is null {
+                    return !fail(p.pos, "unknown class name")
+                }
                 try add_named(p, name);
                 p.pos = end + 2;
                 continue

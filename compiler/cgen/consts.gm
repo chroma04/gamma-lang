@@ -40,12 +40,20 @@ pub ConstsText :: struct {
 
 /// The storage of the constant declared at `span` with type `t`, named by an expression
 /// `Const(name, span)`.
-const_storage :: fn(g: ^Gen, span: source.Span, t: Ty, at: source.Span) -> Unsup!string needs sema.Load {
+const_storage :: fn(
+    g: ^Gen,
+    span: source.Span,
+    t: Ty,
+    at: source.Span,
+) -> Unsup!string needs sema.Load {
     s := g.prog.s;
     id := s.const_id(span, t) or return !unsupported(at, "a constant that was not evaluated");
     def := &s.consts[(id).wrap(usize)];
     cell := def.cell or return !unsupported(at, "a constant without a compile-time value");
-    g.cell_storage(cell, t, str.format("{}.{}: {}", g.module_key(def.module), def.name, g.ty.show(t)))
+    g.cell_storage(cell, t, str.format(
+        "{}.{}: {}",
+        g.module_key(def.module), def.name, g.ty.show(t),
+    ))
 }
 
 /// The storage of `cell`, holding a value of type `t`; `key` names it if it has none yet.
@@ -77,7 +85,13 @@ relocs_static_ok :: fn(bytes_len: u64, relocs: []Reloc, ptr_bytes: u64) -> bool 
     relocs.sort_by(fn(a, b: ^const Reloc) -> bool => a.offset < b.offset);
     prev_end: u64 = 0;
     for r in relocs {
-        if not r.const_ok or r.offset % ptr_bytes is not 0 or r.offset < prev_end or r.offset + ptr_bytes > bytes_len { return false }
+        if not r.const_ok
+            or r.offset % ptr_bytes is not 0
+            or r.offset < prev_end
+            or r.offset + ptr_bytes > bytes_len
+        {
+            return false
+        }
         prev_end = r.offset + ptr_bytes
     }
     true
@@ -129,19 +143,31 @@ c_fields :: fn(len: u64, relocs: []const Reloc, ptr_bytes: u64) -> List(CField) 
 /// of an element or field of its C object (`&c[2]`, `&c[0].f3[8]`), not `(const uint8_t *)c
 /// + n`: GCC 16 crashes (in forwprop, from -O1 up) folding a load through such a pointer
 /// read from a constant's initializer.
-reloc_const_expr :: fn(r: Reloc, layouts: ^const hash_map.HashMap(string, CellLayout), ptr_bytes: u64) -> string needs Alloc {
+reloc_const_expr :: fn(
+    r: Reloc,
+    layouts: ^const hash_map.HashMap(string, CellLayout),
+    ptr_bytes: u64,
+) -> string needs Alloc {
     if r.addend is 0 { return str.format("(const void *)({})", r.target) }
     n := r.addend;
     if lay? = layouts.get(r.target) and n <= lay.len {
-        if lay.mutable or lay.relocs.len is 0 { return str.format("(const void *)&{}[{}]", r.target, n) }
+        if lay.mutable or lay.relocs.len is 0 {
+            return str.format("(const void *)&{}[{}]", r.target, n)
+        }
         if lay.len is u64(lay.relocs.len) * ptr_bytes {
-            if n % ptr_bytes is 0 { return str.format("(const void *)&{}[{}]", r.target, n / ptr_bytes) }
+            if n % ptr_bytes is 0 {
+                return str.format("(const void *)&{}[{}]", r.target, n / ptr_bytes)
+            }
         } else if n is lay.len {
             return str.format("(const void *)&{}[1]", r.target)
         } else {
             for k, f in enumerate(c_fields(lay.len, lay.relocs, ptr_bytes)) {
-                if f.reloc is not null and n is f.start { return str.format("(const void *)&{}[0].f{}", r.target, k) }
-                if f.reloc is null and n >= f.start and n < f.start + f.len { return str.format("(const void *)&{}[0].f{}[{}]", r.target, k, n - f.start) }
+                if f.reloc is not null and n is f.start {
+                    return str.format("(const void *)&{}[0].f{}", r.target, k)
+                }
+                if f.reloc is null and n >= f.start and n < f.start + f.len {
+                    return str.format("(const void *)&{}[0].f{}[{}]", r.target, k, n - f.start)
+                }
             }
         }
     }
@@ -150,15 +176,30 @@ reloc_const_expr :: fn(r: Reloc, layouts: ^const hash_map.HashMap(string, CellLa
 
 /// Emits an immutable `static const` declaration for `name`, adding a struct typedef to
 /// `types` when bytes and pointers are mixed.
-emit_static_const :: fn(types: ^List(u8), decls: ^List(u8), name: string, al: u64, bytes: []const u8, relocs: []const Reloc, layouts: ^const hash_map.HashMap(string, CellLayout), ptr_bytes: u64) needs Alloc {
+emit_static_const :: fn(
+    types: ^List(u8),
+    decls: ^List(u8),
+    name: string,
+    al: u64,
+    bytes: []const u8,
+    relocs: []const Reloc,
+    layouts: ^const hash_map.HashMap(string, CellLayout),
+    ptr_bytes: u64,
+) needs Alloc {
     if relocs.len is 0 {
-        decls.write("static const uint8_t {}[{}] __attribute__((aligned({}))) = {{", name, bytes.len.max(1), al);
+        decls.write(
+            "static const uint8_t {}[{}] __attribute__((aligned({}))) = {{",
+            name, bytes.len.max(1), al,
+        );
         write_byte_list(decls, bytes);
         decls.extend("};\n");
         return
     }
     if u64(bytes.len) is u64(relocs.len) * ptr_bytes {
-        decls.write("static const void *const {}[{}] __attribute__((aligned({}))) = {{", name, relocs.len, al);
+        decls.write(
+            "static const void *const {}[{}] __attribute__((aligned({}))) = {{",
+            name, relocs.len, al,
+        );
         for k, r in enumerate(relocs) {
             if k > 0 { decls.extend(", ") }
             decls.extend(reloc_const_expr(r, layouts, ptr_bytes))
@@ -184,7 +225,10 @@ emit_static_const :: fn(types: ^List(u8), decls: ^List(u8), name: string, al: u6
         }
     }
     types.write("typedef struct {{ {} }} {}_t;\n", fields.items, name);
-    decls.write("static const {}_t {}[1] __attribute__((aligned({}))) = {{{{{}}}}};\n", name, name, al, vals.items)
+    decls.write(
+        "static const {}_t {}[1] __attribute__((aligned({}))) = {{{{{}}}}};\n",
+        name, name, al, vals.items,
+    )
 }
 
 /// Writes to `out` the statement that gives the static buffer `name` its first value. Static
@@ -197,17 +241,38 @@ initial_bytes :: fn(g: ^Gen, out: ^List(u8), name: string, bytes: []const u8) ne
 
 /// Emits a mutable static buffer and startup initialization statements for a constant that
 /// cannot use a C static initializer.
-emit_mut_const :: fn(g: ^Gen, decls: ^List(u8), init: ^List(u8), name: string, al: u64, bytes: []const u8, relocs: []const Reloc) needs Alloc {
-    decls.write("static uint8_t {}[{}] __attribute__((aligned({})));\n", name, bytes.len.max(1), al);
+emit_mut_const :: fn(
+    g: ^Gen,
+    decls: ^List(u8),
+    init: ^List(u8),
+    name: string,
+    al: u64,
+    bytes: []const u8,
+    relocs: []const Reloc,
+) needs Alloc {
+    decls.write(
+        "static uint8_t {}[{}] __attribute__((aligned({})));\n",
+        name, bytes.len.max(1), al,
+    );
     g.initial_bytes(init, name, bytes);
     for r in relocs {
-        init.write("    {{ void *p = (uint8_t *){} + {}; memcpy({} + {}, &p, sizeof p); }}\n", r.target, r.addend, name, r.offset)
+        init.write(
+            "    {{ void *p = (uint8_t *){} + {}; memcpy({} + {}, &p, sizeof p); }}\n",
+            r.target, r.addend, name, r.offset,
+        )
     }
 }
 
 /// Topologically orders `k` among `cells` (dependencies before dependents), breaking any
 /// cycle by clearing `eligible[k]`.
-order_cell :: fn(k: usize, cells: []const EvalCell, name_to_idx: ^const hash_map.HashMap(string, usize), eligible: []bool, state: []u8, order: ^List(usize)) needs Alloc {
+order_cell :: fn(
+    k: usize,
+    cells: []const EvalCell,
+    name_to_idx: ^const hash_map.HashMap(string, usize),
+    eligible: []bool,
+    state: []u8,
+    order: ^List(usize),
+) needs Alloc {
     if state[k] is not 0 or not eligible[k] { return }
     state[k] = 1;
     for r in cells[k].relocs {
@@ -255,7 +320,10 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
         // symbol to link with.
         if gl.link_name is "errno" {
             if g.opts.safe {
-                global_decls.write("static inline gm_sptr gm_ga{}(void) {{ return (gm_sptr){{(uintptr_t)&errno, GM_SAFE_FOREIGN_CAP}}; }}\n", t)
+                global_decls.write(
+                    "static inline gm_sptr gm_ga{}(void) {{ return (gm_sptr){{(uintptr_t)&errno, GM_SAFE_FOREIGN_CAP}}; }}\n",
+                    t,
+                )
             } else {
                 global_decls.write("#define gm_g{} ((uint8_t *)&errno)\n", t)
             }
@@ -263,15 +331,23 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
         }
         if link? = gl.link_name {
             tls := if gl.thread_local => "GM_TLS " else "";
-            global_decls.write("extern {}uint8_t gm_g{}[] __asm__(GM_SYM({}));\n", tls, t, c_string(link));
+            global_decls.write("extern {}uint8_t gm_g{}[] __asm__(GM_SYM({}));\n", tls, t, c_string(
+                link,
+            ));
             if g.opts.safe {
                 // A variable of C, which may keep C's pointers there.
-                global_decls.write("static inline gm_sptr gm_ga{}(void) {{ return (gm_sptr){{(uintptr_t)gm_g{}, GM_SAFE_FOREIGN_CAP}}; }}\n", t, t)
+                global_decls.write(
+                    "static inline gm_sptr gm_ga{}(void) {{ return (gm_sptr){{(uintptr_t)gm_g{}, GM_SAFE_FOREIGN_CAP}}; }}\n",
+                    t, t,
+                )
             }
             continue
         }
         tls := if gl.thread_local => "GM_TLS " else "";
-        global_decls.write("static {}uint8_t gm_g{}[{}] __attribute__((aligned({})));\n", tls, t, size.max(1), al);
+        global_decls.write(
+            "static {}uint8_t gm_g{}[{}] __attribute__((aligned({})));\n",
+            tls, t, size.max(1), al,
+        );
         // A thread-local variable gets its initial value in each thread, on first use,
         // through its accessor `gm_ga…()`.
         tls_init := list(u8);
@@ -293,8 +369,13 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
             try g.value_bytes(cell.v, gl.ty, bytes.items, 0, &g_relocs);
             g.initial_bytes(target, str.format("gm_g{}", t), bytes.items);
             for r in g_relocs {
-                target.write("    {{ void *p = (uint8_t *){} + {}; memcpy(gm_g{} + {}, &p, sizeof p); }}\n", r.target, r.addend, t, r.offset);
-                if g.opts.safe and not gl.thread_local { g.safe_reg_aux(gcap, r.offset, r.safe_cap) }
+                target.write(
+                    "    {{ void *p = (uint8_t *){} + {}; memcpy(gm_g{} + {}, &p, sizeof p); }}\n",
+                    r.target, r.addend, t, r.offset,
+                );
+                if g.opts.safe and not gl.thread_local {
+                    g.safe_reg_aux(gcap, r.offset, r.safe_cap)
+                }
             }
         }
         if gl.thread_local {
@@ -304,16 +385,27 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
                     tcount: usize = 0;
                     for r in g_relocs {
                         if r.safe_cap.len > 0 {
-                            tls_init.write("        {{&{}, {}, &{}}},\n", gcap, r.offset, r.safe_cap);
+                            tls_init.write(
+                                "        {{&{}, {}, &{}}},\n",
+                                gcap, r.offset, r.safe_cap,
+                            );
                             tcount += 1
                         }
                     }
                     tls_init.extend("    };\n");
-                    if tcount > 0 => tls_init.write("    gm_safe_init_aux_table(gm_ta, {});\n", tcount) else tls_init.extend("    (void)gm_ta;\n")
+                    if tcount > 0 =>
+                        tls_init.write("    gm_safe_init_aux_table(gm_ta, {});\n", tcount)
+                    else tls_init.extend("    (void)gm_ta;\n")
                 }
-                global_decls.write("static GM_TLS uint8_t gm_gi{};\nstatic void gm_ginit{}(void);\nstatic inline gm_sptr gm_ga{}(void) {{ if (!gm_gi{}) {{ gm_gi{} = 1; gm_ginit{}(); }} return (gm_sptr){{(uintptr_t)gm_g{}, {}}}; }}\n", t, t, t, t, t, t, t, gcap)
+                global_decls.write(
+                    "static GM_TLS uint8_t gm_gi{};\nstatic void gm_ginit{}(void);\nstatic inline gm_sptr gm_ga{}(void) {{ if (!gm_gi{}) {{ gm_gi{} = 1; gm_ginit{}(); }} return (gm_sptr){{(uintptr_t)gm_g{}, {}}}; }}\n",
+                    t, t, t, t, t, t, t, gcap,
+                )
             } else {
-                global_decls.write("static GM_TLS uint8_t gm_gi{};\nstatic void gm_ginit{}(void);\nstatic inline uint8_t *gm_ga{}(void) {{ if (!gm_gi{}) {{ gm_gi{} = 1; gm_ginit{}(); }} return gm_g{}; }}\n", t, t, t, t, t, t, t)
+                global_decls.write(
+                    "static GM_TLS uint8_t gm_gi{};\nstatic void gm_ginit{}(void);\nstatic inline uint8_t *gm_ga{}(void) {{ if (!gm_gi{}) {{ gm_gi{} = 1; gm_ginit{}(); }} return gm_g{}; }}\n",
+                    t, t, t, t, t, t, t,
+                )
             }
             g.bodies.write("static void gm_ginit{}(void) {{\n{}}}\n", t, tls_init.items)
         }
@@ -325,7 +417,12 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
         evaluated.push(try g.eval_static_cell(sc))
     }
     try g.drain();
-    if i is not g.statics_cells.len { return !unsupported(source.DUMMY, "a variable whose value reaches a function that uses a new constant") }
+    if i is not g.statics_cells.len {
+        return !unsupported(
+            source.DUMMY,
+            "a variable whose value reaches a function that uses a new constant",
+        )
+    }
     // Emit constants: non-static cells first (so static cells may reference them), then
     // static-const cells in topological order, then globals, then constant arguments.
     ptr_bytes := g.ty.lay.target.ptr_bytes;
@@ -335,7 +432,11 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
     state := list(u8);
     for k in 0..evaluated.len {
         name_to_idx.put(evaluated[k].name, k);
-        eligible.push(relocs_static_ok(u64(evaluated[k].bytes.len), evaluated[k].relocs.items, ptr_bytes));
+        eligible.push(relocs_static_ok(
+            u64(evaluated[k].bytes.len),
+            evaluated[k].relocs.items,
+            ptr_bytes,
+        ));
         state.push(0)
     }
     order := list(usize);
@@ -348,12 +449,27 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
     defer layouts.deinit();
     for k in 0..evaluated.len {
         ec := &evaluated[k];
-        layouts.put(ec.name, CellLayout(mutable: not eligible[k], len: u64(ec.bytes.len), relocs: ec.relocs.items));
-        if not eligible[k] { g.emit_mut_const(&decls, &init, ec.name, ec.align, ec.bytes.items, ec.relocs.items) }
+        layouts.put(ec.name, CellLayout(
+            mutable: not eligible[k],
+            len: u64(ec.bytes.len),
+            relocs: ec.relocs.items,
+        ));
+        if not eligible[k] {
+            g.emit_mut_const(&decls, &init, ec.name, ec.align, ec.bytes.items, ec.relocs.items)
+        }
     }
     for k in order {
         ec := &evaluated[k];
-        emit_static_const(&types, &decls, ec.name, ec.align, ec.bytes.items, ec.relocs.items, &layouts, ptr_bytes)
+        emit_static_const(
+            &types,
+            &decls,
+            ec.name,
+            ec.align,
+            ec.bytes.items,
+            ec.relocs.items,
+            &layouts,
+            ptr_bytes,
+        )
     }
     if g.opts.safe {
         for k in 0..evaluated.len {
@@ -370,10 +486,24 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
         al := g.ty.align(sc.ty).max(1);
         relocs := list(Reloc);
         for r in sc.relocs {
-            relocs.push(Reloc(offset: r.offset, target: g.static_bytes(r.data), addend: 0, const_ok: true))
+            relocs.push(Reloc(
+                offset: r.offset,
+                target: g.static_bytes(r.data),
+                addend: 0,
+                const_ok: true,
+            ))
         }
         if relocs_static_ok(u64(sc.bytes.len), relocs.items, ptr_bytes) {
-            emit_static_const(&types, &decls, sc.name, al, sc.bytes.items, relocs.items, &layouts, ptr_bytes)
+            emit_static_const(
+                &types,
+                &decls,
+                sc.name,
+                al,
+                sc.bytes.items,
+                relocs.items,
+                &layouts,
+                ptr_bytes,
+            )
         } else {
             g.emit_mut_const(&decls, &init, sc.name, al, sc.bytes.items, relocs.items)
         }
@@ -384,7 +514,14 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
 }
 
 /// Writes the bytes of `v`, of type `t`, at `off` in `out`, and records its pointers.
-value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, out: []u8, off: u64, relocs: ^List(Reloc)) -> Unsup!() needs sema.Load {
+value_bytes :: fn(
+    g: ^Gen,
+    v: tir.Value,
+    t: Ty,
+    out: []u8,
+    off: u64,
+    relocs: ^List(Reloc),
+) -> Unsup!() needs sema.Load {
     match v {
         .Int(bits) => {
             n := g.ty.size(t);
@@ -403,30 +540,48 @@ value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, out: []u8, off: u64, relocs: ^Li
         .Bool(b) => { out[off.to(usize)] = if b => 1 else 0 }
         .Null => {}
         .Some(x) => {
-            .Optional(inner) = g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time optional");
+            .Optional(inner) = g.ty.kind(t) else return !unsupported(
+                source.DUMMY,
+                "this compile-time optional",
+            );
             try g.value_bytes(x^, inner, out, off, relocs);
-            if not nullable_pointer(g.prog.s, inner) { out[(off + g.ty.offsets(t)[1]).to(usize)] = 1 }
+            if not nullable_pointer(g.prog.s, inner) {
+                out[(off + g.ty.offsets(t)[1]).to(usize)] = 1
+            }
         }
         .Ok(x) => {
-            .Result(_, ok) = g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time result");
+            .Result(_, ok) = g.ty.kind(t) else return !unsupported(
+                source.DUMMY,
+                "this compile-time result",
+            );
             offs := g.ty.offsets(t);
             try g.value_bytes(x^, ok, out, off + offs[1], relocs)
         }
         .Err(x) => {
-            .Result(err, _) = g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time result");
+            .Result(err, _) = g.ty.kind(t) else return !unsupported(
+                source.DUMMY,
+                "this compile-time result",
+            );
             offs := g.ty.offsets(t);
             out[(off + offs[0]).to(usize)] = 1;
             try g.value_bytes(x^, err, out, off + offs[1], relocs)
         }
         .Variant(index, payload) => {
-            .Adt(id, _) = g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time union value");
-            .Union(tag_ty, variants) = g.prog.adt(id).kind else return !unsupported(source.DUMMY, "this compile-time union value");
+            .Adt(id, _) = g.ty.kind(t) else return !unsupported(
+                source.DUMMY,
+                "this compile-time union value",
+            );
+            .Union(tag_ty, variants) = g.prog.adt(id).kind else return !unsupported(
+                source.DUMMY,
+                "this compile-time union value",
+            );
             vd := variants[(index).to(usize)];
             offs := g.ty.offsets(t);
             tag := bigint.to_i128(vd.tag) or 0;
             try g.value_bytes(.Int(u128(tag.to(u128))), tag_ty, out, off + offs[0], relocs);
             if x? = payload {
-                pt := vd.payload or return !unsupported(source.DUMMY, "this compile-time union value");
+                pt := vd.payload
+                    or return !unsupported(source.DUMMY, "this compile-time union value");
                 try g.value_bytes(x^, pt, out, off + offs[1], relocs)
             }
         }
@@ -434,11 +589,15 @@ value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, out: []u8, off: u64, relocs: ^Li
             match g.ty.kind(t) {
                 .Array(_, elem, _) => {
                     esz := g.ty.size(elem);
-                    for k, x in enumerate(a.elems) { try g.value_bytes(x, elem, out, off + u64(k) * esz, relocs) }
+                    for k, x in enumerate(a.elems) {
+                        try g.value_bytes(x, elem, out, off + u64(k) * esz, relocs)
+                    }
                 }
                 .Tuple(elems, _) => {
                     offs := g.ty.offsets(t);
-                    for k, x in enumerate(a.elems) { try g.value_bytes(x, elems[k], out, off + offs[k], relocs) }
+                    for k, x in enumerate(a.elems) {
+                        try g.value_bytes(x, elems[k], out, off + offs[k], relocs)
+                    }
                 }
                 .Adt(id, _) => match g.prog.adt(id).kind {
                     .Struct(sd) => {
@@ -447,7 +606,9 @@ value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, out: []u8, off: u64, relocs: ^Li
                             return g.value_bytes(.Int(raw), u, out, off, relocs)
                         }
                         offs := g.ty.offsets(t);
-                        for k, x in enumerate(a.elems) { try g.value_bytes(x, sd.fields[k].ty, out, off + offs[k], relocs) }
+                        for k, x in enumerate(a.elems) {
+                            try g.value_bytes(x, sd.fields[k].ty, out, off + offs[k], relocs)
+                        }
                     }
                     _ => !unsupported(source.DUMMY, "this compile-time value"),
                 }
@@ -469,7 +630,10 @@ value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, out: []u8, off: u64, relocs: ^Li
             relocs.push(r)
         }
         .Slice(start, len) => {
-            .Slice(_, elem) = g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time slice");
+            .Slice(_, elem) = g.ty.kind(t) else return !unsupported(
+                source.DUMMY,
+                "this compile-time slice",
+            );
             p := g.ty.lay.target.ptr_bytes;
             if len > 0 or start.path.len > 0 {
                 r := try g.place_reloc(start, elem, off);
@@ -479,7 +643,9 @@ value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, out: []u8, off: u64, relocs: ^Li
         }
         .Fn(f) => {
             g.queue(f);
-            if g.ty.kind(t) not in (.FnPtr(_), .Optional(_)) { return !unsupported(source.DUMMY, "a compile-time function value of this type") }
+            if g.ty.kind(t) not in (.FnPtr(_), .Optional(_)) {
+                return !unsupported(source.DUMMY, "a compile-time function value of this type")
+            }
             // A plain function stored at a hidden-convention pointer type is tagged, as a
             // conversion at run time tags it (see `call_indirect`), so the two are the same
             // pointer.
@@ -491,7 +657,13 @@ value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, out: []u8, off: u64, relocs: ^Li
             } else {
                 str.format("(void *){}", entry)
             };
-            relocs.push(Reloc(offset: off, target: target, addend: 0, const_ok: not tagged, safe_cap: cap))
+            relocs.push(Reloc(
+                offset: off,
+                target: target,
+                addend: 0,
+                const_ok: not tagged,
+                safe_cap: cap,
+            ))
         }
         .Closure(_) => .Handler(_) => !unsupported(source.DUMMY, "a compile-time function literal"),
     }
@@ -523,7 +695,10 @@ place_reloc :: fn(g: ^Gen, pl: tir.Place, pointee: Ty, off: u64) -> Unsup!Reloc 
                 cur = elems[(i).to(usize)]
             }
             .Adt(id, _) => {
-                .Struct(sd) = g.prog.adt(id).kind else return !unsupported(source.DUMMY, "a compile-time pointer into this value");
+                .Struct(sd) = g.prog.adt(id).kind else return !unsupported(
+                    source.DUMMY,
+                    "a compile-time pointer into this value",
+                );
                 addend += g.ty.offsets(cur)[(i).to(usize)];
                 cur = sd.fields[(i).to(usize)].ty
             }
@@ -558,8 +733,14 @@ bits_of :: fn(g: ^Gen, v: tir.Value, t: Ty) -> Unsup!u128 needs Alloc => match v
         if w >= 128 => bits else bits & ((u128(1) << u128(w)) - 1)
     }
     .Variant(index, _) => {
-        .Adt(id, _) = g.ty.kind(t) else return !unsupported(source.DUMMY, "this `#bits` field value");
-        .Union(tag_ty, variants) = g.prog.adt(id).kind else return !unsupported(source.DUMMY, "this `#bits` field value");
+        .Adt(id, _) = g.ty.kind(t) else return !unsupported(
+            source.DUMMY,
+            "this `#bits` field value",
+        );
+        .Union(tag_ty, variants) = g.prog.adt(id).kind else return !unsupported(
+            source.DUMMY,
+            "this `#bits` field value",
+        );
         tag := bigint.to_i128(variants[index].tag) or 0;
         g.bits_of(.Int(u128(tag.to(u128))), tag_ty)
     }

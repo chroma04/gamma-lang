@@ -7,11 +7,24 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
     target := cx.infer.resolve(cx.s, target0);
     if src is target or tys.is_error(src) or tys.is_error(target) { return e }
     // An array where a `[]const T` is expected is a slice of the whole array (§6.4).
-    if .Array(_, a, _) = tys.kind(src) and .Slice(c, b) = tys.kind(target) and c and tys.is_positional_array(src) and (cx.infer.unify(tys, a, b) is not !_ or adds_const(cx.s, a, b)) {
+    if .Array(_, a, _) = tys.kind(src)
+        and .Slice(c, b) = tys.kind(target)
+        and c
+        and tys.is_positional_array(src)
+        and (cx.infer.unify(tys, a, b) is not !_ or adds_const(cx.s, a, b))
+    {
         return cx.coerce(cx.array_as_slice(e, target), target)
     }
-    if .Slice(sc, _) = tys.kind(src) and .Slice(tc, _) = tys.kind(target) and sc and not tc and is_held_temp(e) {
-        d := diag.error(e.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(src)));
+    if .Slice(sc, _) = tys.kind(src)
+        and .Slice(tc, _) = tys.kind(target)
+        and sc
+        and not tc
+        and is_held_temp(e)
+    {
+        d := diag.error(e.span, str.format(
+            "expected `{}`, found `{}`",
+            cx.show(target), cx.show(src),
+        ));
         d.add_note("a slice of a temporary array is read-only; to pass the array for mutation, put it in a variable first (§7.2)");
         cx.s.emit(d);
         return e
@@ -27,11 +40,18 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
     }
     // A tuple with unresolved elements, to the same tuple with or without names (§5.9).
     if .Tuple(a, na) = tys.kind(src) and .Tuple(b, nb) = tys.kind(target) {
-        if (tys.has_infer(src) or tys.has_infer(target)) and a.len is b.len and na is not nb and (na.len is 0 or nb.len is 0) {
+        if (tys.has_infer(src) or tys.has_infer(target))
+            and a.len is b.len
+            and na is not nb
+            and (na.len is 0 or nb.len is 0)
+        {
             for i in 0..a.len {
                 if cx.infer.unify(tys, a[i], b[i]) is !_ {
                     found := cx.infer.resolve(cx.s, src);
-                    cx.error(e.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(found)));
+                    cx.error(e.span, str.format(
+                        "expected `{}`, found `{}`",
+                        cx.show(target), cx.show(found),
+                    ));
                     return e
                 }
             }
@@ -65,11 +85,16 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
         match tys.kind(src) {
             .FnPtr(a) => if same_shape(&a, &b) {
                 if a.win64 {
-                    cx.error(e.span, str.format("`{}` has a calling convention other than C, so it cannot be a second-class `fn` value (§19.2)", cx.show(src)));
+                    cx.error(e.span, str.format(
+                        "`{}` has a calling convention other than C, so it cannot be a second-class `fn` value (§19.2)",
+                        cx.show(src),
+                    ));
                     return e
                 }
                 for x in a.effects.effects {
-                    if not set_contains(&b.effects, &x) { cx.performed.push(Performed(effect_: x, span: e.span)) }
+                    if not set_contains(&b.effects, &x) {
+                        cx.performed.push(Performed(effect_: x, span: e.span))
+                    }
                 }
                 return tir.mk(target, .Coerce(.FnToPtr, e), e.span)
             }
@@ -86,8 +111,15 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
     steps := cx.coercion_steps(src, target) or {
         // The coercions that are more than steps, wrapped (§6.4): an array as a `?[]const T`.
         if c? = cx.special_coercion(e, src, target) { return c }
-        d := diag.error(e.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(src)));
-        if cx.anonymous_fits(target, src) { d.add_note("a named struct does not become an anonymous one; spread it: `(..x)` (§5.10)") }
+        d := diag.error(e.span, str.format(
+            "expected `{}`, found `{}`",
+            cx.show(target), cx.show(src),
+        ));
+        if cx.anonymous_fits(target, src) {
+            d.add_note(
+                "a named struct does not become an anonymous one; spread it: `(..x)` (§5.10)",
+            )
+        }
         cx.s.emit(d);
         return e
     };
@@ -102,10 +134,17 @@ special_coercion :: fn(cx: ^FnCx, e: ^Expr, src, target: Ty) -> ?^Expr needs Loa
     tys := &cx.s.tys;
     match tys.kind(target) {
         .Optional(inner) => {
-            if c? = cx.special_coercion(e, src, inner) { return tir.mk(target, .Coerce(.WrapOptional, c), e.span) }
+            if c? = cx.special_coercion(e, src, inner) {
+                return tir.mk(target, .Coerce(.WrapOptional, c), e.span)
+            }
             // `?^[N]T` → `?[]T` (§5.5).
             .Optional(p) = tys.kind(src) else return null;
-            if tys.kind(p) is not .Ptr(_) or tys.kind(inner) is not .Slice(_) or not pointer_coercion(cx.s, p, inner) { return null }
+            if tys.kind(p) is not .Ptr(_)
+                or tys.kind(inner) is not .Slice(_)
+                or not pointer_coercion(cx.s, p, inner)
+            {
+                return null
+            }
             return cx.convert_part(e, target, e.span)
         }
         .Result(_, ok) => {
@@ -114,7 +153,11 @@ special_coercion :: fn(cx: ^FnCx, e: ^Expr, src, target: Ty) -> ?^Expr needs Loa
         }
         _ => {}
     }
-    if .Array(_, a, _) = tys.kind(src) and .Slice(true, b) = tys.kind(target) and tys.is_positional_array(src) and (a is b or adds_const(cx.s, a, b)) {
+    if .Array(_, a, _) = tys.kind(src)
+        and .Slice(true, b) = tys.kind(target)
+        and tys.is_positional_array(src)
+        and (a is b or adds_const(cx.s, a, b))
+    {
         return cx.coerce(e, target)
     }
     if c? = cx.soa_coerce(e, src, target) { return c }
@@ -140,7 +183,8 @@ Step :: struct {
 
 /// The coercions converting `src` to `target`, if any: at most one base coercion followed
 /// by any number of wrapping steps (§6.4).
-coercion_steps :: fn(cx: ^FnCx, src, target: Ty) -> ?[]Step needs Load => cx.steps_for(src, target, true)
+coercion_steps :: fn(cx: ^FnCx, src, target: Ty) -> ?[]Step needs Load =>
+    cx.steps_for(src, target, true)
 
 /// `coercion_steps`, with the error-lifting step `E!T` → `F!T` only if `lift` (the final
 /// pass checks coercions already decided, whose error types are fixed).
@@ -221,10 +265,14 @@ base_coercion :: fn(s: ^Sema, src, target: Ty) -> ?tir.Coercion needs Alloc {
                 return if ok => tir.Coercion.IntWiden else null
             }
             .Usize => return if not sa and ba <= 32 => tir.Coercion.IntWiden else null,
-            .Isize => return if (not sa and ba <= 31) or (sa and ba <= 32) => tir.Coercion.IntWiden else null,
+            .Isize =>
+                return if (not sa and ba <= 31) or (sa and ba <= 32) => tir.Coercion.IntWiden
+                    else null,
             _ => {}
         }
-        .Float(a) => if .Float(b) = tys.kind(target) { return if b > a => tir.Coercion.FloatWiden else null }
+        .Float(a) => if .Float(b) = tys.kind(target) {
+            return if b > a => tir.Coercion.FloatWiden else null
+        }
         .Tuple(a, na) => if .Tuple(b, nb) = tys.kind(target) {
             same := a.len is b.len;
             if same {
@@ -232,15 +280,26 @@ base_coercion :: fn(s: ^Sema, src, target: Ty) -> ?tir.Coercion needs Alloc {
                     if a[i] is not b[i] { same = false }
                 }
             }
-            return if same and na is not nb and (na.len is 0 or nb.len is 0) => tir.Coercion.TupleRename else null
+            return if same and na is not nb and (na.len is 0 or nb.len is 0) =>
+                    tir.Coercion.TupleRename
+                else null
         }
         .Optional(a) => if .Optional(b) = tys.kind(target) {
             // A slice is not one pointer, so `?^[N]T` → `?[]T` is not a step
             // (`special_coercion`).
-            if s.is_nullable_pointer(a) { return if tys.kind(b) is not .Slice(_) and pointer_coercion(s, a, b) => tir.Coercion.InOptional else null }
+            if s.is_nullable_pointer(a) {
+                return if tys.kind(b) is not .Slice(_) and pointer_coercion(s, a, b) =>
+                        tir.Coercion.InOptional
+                    else null
+            }
             if adds_const(s, a, b) { return .PtrToPtr }
         }
-        .Result(e1, a) => if .Result(e2, b) = tys.kind(target) and e1 is e2 and adds_const(s, a, b) { return .PtrToPtr }
+        .Result(e1, a) => if .Result(e2, b) = tys.kind(target)
+            and e1 is e2
+            and adds_const(s, a, b)
+        {
+            return .PtrToPtr
+        }
         .FnPtr(a) => if .FnPtr(b) = tys.kind(target) {
             same := a.params.len is b.params.len and a.ret is b.ret and a.win64 is b.win64;
             if same {
@@ -257,7 +316,10 @@ base_coercion :: fn(s: ^Sema, src, target: Ty) -> ?tir.Coercion needs Alloc {
         _ => {}
     }
     if pointer_coercion(s, src, target) {
-        if .Ptr(_, pointee) = tys.kind(src) and tys.kind(target) is .Slice(_) and tys.kind(pointee) in (.Array(_), .ParamArray(_)) {
+        if .Ptr(_, pointee) = tys.kind(src)
+            and tys.kind(target) is .Slice(_)
+            and tys.kind(pointee) in (.Array(_), .ParamArray(_))
+        {
             return .ArrayPtrToSlice
         }
         return .PtrToPtr
@@ -273,11 +335,19 @@ base_coercion :: fn(s: ^Sema, src, target: Ty) -> ?tir.Coercion needs Alloc {
 adds_const :: fn(s: ^Sema, src, target: Ty) -> bool {
     tys := &s.tys;
     match tys.kind(src) {
-        .Ptr(sc, p) => if .Ptr(tc, q) = tys.kind(target) { return tc and (if p is q => not sc else adds_const(s, p, q)) }
-        .ManyPtr(sc, p) => if .ManyPtr(tc, q) = tys.kind(target) { return tc and (if p is q => not sc else adds_const(s, p, q)) }
-        .Slice(sc, p) => if .Slice(tc, q) = tys.kind(target) { return tc and (if p is q => not sc else adds_const(s, p, q)) }
+        .Ptr(sc, p) => if .Ptr(tc, q) = tys.kind(target) {
+            return tc and (if p is q => not sc else adds_const(s, p, q))
+        }
+        .ManyPtr(sc, p) => if .ManyPtr(tc, q) = tys.kind(target) {
+            return tc and (if p is q => not sc else adds_const(s, p, q))
+        }
+        .Slice(sc, p) => if .Slice(tc, q) = tys.kind(target) {
+            return tc and (if p is q => not sc else adds_const(s, p, q))
+        }
         .Optional(a) => if .Optional(b) = tys.kind(target) { return adds_const(s, a, b) }
-        .Result(e1, a) => if .Result(e2, b) = tys.kind(target) { return e1 is e2 and adds_const(s, a, b) }
+        .Result(e1, a) => if .Result(e2, b) = tys.kind(target) {
+            return e1 is e2 and adds_const(s, a, b)
+        }
         _ => {}
     }
     false

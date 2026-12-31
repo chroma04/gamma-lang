@@ -145,7 +145,14 @@ restore_scopes :: fn(fg: ^FnGen, saved: ScopeState) {
 /// Sets the state of the code being emitted aside and starts a new C function with the
 /// handler context `cx`; `restore` undoes it.
 save :: fn(fg: ^FnGen, cx: string) -> Saved needs Alloc {
-    saved := Saved(out: fg.out, scopes: fg.set_aside_scopes(), cx: fg.cx, indent: fg.indent, no_check: fg.no_check, lad_used: fg.lad_used);
+    saved := Saved(
+        out: fg.out,
+        scopes: fg.set_aside_scopes(),
+        cx: fg.cx,
+        indent: fg.indent,
+        no_check: fg.no_check,
+        lad_used: fg.lad_used,
+    );
     fg.out = list(u8);
     fg.cx = cx;
     fg.indent = 1;

@@ -29,7 +29,12 @@ wanted_bits :: fn(f: ^const Fn) -> []u8 needs Alloc {
                         need(i.b, w)
                     }
                     .And => {
-                        need(i.a, if i.b is NONE and i.imm >= 0 => w.min((64 - @clz(i.imm.bits(u64) | 1)).to(u8)) else w);
+                        need(
+                            i.a,
+                            if i.b is NONE and i.imm >= 0 =>
+                                w.min((64 - @clz(i.imm.bits(u64) | 1)).to(u8))
+                            else w,
+                        );
                         need(i.b, w)
                     }
                     .Shl => {
@@ -37,7 +42,10 @@ wanted_bits :: fn(f: ^const Fn) -> []u8 needs Alloc {
                         need(i.b, 6)
                     }
                     .Shr => .Sar => {
-                        need(i.a, if i.b is NONE and w is not 0 => (w + i.imm.to(u8)).min(64) else 64);
+                        need(
+                            i.a,
+                            if i.b is NONE and w is not 0 => (w + i.imm.to(u8)).min(64) else 64,
+                        );
                         need(i.b, 6)
                     }
                     .Ext => need(i.a, w.min((mt_size(i.ty) * 8).to(u8))),
@@ -68,7 +76,11 @@ wanted_bits :: fn(f: ^const Fn) -> []u8 needs Alloc {
 /// there were any.
 drop_extensions :: fn(f: ^Fn) -> bool needs Alloc {
     some := false;
-    for b in f.order { for v in f.blocks[b].ins { if f.ins[v].op in (.Ext, .And) { some = true } } }
+    for b in f.order {
+        for v in f.blocks[b].ins {
+            if f.ins[v].op in (.Ext, .And) { some = true }
+        }
+    }
     if not some { return false }
     want := wanted_bits(f);
     any := false;
@@ -103,7 +115,11 @@ narrow_operations :: fn(f: ^Fn) needs Alloc {
             if i.op is not .Ext or i.ty is not .U32 or uses[i.a] is not 1 { continue }
             x := &f.ins[i.a];
             fits := match x.op {
-                .Add => .Sub => .Mul => .Neg => .Not => f.arch is .X64 or x.b is not NONE or x.op in (.Neg, .Not) or (x.op is .Add and fits_add(x.imm)),
+                .Add => .Sub => .Mul => .Neg => .Not =>
+                    f.arch is .X64
+                        or x.b is not NONE
+                        or x.op in (.Neg, .Not)
+                        or (x.op is .Add and fits_add(x.imm)),
                 .And => .Or => .Xor => f.arch is .X64,
                 .Shl => f.arch is .X64 and x.b is NONE and x.imm < 32,
                 _ => false,

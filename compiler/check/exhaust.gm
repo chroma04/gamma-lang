@@ -49,7 +49,12 @@ Row :: []DPat
 
 /// Checks the arms of a `match` on a value of type `ty`: each arm's pattern and whether
 /// it has a guard, in order.
-check_match :: fn(s: ^Sema, ty: Ty, pats: []const ^Pat, guarded: []const bool) -> MatchReport needs Alloc {
+check_match :: fn(
+    s: ^Sema,
+    ty: Ty,
+    pats: []const ^Pat,
+    guarded: []const bool,
+) -> MatchReport needs Alloc {
     cx := Cover(s: s, base: Alloc.current());
     rows := list(Row);
     unreachable := list(struct { arm: usize, no_values: bool });
@@ -108,7 +113,8 @@ has_word :: fn(text: string, word: string) -> bool {
     false
 }
 
-is_name_char :: fn(c: u8) -> bool => c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c is '_' or c >= 0x80
+is_name_char :: fn(c: u8) -> bool =>
+    c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c is '_' or c >= 0x80
 
 /// The span of the first bare binding in `p` that is matched against the present value of
 /// an optional or the success value of a result below the top of the pattern (`top`).
@@ -346,7 +352,9 @@ all_ctors :: fn(s: ^Sema, ty: Ty, column: []const DPat) -> ?[]Ctor needs Alloc {
             for k in 1..uniq.len {
                 a := uniq[k - 1];
                 b := uniq[k];
-                if a.cmp(min) >= 0 and b.cmp(end) <= 0 and a.cmp(b) < 0 { out.push(.Range(a, b.sub(bigint.one()))) }
+                if a.cmp(min) >= 0 and b.cmp(end) <= 0 and a.cmp(b) < 0 {
+                    out.push(.Range(a, b.sub(bigint.one())))
+                }
             }
         }
     }
@@ -354,7 +362,11 @@ all_ctors :: fn(s: ^Sema, ty: Ty, column: []const DPat) -> ?[]Ctor needs Alloc {
 }
 
 /// The least and greatest values of an integer type, on the target.
-int_bounds :: fn(tys: ^types.Types, ty: Ty, ptr_bits: u32) -> ?struct { min: Int, max: Int } needs Alloc {
+int_bounds :: fn(
+    tys: ^types.Types,
+    ty: Ty,
+    ptr_bits: u32,
+) -> ?struct { min: Int, max: Int } needs Alloc {
     signed := false;
     bits: u64 = 0;
     match tys.kind(ty) {
@@ -390,7 +402,7 @@ ctor_eq :: fn(a: ^const Ctor, b: ^const Ctor) -> bool => match a^ {
     .Variant(x) => b^ is .Variant(x),
     .Single => b^ is .Single,
     .Range(lo, hi) => if .Range(l2, h2) = b^ { lo.eq(l2) and hi.eq(h2) } else { false }
-    .Str(x) => if .Str(y) = b^ => x is y else false
+    .Str(x) => if .Str(y) = b^ => x is y else false,
 }
 
 /// The row `row` specialized to constructor `c` (whose sub-patterns have the types
@@ -430,7 +442,14 @@ scratch_at :: fn(cx: ^const Cover, depth: usize) -> ^arena.Arena needs Alloc {
 }
 
 /// `useful` for the values of the first column that `c`, a constructor of `ty`, makes.
-useful_for :: fn(cx: ^const Cover, depth: usize, rows: []const Row, q: []const DPat, ty: Ty, c: Ctor) -> ?[]DPat needs Alloc {
+useful_for :: fn(
+    cx: ^const Cover,
+    depth: usize,
+    rows: []const Row,
+    q: []const DPat,
+    ty: Ty,
+    c: Ctor,
+) -> ?[]DPat needs Alloc {
     with scratch_at(cx, depth) {
         tys := sub_types(cx.s, ty, &c);
         spec_rows := list(Row);
@@ -446,7 +465,12 @@ useful_for :: fn(cx: ^const Cover, depth: usize, rows: []const Row, q: []const D
 /// If `q` matches some value no row matches, returns such a value (one pattern per
 /// column), which is valid until the next search. The matrices it builds are at `depth` and
 /// deeper.
-useful :: fn(cx: ^const Cover, depth: usize, rows: []const Row, q: []const DPat) -> ?[]DPat needs Alloc {
+useful :: fn(
+    cx: ^const Cover,
+    depth: usize,
+    rows: []const Row,
+    q: []const DPat,
+) -> ?[]DPat needs Alloc {
     s := cx.s;
     if q.len is 0 {
         if rows.len is 0 { return empty_slice(DPat) }
@@ -578,7 +602,9 @@ show_witness :: fn(s: ^Sema, d: ^const DPat) -> string needs Alloc {
                 parts := list(string);
                 if fields? = s.struct_fields(ty) {
                     for i, f in enumerate(fields) {
-                        if i < inner.len and inner[i] is not "_" { parts.push(str.format("{}: {}", f.name, inner[i])) }
+                        if i < inner.len and inner[i] is not "_" {
+                            parts.push(str.format("{}: {}", f.name, inner[i]))
+                        }
                     }
                 }
                 return str.format("{}({})", s.adts[id].name, str.join(parts.items, ", "))

@@ -47,9 +47,7 @@ Renderer :: struct {
 }
 
 /// Hands out unique ids: a repeated slug gets `-1`, `-2`, ... appended.
-pub IdAllocator :: struct {
-    used: List(UsedId),
-}
+pub IdAllocator :: struct { used: List(UsedId) }
 
 UsedId :: struct {
     id: string,
@@ -255,11 +253,7 @@ render_table :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
     row := r.t.nodes[id].first;
     head := true;
     while rw? = row {
-        if head {
-            r.write("<thead><tr>")
-        } else {
-            r.write("<tr>")
-        }
+        if head { r.write("<thead><tr>") } else { r.write("<tr>") }
         cell := r.t.nodes[rw].first;
         col: usize = 0;
         while c? = cell {

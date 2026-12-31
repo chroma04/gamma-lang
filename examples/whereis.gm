@@ -118,7 +118,11 @@ target :: fn(api, address: string, out: ^List(u8)) needs Alloc {
 usage :: fn() needs Err => eprint("usage: whereis [--api URL] [ADDRESS]\n")
 
 main :: fn() -> u8 needs Alloc + Net + Out + Err + Env {
-    opts := [_]cli.Opt(cli.Opt(long: "api", value: "URL", help: "the service (default http://ip-api.com/json/)"));
+    opts := [_]cli.Opt(cli.Opt(
+        long: "api",
+        value: "URL",
+        help: "the service (default http://ip-api.com/json/)",
+    ));
     api := "http://ip-api.com/json/";
     address: ?string = null;
     for a in cli.parse(Env.args()[1..], opts[..]) {
@@ -182,7 +186,11 @@ ask_canned :: fn(c: ^Canned, address: string) -> http.Reply needs Alloc + Net + 
 }
 
 test "a place" {
-    c := Canned(status: 200, body: `{"status":"success","country":"Iceland","regionName":"Capital Region","city":"Reykjavik","lat":64.1355,"lon":-21.8954,"timezone":"Atlantic/Reykjavik","isp":"Example Net","query":"192.0.2.7"}`, asked: list(u8));
+    c := Canned(
+        status: 200,
+        body: `{"status":"success","country":"Iceland","regionName":"Capital Region","city":"Reykjavik","lat":64.1355,"lon":-21.8954,"timezone":"Atlantic/Reykjavik","isp":"Example Net","query":"192.0.2.7"}`,
+        asked: list(u8),
+    );
     defer c.asked.deinit();
     reply := ask_canned(&c, "192.0.2.7");
     defer reply.deinit();
@@ -191,11 +199,18 @@ test "a place" {
     defer out.deinit();
     lo := io.ListOut(list: &out);
     expect(with Out + Err: &lo { report(&reply, "192.0.2.7") });
-    expect_eq(string(out.items), "address      192.0.2.7\nplace        Reykjavik, Capital Region, Iceland\ncoordinates  64.1355°N 21.8954°W\ntime zone    Atlantic/Reykjavik\nnetwork      Example Net\n")
+    expect_eq(
+        string(out.items),
+        "address      192.0.2.7\nplace        Reykjavik, Capital Region, Iceland\ncoordinates  64.1355°N 21.8954°W\ntime zone    Atlantic/Reykjavik\nnetwork      Example Net\n",
+    )
 }
 
 test "the service does not know the address" {
-    c := Canned(status: 200, body: `{"status":"fail","message":"invalid query","query":"what?"}`, asked: list(u8));
+    c := Canned(
+        status: 200,
+        body: `{"status":"fail","message":"invalid query","query":"what?"}`,
+        asked: list(u8),
+    );
     defer c.asked.deinit();
     reply := ask_canned(&c, "what?");
     defer reply.deinit();

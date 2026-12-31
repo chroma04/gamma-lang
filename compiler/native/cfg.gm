@@ -10,7 +10,9 @@ update_preds :: fn(f: ^Fn) needs Alloc {
     seen[f.order[0]] = true;
     work.push(f.order[0]);
     while b? = work.pop() {
-        if f.blocks[b].ins.len is 0 { trap(str.format("native back end: block {} is gone to but was not made", b)) }
+        if f.blocks[b].ins.len is 0 {
+            trap(str.format("native back end: block {} is gone to but was not made", b))
+        }
         t := terminator(f, b)^;
         for_each_target(f, &t, fn(x: u32) {
             if not seen[x] {
@@ -20,7 +22,9 @@ update_preds :: fn(f: ^Fn) needs Alloc {
         })
     }
     kept := list(u32);
-    for b in f.order { if seen[b] { kept.push(b) } }
+    for b in f.order {
+        if seen[b] { kept.push(b) }
+    }
     old := make_fill(T: List(u32), n, list(u32));
     for b in kept {
         old[b] = f.blocks[b].preds;
@@ -87,7 +91,9 @@ dominators :: fn(f: ^const Fn) -> Dom needs Alloc {
         if state[b] is 0 {
             state[b] = 1;
             t := terminator(f, b)^;
-            for_each_target(f, &t, fn(x: u32) { if state[x] is 0 { stack.push(x) } })
+            for_each_target(f, &t, fn(x: u32) {
+                if state[x] is 0 { stack.push(x) }
+            })
         } else {
             _ = stack.pop();
             if state[b] is 1 {
@@ -162,4 +168,5 @@ dominators :: fn(f: ^const Fn) -> Dom needs Alloc {
     Dom(rpo: rpo, num: num, idom: idom, pre: pre, post: post)
 }
 
-dominates :: fn(d: ^const Dom, a: u32, b: u32) -> bool => d.pre[a] <= d.pre[b] and d.post[b] <= d.post[a]
+dominates :: fn(d: ^const Dom, a: u32, b: u32) -> bool =>
+    d.pre[a] <= d.pre[b] and d.post[b] <= d.post[a]

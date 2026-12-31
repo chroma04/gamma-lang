@@ -18,7 +18,15 @@ pub verify :: fn(s: ^Sema, f: ^const Func) -> []string needs Alloc => run_verifi
 verify_structure :: fn(f: ^const Func) -> []string needs Alloc => run_verifier(null, f)
 
 run_verifier :: fn(s: ?^Sema, f: ^const Func) -> []string needs Alloc {
-    v := Verifier(s: s, f: f, errors: list(string), written: list(bool), visible: list(bool), labels: list(bool), open: list(u32));
+    v := Verifier(
+        s: s,
+        f: f,
+        errors: list(string),
+        written: list(bool),
+        visible: list(bool),
+        labels: list(bool),
+        open: list(u32),
+    );
     for _ in 0..f.temps.len {
         v.written.push(false);
         v.visible.push(false)
@@ -106,8 +114,16 @@ check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
                 v.check_value(a);
                 v.check_value(b);
                 if s? = v.s {
-                    if v.typed(a) and not s.tys.is_integer(value_type(v.f, a)) { v.fault(str.format("a bounds check of an index of type {}", s.show(value_type(v.f, a)))) }
-                    if v.typed(b) and s.tys.kind(value_type(v.f, b)) is not .Usize { v.fault(str.format("a bounds check against a length of type {}", s.show(value_type(v.f, b)))) }
+                    if v.typed(a) and not s.tys.is_integer(value_type(v.f, a)) {
+                        v.fault(str.format("a bounds check of an index of type {}", s.show(
+                            value_type(v.f, a),
+                        )))
+                    }
+                    if v.typed(b) and s.tys.kind(value_type(v.f, b)) is not .Usize {
+                        v.fault(str.format("a bounds check against a length of type {}", s.show(
+                            value_type(v.f, b),
+                        )))
+                    }
                 }
             }
             .Range(lo, hi, len, _) => {
@@ -120,7 +136,8 @@ check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
                 v.check_place(p)
             }
         }
-        .Str(_) => .Template(_) => .FnRef(_) => .Closure(_) => .HandlerRef(_) => .End(_) => .NoArm => .Unreachable => .Tir(_) => {}
+        .Str(_) => .Template(_) => .FnRef(_) => .Closure(_) => .HandlerRef(_) => .End(_) =>
+            .NoArm => .Unreachable => .Tir(_) => {}
         .Fill(_, x) => v.check_value(x),
         .MakeSlice(_, ptr, lo, hi, _, _) => {
             v.check_value(ptr);
@@ -258,7 +275,9 @@ same_type :: fn(v: ^Verifier, what: string, p: Place, t: ?Ty) needs Alloc {
     s := v.s or return;
     vt := t or return;
     pt := place_type(s, v.f, &p) or return;
-    if pt is not vt { v.fault(str.format("{} of a {} at a place of type {}", what, s.show(vt), s.show(pt))) }
+    if pt is not vt {
+        v.fault(str.format("{} of a {} at a place of type {}", what, s.show(vt), s.show(pt)))
+    }
 }
 
 // Tests of the structural checks, on functions built by hand.
@@ -269,7 +288,16 @@ test_fn :: fn(temps: usize, labels: u32, body: []Inst) -> Func needs Alloc {
     for _ in 0..temps { ts.push(Ty(id: 0)) }
     ls := list(Local);
     ls.push(Local(ty: Ty(id: 0), size: 8, align: 8));
-    Func(fn_id: 0, locals: ls.items, temps: ts.items, ret: Ty(id: 0), body: body, labels: labels, loops: empty_slice(LoopLabels), escapes: 0)
+    Func(
+        fn_id: 0,
+        locals: ls.items,
+        temps: ts.items,
+        ret: Ty(id: 0),
+        body: body,
+        labels: labels,
+        loops: empty_slice(LoopLabels),
+        escapes: 0,
+    )
 }
 
 at :: fn(op: Op) -> Inst => Inst(op: op, span: source.DUMMY)
@@ -286,7 +314,11 @@ test "a well-formed function has no faults" {
     defer a.deinit();
     with a.allocator() {
         k: Value = .Word(Ty(id: 0), 1);
-        inner := insts_of([_]Inst(at(.Move(1, .Temp(0))), at(.BrIf(.Temp(1), false, 0)), at(.Store(Place(base: .Local(0)), .Temp(1)))));
+        inner := insts_of([_]Inst(
+            at(.Move(1, .Temp(0))),
+            at(.BrIf(.Temp(1), false, 0)),
+            at(.Store(Place(base: .Local(0)), .Temp(1))),
+        ));
         body := insts_of([_]Inst(at(.Move(0, k)), at(.Block(0, inner)), at(.Return(.Temp(0)))));
         f := test_fn(2, 1, body);
         expect_eq(verify_structure(&f).len, 0)
@@ -321,7 +353,9 @@ test "branches go to enclosing blocks only" {
         deferred := insts_of([_]Inst(at(.Defer(false, insts_of([_]Inst(at(.Br(0))))))));
         out_of_defer := test_fn(0, 1, insts_of([_]Inst(at(.Block(0, deferred)))));
         expect_eq(verify_structure(&out_of_defer)[0], "br @0 does not go to an enclosing block");
-        twice := test_fn(0, 1, insts_of([_]Inst(at(.Block(0, empty_slice(Inst))), at(.Block(0, empty_slice(Inst))))));
+        twice := test_fn(0, 1, insts_of(
+            [_]Inst(at(.Block(0, empty_slice(Inst))), at(.Block(0, empty_slice(Inst)))),
+        ));
         expect_eq(verify_structure(&twice)[0], "@0 is defined twice")
     }
 }

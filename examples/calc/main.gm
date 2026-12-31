@@ -13,7 +13,7 @@ main :: fn() -> u8 needs Out + In + Alloc {
             print("read error: {}\n", io.describe(err));
             return 2
         };
-        text := line or break;              // end of input
+        text := line or break; // end of input
         if text.len is 0 or text[0] is '#' { continue }
         print("> {}\n", text);
         if value! = run_line(text, &vars) {

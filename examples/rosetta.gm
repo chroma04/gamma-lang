@@ -120,7 +120,7 @@ place_queens :: fn(all, cols, left, right: u64) -> u64 {
     count: u64 = 0;
     free := all & ~(cols | left | right);
     while free is not 0 {
-        bit := free & (0 -% free);   // the lowest free column
+        bit := free & (0 -% free); // the lowest free column
         free = free ~ bit;
         count += place_queens(all, cols | bit, ((left | bit) << 1) & all, (right | bit) >> 1)
     }
@@ -143,11 +143,7 @@ caesar :: fn(text: string, k: u8) -> string needs Alloc {
     out := list(u8);
     for c in bytes(text) {
         base: ?u8 = if c in 'a'..='z' => 'a' else if c in 'A'..='Z' => 'A' else null;
-        if b? = base {
-            out.push(b + (c - b + k % 26) % 26)
-        } else {
-            out.push(c)
-        }
+        if b? = base { out.push(b + (c - b + k % 26) % 26) } else { out.push(c) }
     }
     string(out.items)
 }
@@ -191,7 +187,11 @@ main :: fn() needs Out + Alloc {
     });
 
     print("== Levenshtein distance\n");
-    print("kitten/sitting: {}, rosettacode/raisethysword: {}\n", levenshtein("kitten", "sitting"), levenshtein("rosettacode", "raisethysword"));
+    print(
+        "kitten/sitting: {}, rosettacode/raisethysword: {}\n",
+        levenshtein("kitten", "sitting"),
+        levenshtein("rosettacode", "raisethysword"),
+    );
 
     print("== Roman numerals\n");
     for n in [_]u32(1990, 2008, 1666, 3999) { print("{} = {}\n", n, roman(n)) }
@@ -204,7 +204,10 @@ main :: fn() needs Out + Alloc {
     for n in 1..100 {
         if collatz_steps(n) > collatz_steps(best) { best = n }
     }
-    print("27 takes {} steps; below 100, {} takes the most ({})\n", collatz_steps(27), best, collatz_steps(best));
+    print(
+        "27 takes {} steps; below 100, {} takes the most ({})\n",
+        collatz_steps(27), best, collatz_steps(best),
+    );
 
     print("== Caesar cipher\n");
     secret := caesar("The quick brown fox, jumps over the lazy dog.", 13);

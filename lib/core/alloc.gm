@@ -5,16 +5,16 @@
 /// one of a new size with the same contents if it can do that more cheaply than a new
 /// block and a copy, and gives null otherwise, leaving the block as it was.
 pub AllocVtable :: struct {
-    pub alloc:  ^fn(data: rawptr, size, align: usize) -> ?[^]u8,
+    pub alloc: ^fn(data: rawptr, size, align: usize) -> ?[^]u8,
     pub resize: ^fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool,
-    pub free:   ^fn(data: rawptr, p: [^]u8, size, align: usize),
-    pub remap:  ?^fn(data: rawptr, p: [^]u8, old, new, align: usize) -> ?[^]u8 = null,
+    pub free: ^fn(data: rawptr, p: [^]u8, size, align: usize),
+    pub remap: ?^fn(data: rawptr, p: [^]u8, old, new, align: usize) -> ?[^]u8 = null,
 }
 
 /// A first-class handle to an allocator.
 pub Allocator :: struct {
     pub data: rawptr,
-    pub vt:   ^const AllocVtable,
+    pub vt: ^const AllocVtable,
 }
 
 /// The current allocator, and what happens when memory runs out (§15.2).
@@ -85,7 +85,8 @@ heap_free :: fn(data: rawptr, p: [^]u8, size, align: usize) {
 
 // The C library's `realloc`, which can grow a block in place or move a large one by
 // remapping its pages.
-heap_remap :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> ?[^]u8 => @heap_remap(p, old, new, align)
+heap_remap :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> ?[^]u8 =>
+    @heap_remap(p, old, new, align)
 
 HEAP :: AllocVtable(alloc: heap_alloc, resize: heap_resize, free: heap_free, remap: heap_remap)
 
@@ -103,7 +104,9 @@ pub empty_slice :: fn(T: type) -> []T {
 tag :: fn(raw: [^]u8, a: Allocator, site: SourceLocation) {
     @alloc_tag(raw, a.data, a.vt.cast(rawptr), site.file, site.line, site.column);
     // The test allocator remembers where each block came from, to report leaks.
-    if a.vt.cast(rawptr) is (&TRACKING).cast(rawptr) { a.data.cast(^TestTracker).set_site(raw, site) }
+    if a.vt.cast(rawptr) is (&TRACKING).cast(rawptr) {
+        a.data.cast(^TestTracker).set_site(raw, site)
+    }
 }
 
 // A function of its own, so that `tag` is small enough to be inlined.
@@ -115,7 +118,8 @@ set_site :: fn(t: ^TestTracker, raw: [^]u8, site: SourceLocation) {
 /// A new object holding `init`.
 pub new :: fn(T: type, init: T, site: SourceLocation = @caller_location()) -> ^T needs Alloc {
     a := Alloc.current();
-    raw := a.vt.alloc(a.data, @size_of(T), @align_of(T)) or Alloc.exhausted(@size_of(T), @align_of(T));
+    raw := a.vt.alloc(a.data, @size_of(T), @align_of(T))
+        or Alloc.exhausted(@size_of(T), @align_of(T));
     tag(raw, a, site);
     p := raw.cast(^T);
     p^ = init;
@@ -134,23 +138,39 @@ alloc_slice :: fn(T: type, n: usize, align: usize, site: SourceLocation) -> []T 
 }
 
 /// `n` objects of plain data, uninitialized.
-pub make :: fn(T: type, n: usize, site: SourceLocation = @caller_location()) -> []T needs Alloc where Plain(T) =>
-    alloc_slice(T, n, @align_of(T), site)
+pub make :: fn(
+    T: type,
+    n: usize,
+    site: SourceLocation = @caller_location(),
+) -> []T needs Alloc where Plain(T) => alloc_slice(T, n, @align_of(T), site)
 
 /// `n` objects of plain data, uninitialized, at an address that is a multiple of
 /// `align` (a power of two; at least the type's own alignment is used).
-pub make_aligned :: fn(T: type, n: usize, align: usize, site: SourceLocation = @caller_location()) -> []T needs Alloc where Plain(T) =>
-    alloc_slice(T, n, align.max(@align_of(T)), site)
+pub make_aligned :: fn(
+    T: type,
+    n: usize,
+    align: usize,
+    site: SourceLocation = @caller_location(),
+) -> []T needs Alloc where Plain(T) => alloc_slice(T, n, align.max(@align_of(T)), site)
 
 /// `n` copies of `x`.
-pub make_fill :: fn(T: type, n: usize, x: T, site: SourceLocation = @caller_location()) -> []T needs Alloc {
+pub make_fill :: fn(
+    T: type,
+    n: usize,
+    x: T,
+    site: SourceLocation = @caller_location(),
+) -> []T needs Alloc {
     s := alloc_slice(T, n, @align_of(T), site);
     for i in 0..n { s[i] = x }
     s
 }
 
 /// A copy of `s` in memory from the current allocator, released with `free`.
-pub dupe :: fn(T: type, s: []const T, site: SourceLocation = @caller_location()) -> []T needs Alloc {
+pub dupe :: fn(
+    T: type,
+    s: []const T,
+    site: SourceLocation = @caller_location(),
+) -> []T needs Alloc {
     d := alloc_slice(T, s.len, @align_of(T), site);
     if s.len > 0 { @copy_elems(d, s) }
     d
@@ -167,7 +187,12 @@ pub free :: fn(T: type, s: []const T, site: SourceLocation = @caller_location())
 
 /// Releases a slice obtained from `make_aligned(T, s.len, align)` under the current
 /// allocator; `align` must be the alignment it was requested with.
-pub free_aligned :: fn(T: type, s: []const T, align: usize, site: SourceLocation = @caller_location()) needs Alloc {
+pub free_aligned :: fn(
+    T: type,
+    s: []const T,
+    align: usize,
+    site: SourceLocation = @caller_location(),
+) needs Alloc {
     if s.len is 0 { return }
     a := Alloc.current();
     @alloc_check(s.ptr.cast([^]u8), a.data, a.vt.cast(rawptr), site.file, site.line, site.column);

@@ -1,6 +1,8 @@
 // The classification pass of the formatter: for every token, whether it is written tight
 // against its neighbours.
 
+arena :: import "std/arena"
+diag :: import "../diag"
 syntax :: import "../syntax"
 
 Token :: syntax.Token
@@ -30,18 +32,8 @@ kind_at :: fn(toks: []const Token, j: usize) -> TokenKind {
 }
 
 /// Keywords that are written tight against a following `(`.
-tight_paren_keyword :: fn(k: Keyword) -> bool => k in (
-    .Fn,
-    .Struct,
-    .Union,
-    .Enum,
-    .Resume,
-    .Effect,
-    .Ctl,
-    .Esc,
-    .Import,
-    .Pub,
-)
+tight_paren_keyword :: fn(k: Keyword) -> bool =>
+    k in (.Fn, .Struct, .Union, .Enum, .Resume, .Effect, .Ctl, .Esc, .Import, .Pub)
 
 /// Whether the token is a keyword that is written tight against a following `(`.
 tight_paren_prev :: fn(k: TokenKind) -> bool => match k {
@@ -67,7 +59,9 @@ type_follows :: fn(toks: []const Token, start: usize) -> bool {
                 k2 := kind_at(toks, j + 2);
                 if is_punct(k1, .RBracket) { return true }
                 if is_punct(k1, .Caret) and is_punct(k2, .RBracket) { return true }
-                if k1 is .Int(_) and is_punct(k2, .RBracket) { return starts_type_after_bracket(kind_at(toks, j + 3)) }
+                if k1 is .Int(_) and is_punct(k2, .RBracket) {
+                    return starts_type_after_bracket(kind_at(toks, j + 3))
+                }
                 return false
             }
             _ => return false,
@@ -77,7 +71,8 @@ type_follows :: fn(toks: []const Token, start: usize) -> bool {
 
 /// True if `next` can follow the `]` of a type prefix such as `[]`, `[^]` or `[N]`.
 starts_type_after_bracket :: fn(next: TokenKind) -> bool => match next {
-    .Ident(_) => .Underscore => .Intrinsic(_) => .Keyword(.Fn) => .Punct(.Question) => .Punct(.Caret) => .Punct(.LBracket) => true,
+    .Ident(_) => .Underscore => .Intrinsic(_) => .Keyword(.Fn) => .Punct(.Question) =>
+        .Punct(.Caret) => .Punct(.LBracket) => true,
     _ => false,
 }
 
@@ -123,7 +118,10 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
         // An element that ends at a `}` takes no operators after it (§2.8), so an operator
         // that can be a prefix is one there: `for … { … }` then `-x` or `?u8(x)`.
         operand_before := ends and not is_punct(prev_kind, .RBrace);
-        if t.kind in (.Punct(.Semi), .Punct(.Comma), .Punct(.LBrace), .Punct(.RBrace), .Punct(.FatArrow), .Punct(.Assign), .Punct(.ColonColon), .Punct(.ColonEq)) {
+        if t.kind in (
+            .Punct(.Semi), .Punct(.Comma), .Punct(.LBrace), .Punct(.RBrace), .Punct(.FatArrow),
+            .Punct(.Assign), .Punct(.ColonColon), .Punct(.ColonEq),
+        ) {
             colon_at = null
         }
         // A `:` inside brackets that close here belongs to them.
@@ -141,7 +139,10 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
             }
             .Punct(p) => match p {
                 .LParen => {
-                    tb = ends or tight_paren_prev(prev_kind) or prev_kind in (.Attribute(_), .Intrinsic(_)) or is_punct(prev_kind, .Bang);
+                    tb = ends
+                        or tight_paren_prev(prev_kind)
+                        or prev_kind in (.Attribute(_), .Intrinsic(_))
+                        or is_punct(prev_kind, .Bang);
                     ta = true;
                     open = true;
                     attr := prev_kind is .Attribute(_);
@@ -156,11 +157,13 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                     ends = false
                 }
                 .LBrace => {
-                    if pending_matches.len > 0 and pending_matches[pending_matches.len - 1] is stack.len {
+                    if pending_matches.len > 0
+                        and pending_matches[pending_matches.len - 1] is stack.len
+                    {
                         _ = pending_matches.pop();
                         match_body = true
                     }
-                    ta = adjacent_close(src, toks, i);
+                    ta = is_punct(kind_at(toks, i + 1), .RBrace);
                     open = true;
                     stack.push(Open(info: infos.len, prefix: false, attr: false));
                     ends = false
@@ -172,13 +175,14 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                     ends = true;
                     if o? = popped {
                         ends = not o.attr;
-                        if p is .RBracket and o.prefix and starts_type_after_bracket(kind_at(toks, i + 1)) {
+                        if p is .RBracket
+                            and o.prefix
+                            and starts_type_after_bracket(kind_at(toks, i + 1))
+                        {
                             ta = true;
                             ends = false
                         }
-                        if p is .RBrace {
-                            tb = o.info + 1 is infos.len and all_white(src[infos[o.info].hi..lo])
-                        }
+                        if p is .RBrace { tb = o.info + 1 is infos.len }
                     }
                 }
                 .Comma => .Semi => {
@@ -188,17 +192,15 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                 .Dot => .DotDot => .DotDotEq => {
                     tb = ends;
                     ta = true;
-                    // A `.` that starts a statement continues the previous line only
-                    // when a name follows immediately (§2.8).
-                    // The line break before it may not be a token (after `{`, say), so look at the text.
-                    starts_line := prev is null or all_white(last_line(src[0..lo]));
-                    if p is .Dot and starts_line and not starts_with_non_white(src[hi..]) { ta = false }
-                    // After an integer (`t.0.1`, `1. 5`, `0x1. p`, `1. e5`) keep the source
-                    // spacing: `1.` written next to `5`, or to a name that reads as an
-                    // exponent or as hexadecimal digits, would be a float.
-                    if p is .Dot and prev_kind is .Int(_) {
-                        tb = infos.len > 0 and infos[infos.len - 1].hi is lo;
-                        ta = usize(toks[i + 1].span.lo) is hi
+                    // `1.` next to a digit, or to a name that reads as an exponent or as
+                    // hexadecimal digits, would be a float.
+                    if p is .Dot and prev_kind is .Int(_) and i + 1 < toks.len {
+                        first := if i >= 2 and is_punct(toks[i - 2].kind, .Dot) => i - 2 else i - 1;
+                        tb = true;
+                        if not dot_lexes(src, toks, first, i, true, true) {
+                            ta = not dot_lexes(src, toks, first, i, true, false);
+                            tb = not ta
+                        }
                     }
                     ends = false
                 }
@@ -242,16 +244,45 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
             }
         }
         if txt.len is 0 { txt = src[lo..hi] }
-        infos.push(Info(lo: lo, hi: hi, text: txt, tb: tb, ta: ta, open: open, close: close, match_body: match_body));
+        infos.push(Info(
+            lo: lo,
+            hi: hi,
+            text: txt,
+            tb: tb,
+            ta: ta,
+            open: open,
+            close: close,
+            match_body: match_body,
+        ));
         prev = i
     }
     infos
 }
 
-/// True if the token after the `{` at `toks[i]` is `}` with only whitespace between.
-adjacent_close :: fn(src: string, toks: []const Token, i: usize) -> bool {
-    if i + 1 >= toks.len { return false }
-    a := toks[i];
-    b := toks[i + 1];
-    is_punct(b.kind, .RBrace) and all_white(src[a.span.hi..b.span.lo])
+/// Whether the `.` token `dot` after an integer still lexes the same when it is written
+/// with (`tb`, `ta`) no space before and after it. `first` is where the text to try begins.
+dot_lexes :: fn(
+    src: string,
+    toks: []const Token,
+    first, dot: usize,
+    tb, ta: bool,
+) -> bool needs Alloc {
+    scratch := arena.new();
+    defer scratch.deinit();
+    with scratch.allocator() {
+        joined := list(u8);
+        for j in first..dot + 2 {
+            if (j is dot and not tb) or (j is dot + 1 and not ta) { joined.push(' ') }
+            joined.extend(token_text(src, toks[j]))
+        }
+        diags := diag.diagnostics();
+        lexed := syntax.lex(0, joined.items, &diags);
+        if diags.has_errors() or lexed.tokens.len is not dot + 3 - first { return false }
+        for j in first..dot + 2 {
+            if token_text(joined.items, lexed.tokens[j - first]) is not token_text(src, toks[j]) {
+                return false
+            }
+        }
+        return true
+    }
 }

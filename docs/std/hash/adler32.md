@@ -14,7 +14,7 @@ test "adler32" {
     a.update("Wiki");
     a.update("pedia");
     expect_eq(a.final(), 0x11e60398);
-    expect_eq(adler32.checksum("Wikipedia"), 0x11e60398)    // the same in one call
+    expect_eq(adler32.checksum("Wikipedia"), 0x11e60398) // the same in one call
 }
 ```
 

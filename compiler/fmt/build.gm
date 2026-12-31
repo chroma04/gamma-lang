@@ -1,0 +1,537 @@
+// The first half of the layout: the walk over the syntax (`syntax.gm`, `expr.gm`) writes the
+// tokens as a list of operations, where lines may break and where they must, which
+// `print.gm` turns into text. Nothing here looks at where the source breaks its lines,
+// apart from blank lines and the lines comments are on.
+
+hash_map :: import "std/collections/hash_map"
+str :: import "std/str"
+
+OpKind :: enum {
+    /// A token, or a separator the source does not have.
+    Text,
+    /// A comment on a line of its own.
+    Own,
+    /// A line break if the group `arg` is broken.
+    Line,
+    /// A line break if operators of the head that begins at the operation `arg` are on
+    /// several lines.
+    LineIf,
+    /// In a broken group: a line break if the item after it does not fit.
+    Fill,
+    /// A line break.
+    Hard,
+    /// The line break between two declarations of the list `arg`, and the end of the list.
+    Edge,
+    EdgeEnd,
+    /// The end of the group `arg`.
+    Close,
+    /// Indentation while the group `arg` is broken.
+    Indent,
+    Dedent,
+    /// The `,` after the last item, if the group `arg` is broken.
+    LastComma,
+    /// A comment at the end of a line.
+    Comment,
+    /// A `\\` string.
+    LineString,
+    /// Source text copied as it is; `arg` is the indentation of its first line.
+    Verbatim,
+    /// `arg` spaces.
+    Pad,
+}
+
+Op :: struct {
+    kind: OpKind,
+    text: string = "",
+    arg: u32 = 0,
+    /// A space before the text, or in place of the line break.
+    space: bool = false,
+    /// A blank line after the line break.
+    blank: bool = false,
+    /// The first of the groups that open before this operation, or 0.
+    opens: u32 = 0,
+}
+
+/// What a group does when it does not fit on the line.
+Policy :: enum {
+    /// It breaks all its lines.
+    Break,
+    /// It breaks only if what follows its first line break then fits.
+    IfHelps,
+    /// Its lines never break; the groups in it do.
+    Hug,
+}
+
+Mode :: enum { Undecided, Flat, Broken }
+
+Group :: struct {
+    policy: Policy = .Break,
+    mode: Mode = .Undecided,
+    /// It is broken wherever it is: a comment or several statements are in it.
+    forced: bool = false,
+    /// It is broken if anything in it is: a block is on one line or has its braces on two.
+    strict: bool = false,
+    /// It holds the operators of the head of a construct, outside lists and blocks.
+    head: bool = false,
+    /// `Fmt.breaks` where it opened.
+    breaks: u32 = 0,
+    /// A group in the last item, whose breaking is tried before that of this one.
+    last: u32 = 0,
+    /// The next group that opens before the same operation, or 0.
+    next: u32 = 0,
+    /// The operations of its first line break and of its end.
+    line: usize = 0,
+    end: usize = 0,
+}
+
+/// A place where a group can be opened later: `a` in `a + b`, once the `+` is seen.
+Mark :: struct {
+    op: usize,
+    after: u32,
+}
+
+/// A comment of the source that has not been written yet.
+Pending :: struct {
+    text: string,
+    /// It is the first thing on its line.
+    own: bool,
+    /// A blank line precedes it.
+    blank: bool,
+    lo: usize,
+}
+
+/// A comment that begins with `// fmt:`.
+Directive :: struct {
+    lo: usize,
+    used: bool,
+}
+
+Fmt :: struct {
+    src: string,
+    toks: []const Token,
+    infos: []Info,
+    /// For a bracket, the token of the other bracket of its pair.
+    mate: []u32,
+    /// The next token.
+    cur: usize = 0,
+    ops: List(Op),
+    /// All groups; the first is not one.
+    groups: List(Group),
+    /// The groups that open before the next operation: the first and the last.
+    opens: u32 = 0,
+    opens_last: u32 = 0,
+    /// The open groups.
+    stack: List(u32),
+    /// The number of places so far that must be on several lines.
+    breaks: u32 = 0,
+    /// The comments before the next token, if it has been `looked` at, and whether a blank
+    /// line precedes it.
+    comments: List(Pending),
+    looked: bool = false,
+    blank: bool = false,
+    /// The text of the last token written.
+    prev: string = "",
+    prev_tight: bool = true,
+    /// The operators since the last space, which the next token must not lex together with.
+    tail: List(u8),
+    merges: MergeCache,
+    /// The number of lists of declarations.
+    lists: u32 = 0,
+    // What the parser calls restrictions: whether a `{` begins a body and an `and` a part of
+    // a condition.
+    no_brace: bool = false,
+    no_and: bool = false,
+    /// The walk is in the head of a construct, outside lists and blocks.
+    in_head: bool = false,
+    /// The token that begins its line if the group around it is broken.
+    own_line: usize = NONE,
+    /// The token that begins the type a declaration names.
+    declared: usize = NONE,
+    /// The token that begins a declaration of the module, and the one that begins its value.
+    top: usize = NONE,
+    top_value: usize = NONE,
+    /// The body of the arm or clause that ended last.
+    arm_body: usize = 0,
+    /// The group of the block, and of the list, that ended last.
+    last_block: u32 = 0,
+    last_list: u32 = 0,
+    directives: List(Directive),
+    /// The token before which `// fmt: skip` or `// fmt: grid N` is written.
+    skip: usize = NONE,
+    grid: usize = NONE,
+    grid_width: usize = 0,
+    /// The first error: a position in the source and a message.
+    error: ?Problem = null,
+}
+
+Problem :: struct {
+    at: usize,
+    message: string,
+}
+
+NONE :: @max_value(usize)
+
+/// A `Fmt` at the first of `toks`, the tokens of `src`, whose brackets are paired.
+start :: fn(src: string, toks: []const Token) -> Fmt needs Alloc {
+    infos := classify(src, toks).items;
+    mate := make(u32, infos.len);
+    open := list(u32);
+    defer open.deinit();
+    for i, info in enumerate(infos) {
+        if info.open { open.push(i.to(u32)) }
+        if info.close and o? = open.pop() {
+            mate[i] = o;
+            mate[o] = i.to(u32)
+        }
+    }
+    p := Fmt(
+        src: src,
+        toks: toks,
+        infos: infos,
+        mate: mate,
+        ops: list(Op),
+        groups: list(Group),
+        stack: list(u32),
+        comments: list(Pending),
+        tail: list(u8),
+        merges: hash_map.hash_map((string, string), bool),
+        directives: list(Directive),
+    );
+    p.groups.push(Group());
+    p
+}
+
+// ----- tokens -----
+
+kind :: fn(p: ^const Fmt, n: usize = 0) -> TokenKind => kind_at(p.toks, p.cur + n)
+
+at :: fn(p: ^const Fmt, x: Punct) -> bool => p.kind() is .Punct(x)
+
+at_kw :: fn(p: ^const Fmt, k: Keyword) -> bool => p.kind() is .Keyword(k)
+
+at_word :: fn(p: ^const Fmt, word: string) -> bool => p.kind() is .Ident(word)
+
+at_eof :: fn(p: ^const Fmt) -> bool => p.cur >= p.infos.len
+
+fail :: fn(p: ^Fmt, lo: usize, message: string) {
+    if p.error is null { p.error = Problem(at: lo, message: message) }
+}
+
+// ----- operations -----
+
+push :: fn(p: ^Fmt, op: Op) needs Alloc {
+    o := op;
+    o.opens = p.opens;
+    p.opens = 0;
+    p.opens_last = 0;
+    p.ops.push(o)
+}
+
+/// Opens a group before the next operation.
+open :: fn(p: ^Fmt, strict: bool = false) -> u32 needs Alloc {
+    g := p.new_group();
+    p.groups[g].strict = strict;
+    if p.opens is 0 { p.opens = g } else { p.groups[p.opens_last].next = g }
+    p.opens_last = g;
+    p.stack.push(g);
+    g
+}
+
+new_group :: fn(p: ^Fmt) -> u32 needs Alloc {
+    p.groups.push(Group(breaks: p.breaks));
+    (p.groups.len - 1).to(u32)
+}
+
+mark :: fn(p: ^const Fmt) -> Mark => Mark(op: p.ops.len, after: p.opens_last)
+
+/// Opens a group that begins at `m`, around the groups opened since.
+open_at :: fn(p: ^Fmt, m: Mark) -> u32 needs Alloc {
+    if m.op is p.ops.len { return p.open() }
+    g := p.new_group();
+    if m.after is 0 {
+        p.groups[g].next = p.ops[m.op].opens;
+        p.ops[m.op].opens = g
+    } else {
+        a := &p.groups[m.after];
+        p.groups[g].next = a.next;
+        a.next = g
+    }
+    p.stack.push(g);
+    g
+}
+
+close :: fn(p: ^Fmt, g: u32) needs Alloc {
+    _ = p.stack.pop();
+    if p.groups[g].strict and p.groups[g].breaks is not p.breaks { p.force(g) }
+    p.groups[g].end = p.ops.len;
+    p.push(Op(kind: .Close, arg: g))
+}
+
+/// Breaks the group `g` wherever it is.
+force :: fn(p: ^Fmt, g: u32) {
+    if g is 0 or p.groups[g].forced { return }
+    p.groups[g].forced = true;
+    p.breaks += 1
+}
+
+policy :: fn(p: ^Fmt, g: u32, x: Policy) {
+    p.groups[g].policy = x
+}
+
+indent :: fn(p: ^Fmt, g: u32) needs Alloc {
+    p.push(Op(kind: .Indent, arg: g))
+}
+
+dedent :: fn(p: ^Fmt, g: u32) needs Alloc {
+    p.push(Op(kind: .Dedent, arg: g))
+}
+
+// ----- comments and line breaks -----
+
+/// Collects the comments before the next token.
+look :: fn(p: ^Fmt) needs Alloc {
+    if p.looked { return }
+    p.looked = true;
+    p.blank = false;
+    lo: usize = 0;
+    after_break := true;
+    if p.cur > 0 {
+        lo = p.infos[p.cur - 1].hi;
+        after_break = is_line_string(p.infos[p.cur - 1].text)
+    } else if p.src.starts_with(BOM) {
+        lo = BOM.len
+    }
+    hi := if p.at_eof() => p.src.len else p.infos[p.cur].lo;
+    lines: usize = if after_break and p.cur > 0 => 1 else 0;
+    i := lo;
+    while i < hi {
+        b := p.src[i];
+        if b is '\n' {
+            lines += 1;
+            i += 1
+        } else if b is '/' {
+            end := line_end(p.src, i);
+            own := lines > 0 or after_break;
+            p.comments.push(Pending(
+                text: trim_end(p.src[i..end]),
+                own: own,
+                blank: lines > 1,
+                lo: i,
+            ));
+            lines = 0;
+            after_break = false;
+            i = end
+        } else {
+            i += 1
+        }
+    }
+    p.blank = lines > 1
+}
+
+BOM :: "\u{feff}"
+
+/// Whether a comment precedes the next token.
+commented :: fn(p: ^Fmt) -> bool needs Alloc {
+    p.look();
+    p.comments.len > 0
+}
+
+/// Writes the pending comments that end the line, which breaks the group `g`.
+end_comments :: fn(p: ^Fmt, g: u32) needs Alloc {
+    p.look();
+    while c? = p.comments.first() and not c.own {
+        p.push(Op(kind: .Comment, text: c.text));
+        if is_directive(c.text) { p.stray(c.lo) }
+        p.breaks += 1;
+        p.force(g);
+        _ = p.comments.remove(0)
+    }
+    if p.comments.len > 0 {
+        p.breaks += 1;
+        p.force(g)
+    }
+}
+
+/// A line break of the group `g` before the next token, with the comments there. A blank
+/// line of the source stays if `blanks`.
+line :: fn(p: ^Fmt, g: u32, blanks: bool = false) needs Alloc {
+    p.break_line(.Line, g, g, blanks)
+}
+
+break_line :: fn(p: ^Fmt, k: OpKind, arg, g: u32, blanks: bool) needs Alloc {
+    p.end_comments(g);
+    blank := if c? = p.comments.first() => c.blank else p.blank and blanks;
+    // No blank line follows an opening bracket.
+    first := p.ops.len > 0 and p.ops[p.ops.len - 1].kind is .Indent;
+    if p.groups[g].line is 0 { p.groups[g].line = p.ops.len }
+    p.push(Op(kind: k, arg: arg, blank: blank and not first, space: p.spaced()));
+    p.own_comments();
+    p.line_start_state()
+}
+
+/// After a possible line break, which holds the space itself, no token precedes the next.
+line_start_state :: fn(p: ^Fmt) {
+    p.prev = "";
+    p.tail.clear()
+}
+
+/// Writes the pending comments, each on its own line, at the start of a line.
+own_comments :: fn(p: ^Fmt) needs Alloc {
+    for i, c in enumerate(p.comments) {
+        p.push(Op(kind: .Own, text: c.text));
+        p.breaks += 1;
+        next := i + 1;
+        p.push(Op(
+            kind: .Hard,
+            blank: if next < p.comments.len => p.comments[next].blank else p.blank,
+        ));
+        if is_directive(c.text) { p.directive(&c) }
+    }
+    p.comments.clear()
+}
+
+/// The line break before the bracket that closes the group `g`, whose indentation ends.
+close_line :: fn(p: ^Fmt, g: u32) needs Alloc {
+    p.end_comments(g);
+    p.comments_before_close(g);
+    p.dedent(g);
+    if p.groups[g].line is 0 { p.groups[g].line = p.ops.len }
+    p.push(Op(kind: .Line, arg: g, space: p.spaced()));
+    p.line_start_state()
+}
+
+comments_before_close :: fn(p: ^Fmt, g: u32) needs Alloc {
+    for c in p.comments {
+        first := p.ops.len > 0 and p.ops[p.ops.len - 1].kind is .Indent;
+        p.push(Op(kind: .Line, arg: g, blank: c.blank and not first));
+        p.push(Op(kind: .Own, text: c.text));
+        if is_directive(c.text) { p.stray(c.lo) }
+    }
+    p.comments.clear()
+}
+
+/// Whether a space goes between the last token and the next.
+spaced :: fn(p: ^Fmt) -> bool needs Alloc {
+    if p.at_eof() or p.prev.len is 0 { return false }
+    info := p.infos[p.cur];
+    if not (p.prev_tight or info.tb) { return true }
+    would_merge(p.prev, info.text, &p.merges) or merges_with_tail(p.tail.items, info.text)
+}
+
+/// Writes the next token.
+tok :: fn(p: ^Fmt) needs Alloc {
+    if p.at_eof() { return }
+    if p.commented() {
+        // Inside a construct that has no line break here.
+        g := p.stack.last() or 0;
+        p.end_comments(g);
+        p.push(Op(kind: .Hard));
+        p.own_comments();
+        p.line_start_state()
+    }
+    info := p.infos[p.cur];
+    space := p.spaced();
+    if space { p.tail.clear() }
+    p.tail.extend(info.text);
+    if is_line_string(info.text) {
+        p.push(Op(kind: .LineString, text: info.text, space: space));
+        p.breaks += 1;
+        p.force(p.stack.last() or 0)
+    } else {
+        p.push(Op(kind: .Text, text: info.text, space: space))
+    }
+    p.prev = info.text;
+    p.prev_tight = info.ta;
+    p.advance()
+}
+
+advance :: fn(p: ^Fmt) {
+    p.cur += 1;
+    p.looked = false
+}
+
+/// Leaves out the next token if it is the separator `x`; its comments are kept.
+drop :: fn(p: ^Fmt, x: Punct) -> bool needs Alloc {
+    if not p.at(x) { return false }
+    p.look();
+    p.advance();
+    true
+}
+
+/// Writes the separator `text`, directly after the last token.
+sep :: fn(p: ^Fmt, text: string) needs Alloc {
+    p.push(Op(kind: .Text, text: text));
+    p.prev = text;
+    p.prev_tight = false;
+    p.tail.clear()
+}
+
+/// Sets the spacing of the next token, which the walk knows better than `classify`: no space
+/// before it (`before`) and after it (`after`).
+tight :: fn(p: ^Fmt, before, after: bool) {
+    if p.at_eof() { return }
+    p.infos[p.cur].tb = before;
+    p.infos[p.cur].ta = after
+}
+
+// ----- directives -----
+
+is_directive :: fn(comment: string) -> bool => comment.starts_with("// fmt:")
+
+/// Reads the comment `// fmt: …` before the next token.
+directive :: fn(p: ^Fmt, c: ^const Pending) needs Alloc {
+    words := collect(str.fields(c.text["// fmt:".len..]));
+    defer words.deinit();
+    p.directives.push(Directive(lo: c.lo, used: false));
+    if words.len is 1 and words[0] is "skip" {
+        p.skip = p.cur;
+        return
+    }
+    if words.len is 2 and words[0] is "grid" and n! = str.parse_int(usize, words[1]) and n > 0 {
+        p.grid = p.cur;
+        p.grid_width = n;
+        return
+    }
+    p.fail(c.lo, "unknown formatter comment; write `// fmt: skip` or `// fmt: grid N`")
+}
+
+/// Marks the directive read last as used.
+use_directive :: fn(p: ^Fmt) {
+    if p.directives.len > 0 { p.directives[p.directives.len - 1].used = true }
+}
+
+stray :: fn(p: ^Fmt, lo: usize) {
+    p.fail(lo, "nothing follows this formatter comment that it can apply to")
+}
+
+/// Runs `item`, which writes a declaration, a statement or an item of a list. After
+/// `// fmt: skip` its source text replaces what it wrote.
+item :: fn(p: ^Fmt, write: fn() -> Shape needs Alloc) -> Shape needs Alloc {
+    p.look();
+    if p.skip is not p.cur { return write() }
+    p.use_directive();
+    before := (
+        ops: p.ops.len,
+        opens: p.opens,
+        last: p.opens_last,
+        tok: p.cur,
+        directives: p.directives.len,
+    );
+    shape := write();
+    if p.cur is before.tok { return shape }
+    p.ops.truncate(before.ops);
+    p.opens = before.opens;
+    p.opens_last = before.last;
+    if before.last is not 0 { p.groups[before.last].next = 0 }
+    p.directives.truncate(before.directives);
+    lo := p.infos[before.tok].lo;
+    hi := p.infos[p.cur - 1].hi;
+    p.push(Op(
+        kind: .Verbatim,
+        text: p.src[lo..hi],
+        arg: indent_of(p.src[line_start(p.src, lo)..lo + 1]).to(u32),
+    ));
+    p.breaks += 1;
+    p.prev = p.infos[p.cur - 1].text;
+    shape
+}

@@ -9,8 +9,8 @@
 //!     defer c.deinit();
 //!     _ = c.put("a", 1);
 //!     _ = c.put("b", 2);
-//!     expect_eq(c.get("a"), 1);                  // "a" is now the most recent
-//!     evicted := c.put("c", 3);                  // so "b" goes
+//!     expect_eq(c.get("a"), 1); // "a" is now the most recent
+//!     evicted := c.put("c", 3); // so "b" goes
 //!     expect_eq(evicted?.key, "b");
 //!     expect(c.get("b") is null);
 //!     expect_eq(c.len(), 2)
@@ -43,14 +43,20 @@ pub Lru :: struct(K, V: type) {
     nodes: List(Node(K, V)),
     free_list: List(u32),
     index: hm.HashMap(K, u32),
-    head: u32,                // most recently used
-    tail: u32,                // least recently used
+    head: u32, // most recently used
+    tail: u32, // least recently used
     capacity: usize,
 }
 
 /// An empty cache for at most `capacity` entries (at least 1), using the current allocator.
-pub new :: fn(K, V: type, capacity: usize) -> Lru(K, V) needs Alloc where Eq(K) =>
-    Lru(K, V)(nodes: list(Node(K, V)), free_list: list(u32), index: hm.hash_map(K, u32), head: NONE, tail: NONE, capacity: capacity.max(1))
+pub new :: fn(K, V: type, capacity: usize) -> Lru(K, V) needs Alloc where Eq(K) => Lru(K, V)(
+    nodes: list(Node(K, V)),
+    free_list: list(u32),
+    index: hm.hash_map(K, u32),
+    head: NONE,
+    tail: NONE,
+    capacity: capacity.max(1),
+)
 
 /// Releases the cache's memory.
 #invalidates(c)
@@ -134,7 +140,7 @@ pub put :: fn(K, V: type, c: ^Lru(K, V), key: K, value: V) -> ?Pair(K, V) needs 
 /// Removes `key`, returning its value.
 pub remove :: fn(K, V: type, c: ^Lru(K, V), key: K) -> ?V needs Alloc {
     i := c.index.get(key) or return null;
-    c.free_list.reserve(1);                     // before the entry goes, so it is not lost
+    c.free_list.reserve(1); // before the entry goes, so it is not lost
     _ = c.index.remove(key);
     c.unlink(i);
     c.free_list.push(i);

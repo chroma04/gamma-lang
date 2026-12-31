@@ -66,7 +66,11 @@ lex_number :: fn(lx: ^Lexer) needs Alloc {
     if int_part.hi is int_part.lo and err is null {
         err = str.format("expected {} digits after `{}`", radix_name(radix), lx.src[lo..lx.pos])
     }
-    if radix is 10 and int_part.hi - int_part.lo > 1 and lx.src[int_part.lo] is '0' and err is null {
+    if radix is 10
+        and int_part.hi - int_part.lo > 1
+        and lx.src[int_part.lo] is '0'
+        and err is null
+    {
         err = "decimal literals may not have a leading zero; use 0o for octal"
     }
 
@@ -104,7 +108,10 @@ lex_number :: fn(lx: ^Lexer) needs Alloc {
     } else if is_float {
         float_sfx = float_suffix(suffix);
         if float_sfx is null and err is null {
-            err = str.format("invalid suffix `{}` for float literal; expected f16, f32 or f64", suffix)
+            err = str.format(
+                "invalid suffix `{}` for float literal; expected f16, f32 or f64",
+                suffix,
+            )
         }
     } else {
         match int_suffix(suffix) {
@@ -166,7 +173,9 @@ scan_digits :: fn(lx: ^Lexer, radix: u32, err: ^?string) -> Digits needs Alloc {
     if err^ is null {
         for i, c in enumerate(text) {
             if c is not '_' and bigint.digit_value(c) >= radix {
-                err^ = str.format("invalid digit `{}` in {} literal", text[i..i + 1], radix_name(radix));
+                err^ = str.format("invalid digit `{}` in {} literal", text[i..i + 1], radix_name(
+                    radix,
+                ));
                 break
             }
         }
@@ -197,13 +206,14 @@ scan_exponent :: fn(lx: ^Lexer, err: ^?string) -> i64 needs Alloc {
     digits := lx.scan_digits(10, err);
     value: i64 = 0;
     for c in lx.src[digits.lo..digits.hi] {
-        if c is not '_' {
-            value = (value *| 10 +| i64(c - '0')).min(MAX_EXPONENT + 1)
-        }
+        if c is not '_' { value = (value *| 10 +| i64(c - '0')).min(MAX_EXPONENT + 1) }
     }
     if value > MAX_EXPONENT {
         if err^ is null {
-            err^ = str.format("the exponent is larger than {}, the limit of this implementation (§23.5)", MAX_EXPONENT)
+            err^ = str.format(
+                "the exponent is larger than {}, the limit of this implementation (§23.5)",
+                MAX_EXPONENT,
+            )
         }
         value = 0
     }
@@ -222,7 +232,13 @@ parse_valid :: fn(text: string, radix: u32) -> bigint.Int needs Alloc {
     bigint.parse(text, radix)
 }
 
-float_value :: fn(lx: ^const Lexer, radix: u32, int_part: Digits, frac_part: ?Digits, exp: i64) -> ratio.Rat needs Alloc {
+float_value :: fn(
+    lx: ^const Lexer,
+    radix: u32,
+    int_part: Digits,
+    frac_part: ?Digits,
+    exp: i64,
+) -> ratio.Rat needs Alloc {
     frac := frac_part or Digits(lo: 0, hi: 0);
     frac_text := lx.src[frac.lo..frac.hi];
     frac_digits: i64 = 0;
@@ -340,7 +356,9 @@ lex_escape :: fn(lx: ^Lexer) -> ?Escape needs Alloc {
                 lx.pos += 2;
                 return .Byte((bigint.digit_value(hi) * 16 + bigint.digit_value(low)).wrap(u8))
             }
-            while lx.pos < lo + 4 and lx.pos < lx.src.len and ascii.is_hex_digit(lx.src[lx.pos]) { lx.pos += 1 }
+            while lx.pos < lo + 4 and lx.pos < lx.src.len and ascii.is_hex_digit(lx.src[lx.pos]) {
+                lx.pos += 1
+            }
             lx.error(lo, lx.pos, "invalid `\\x` escape: expected exactly two hexadecimal digits");
             null
         }
@@ -352,7 +370,10 @@ lex_escape :: fn(lx: ^Lexer) -> ?Escape needs Alloc {
         _ => {
             c := lx.current_char();
             lx.pos += c.len;
-            lx.error(lo, lx.pos, str.format("unknown escape sequence `\\{}`", lx.src[lo + 1..lx.pos]));
+            lx.error(lo, lx.pos, str.format(
+                "unknown escape sequence `\\{}`",
+                lx.src[lo + 1..lx.pos],
+            ));
             null
         }
     }
@@ -466,12 +487,19 @@ lex_raw_string :: fn(lx: ^Lexer) needs Alloc {
         b := lx.peek() or '\n';
         if b is '\n' or (b is '\r' and lx.peek_at(1) is '\n') {
             d := diag.error(lx.span(lo, lo + delim), "unterminated raw string literal");
-            d.add_note(str.format("expected a closing run of exactly {} backtick(s) on this line; for text of several lines, start each line with `\\\\`", delim));
+            d.add_note(str.format(
+                "expected a closing run of exactly {} backtick(s) on this line; for text of several lines, start each line with `\\\\`",
+                delim,
+            ));
             // Backticks around the lines of a text, as in other languages.
             end := lx.closed_at_line_start(delim);
             if at? = end {
                 text := lx.src[lo + delim..at];
-                d.add_fix("start each line with `\\\\`", lx.span(if lo > 0 and lx.src[lo - 1] is ' ' => lo - 1 else lo, at + delim), as_line_string(text));
+                d.add_fix(
+                    "start each line with `\\\\`",
+                    lx.span(if lo > 0 and lx.src[lo - 1] is ' ' => lo - 1 else lo, at + delim),
+                    as_line_string(text),
+                );
                 bytes.clear();
                 bytes.extend(text);
                 lx.pos = at + delim
@@ -510,7 +538,10 @@ closed_at_line_start :: fn(lx: ^const Lexer, delim: usize) -> ?usize {
 as_line_string :: fn(text: string) -> string needs Alloc {
     out := list(u8);
     out.push('\n');
-    rest := if text.starts_with("\r\n") => text[2..] else if text.starts_with("\n") => text[1..] else text;
+    rest :=
+        if text.starts_with("\r\n") => text[2..]
+        else if text.starts_with("\n") => text[1..]
+        else text;
     while nl? = rest.index_of('\n') {
         out.extend("\\\\");
         out.extend(rest[..nl + 1]);
@@ -576,13 +607,19 @@ int_suffix :: fn(s: string) -> string!IntSuffix needs Alloc {
             valid = width in 1..=128
         }
         if not valid {
-            return !str.format("invalid integer width in suffix `{}`: widths are 1 to 128 with no leading zero", s)
+            return !str.format(
+                "invalid integer width in suffix `{}`: widths are 1 to 128 with no leading zero",
+                s,
+            )
         }
         if s[0] is 'u' { return IntSuffix.U(width) }
         return IntSuffix.I(width)
     }
     if float_suffix(s) is not null {
-        return !str.format("invalid suffix `{}` for a binary or octal literal; only decimal and hexadecimal floats exist", s)
+        return !str.format(
+            "invalid suffix `{}` for a binary or octal literal; only decimal and hexadecimal floats exist",
+            s,
+        )
     }
     !str.format("invalid suffix `{}` for integer literal", s)
 }

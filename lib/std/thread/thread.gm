@@ -75,13 +75,19 @@ pub cpu_count :: fn() -> u32 needs Sys => @cpu_count()
 /// `Env.args` and `Env.var` answer as in `main`. `Env.exit(code)` ends `body` (running its
 /// `defer`s) and then the whole process with `code`; the frames of other threads, `main`'s
 /// included, are not unwound.
-pub defaults :: fn(body: fn() needs Out + Err + Alloc + In + Clock + Rand + Fs + Net + Proc + Env) needs Sys {
+pub defaults :: fn(
+    body: fn() needs Out + Err + Alloc + In + Clock + Rand + Fs + Net + Proc + Env,
+) needs Sys {
     environment :: handler Env {
         args() => @env_args(),
         var(name) => @env_var(name),
         exit(code) => break code,
     };
-    exit_code: ?u8 = with trapping(heap_allocator()), SystemIo: system_io(), Out + Err: system_output(), environment {
+    exit_code: ?u8 = with trapping(heap_allocator()),
+        SystemIo: system_io(),
+        Out + Err: system_output(),
+        environment
+    {
         body();
         null
     };
@@ -102,9 +108,7 @@ pub mutex :: fn() -> Mutex => Mutex(state: 0)
 /// Takes the mutex, waiting for it if another thread holds it.
 pub lock :: fn(m: ^Mutex) needs Sys {
     if @atomic_cas(&m.state, 0, 1, .Acquire, .Relaxed) is null { return }
-    while @atomic_swap(&m.state, 2, .Acquire) is not 0 {
-        _ = @futex_wait(&m.state, 2, -1)
-    }
+    while @atomic_swap(&m.state, 2, .Acquire) is not 0 { _ = @futex_wait(&m.state, 2, -1) }
 }
 
 /// Takes the mutex if it is free; returns whether it did.
@@ -222,10 +226,18 @@ pub Channel :: struct(T: type) {
 pub channel :: fn(T: type, capacity: usize) -> Channel(T) needs Alloc {
     assert(capacity >= 1, "a channel needs room for at least one value");
     a := Alloc.current();
-    raw := a.vt.alloc(a.data, @size_of(T) * capacity, @align_of(T)) or Alloc.exhausted(@size_of(T) * capacity, @align_of(T));
+    raw := a.vt.alloc(a.data, @size_of(T) * capacity, @align_of(T))
+        or Alloc.exhausted(@size_of(T) * capacity, @align_of(T));
     Channel(T)(
-        buf: raw.cast([^]T)[0..capacity], head: 0, count: 0, closed: false,
-        m: mutex(), not_empty: condvar(), not_full: condvar(), alloc: a)
+        buf: raw.cast([^]T)[0..capacity],
+        head: 0,
+        count: 0,
+        closed: false,
+        m: mutex(),
+        not_empty: condvar(),
+        not_full: condvar(),
+        alloc: a,
+    )
 }
 
 // Appends `x`; the channel is locked and has room.

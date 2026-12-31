@@ -73,9 +73,7 @@ Part :: struct {
     count: u32,
 }
 
-Shared :: struct {
-    results: thread.Channel(Part),
-}
+Shared :: struct { results: thread.Channel(Part) }
 
 Job :: struct {
     shared: ^Shared,
@@ -92,9 +90,7 @@ report_worker :: fn(j: ^Job) needs Sys {
     _ = j.shared.results.send(Part(index: j.index, count: n))
 }
 
-Failure :: enum {
-    Io(IoError),
-}
+Failure :: enum { Io(IoError) }
 
 /// Counts the primes in each of `WORKERS` ranges and returns the counts in range order.
 via_channel :: fn(limit: u32) -> Failure!([WORKERS]u32) needs Sys + Alloc {

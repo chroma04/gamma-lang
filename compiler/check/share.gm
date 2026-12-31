@@ -74,7 +74,10 @@ scan_uses :: fn(u: ^TemplateUses, e: ^Expr, top: bool) needs Load {
             return
         }
         .ValueParam(p) => if p is u.g and not top { u.other = true }
-        .Builtin(.StaticAssert(_), args) => .Builtin(.InstanceDefault(_), args) => for i in 0..args.len {
+        .Builtin(.StaticAssert(_), args) => .Builtin(
+                .InstanceDefault(_),
+                args,
+            ) => for i in 0..args.len {
             if mentions_value(&args[i], u.g) { u.other = true }
         }
         .Call(.Fn(c), _) => .FnRef(c) => .Closure(c) => {
@@ -105,7 +108,12 @@ scan_uses :: fn(u: ^TemplateUses, e: ^Expr, top: bool) needs Load {
 /// the parameter that `sub` replaces as each of its template parameters and in no other
 /// argument: the shared body of `f` then calls the shared body of that function with its
 /// own template (`forward_call`).
-forwards :: fn(s: ^Sema, f: u32, inst: sema.FnInstance, sub: []const sema.Subst) -> bool needs Load {
+forwards :: fn(
+    s: ^Sema,
+    f: u32,
+    inst: sema.FnInstance,
+    sub: []const sema.Subst,
+) -> bool needs Load {
     t := inst.template;
     if t is f { return false }
     tps := template_params(s, t);
@@ -151,7 +159,13 @@ forward_call :: fn(s: ^Sema, mc: ^MonoCx, c: u32, args: []Expr) -> ?tir.ExprKind
         erased.push(marker)
     }
     shared := s.shared_writes.get((t, erased.items)) or {
-        req := sema.MonoRequest(generic: t, instance: c, args: erased.items, span: mc.span, depth: s.mono_depth + 1);
+        req := sema.MonoRequest(
+            generic: t,
+            instance: c,
+            args: erased.items,
+            span: mc.span,
+            depth: s.mono_depth + 1,
+        );
         make_shared(s, req, tps, erased.items)
     };
     if sites? = mc.sites {
@@ -200,7 +214,10 @@ share_instance :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32) -> bool 
         parsed := match parse_template(t.text) {
             .Ok(p) => p,
             .Bad(err) => {
-                s.error(req.span, str.format("invalid template (in an instantiation used here): {}", err.message));
+                s.error(req.span, str.format(
+                    "invalid template (in an instantiation used here): {}",
+                    err.message,
+                ));
                 continue
             }
         };
@@ -208,8 +225,14 @@ share_instance :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32) -> bool 
             if site.param is t.param { _ = check_template(s, req.span, parsed, site.args) }
         }
         index := list(u32);
-        for k in 0..parsed.specs.len { index.push(if parsed.indices.len > 0 => parsed.indices[k].to(u32) else k.to(u32)) }
-        table := new(tir.TemplateTable(pieces: parsed.pieces, specs: parsed.specs, index: index.items));
+        for k in 0..parsed.specs.len {
+            index.push(if parsed.indices.len > 0 => parsed.indices[k].to(u32) else k.to(u32))
+        }
+        table := new(tir.TemplateTable(
+            pieces: parsed.pieces,
+            specs: parsed.specs,
+            index: index.items,
+        ));
         tables.push(tir.mk(s.tys.intern(.Rawptr), .Template(table), req.span)^);
         tables.push(tir.mk(s.tys.string_ty(), .Str(t.text), req.span)^)
     }
@@ -231,14 +254,26 @@ share_instance :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32) -> bool 
     if tables.len is not 2 * texts.len { return true }
     args.extend(tables.items);
     body := tir.mk(sig.ret, .Call(.Fn(shared.id), args.items), span);
-    s.set_inst_def(req.instance, tir.FnDef(kind: def.kind, params: def.params, locals: locals.items, body: body, parent: def.parent, nested: def.nested));
+    s.set_inst_def(req.instance, tir.FnDef(
+        kind: def.kind,
+        params: def.params,
+        locals: locals.items,
+        body: body,
+        parent: def.parent,
+        nested: def.nested,
+    ));
     true
 }
 
 /// The body shared by the instances of `req.generic` for the arguments `erased`: the
 /// generic body for them, with two parameters after the others for each template
 /// parameter of `tps`: its table (`rawptr`) and its text.
-make_shared :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32, erased: []const Ty) -> sema.SharedWrite needs Load {
+make_shared :: fn(
+    s: ^Sema,
+    req: sema.MonoRequest,
+    tps: []const u32,
+    erased: []const Ty,
+) -> sema.SharedWrite needs Load {
     f := req.generic;
     gsig := s.fns[f];
     def := s.defs[f];
@@ -253,8 +288,22 @@ make_shared :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32, erased: []c
         params.push(q)
     }
     for _ in tps {
-        params.push(sema.ParamInfo(name: "template", ty: raw, span: gsig.span, default: null, generic: null, rest: false));
-        params.push(sema.ParamInfo(name: "template_text", ty: s.tys.string_ty(), span: gsig.span, default: null, generic: null, rest: false))
+        params.push(sema.ParamInfo(
+            name: "template",
+            ty: raw,
+            span: gsig.span,
+            default: null,
+            generic: null,
+            rest: false,
+        ));
+        params.push(sema.ParamInfo(
+            name: "template_text",
+            ty: s.tys.string_ty(),
+            span: gsig.span,
+            default: null,
+            generic: null,
+            rest: false,
+        ))
     }
     sig := sema.FnSig(
         name: gsig.name,
@@ -287,7 +336,12 @@ make_shared :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32, erased: []c
     for g in tps {
         l := locals.len.to(u32);
         locals.push(tir.LocalDecl(name: "template", ty: raw, mutable: false, span: gsig.span));
-        locals.push(tir.LocalDecl(name: "template_text", ty: s.tys.string_ty(), mutable: false, span: gsig.span));
+        locals.push(tir.LocalDecl(
+            name: "template_text",
+            ty: s.tys.string_ty(),
+            mutable: false,
+            span: gsig.span,
+        ));
         hidden.push((param: g, table: l, text: l + 1));
         ps.push(l);
         ps.push(l + 1)
@@ -301,7 +355,14 @@ make_shared :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32, erased: []c
     }
     s.soa_span = old_soa;
     s.mono_depth = outer;
-    s.set_inst_def(id, tir.FnDef(kind: def.kind, params: ps.items, locals: locals.items, body: body, parent: def.parent, nested: def.nested));
+    s.set_inst_def(id, tir.FnDef(
+        kind: def.kind,
+        params: ps.items,
+        locals: locals.items,
+        body: body,
+        parent: def.parent,
+        nested: def.nested,
+    ));
     for l in locals {
         if not s.type_size_ok(l.ty, req.span) { break }
     }

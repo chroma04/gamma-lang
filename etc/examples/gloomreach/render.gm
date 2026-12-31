@@ -6,8 +6,10 @@ math :: import "std/math"
 W: u32 : 320
 H: u32 : 200
 VIEW_H: u32 : 168
+
 /// Half the width of the camera plane one unit ahead: a field of view of about 67 degrees.
 PLANE: f64 : 0.66
+
 FAR: f64 : 40.0
 
 Assets :: struct {
@@ -74,9 +76,19 @@ texel_at :: fn(img: ^const Image, u: f64, v: f64) -> u32 {
 render :: fn(g: ^const Game, a: ^const Assets, f: ^Frame) {
     p := g.player;
     bob := math.sin(p.bob) * 0.025;
-    v := View(x: p.x, y: p.y, eye: p.z + p.view_z + bob, dir_x: math.cos(p.angle), dir_y: math.sin(p.angle),
-        plane_x: -math.sin(p.angle) * PLANE, plane_y: math.cos(p.angle) * PLANE, horizon: f64(VIEW_H) * 0.5,
-        proj: f64(W) * 0.5 / PLANE, angle: p.angle, time: g.time);
+    v := View(
+        x: p.x,
+        y: p.y,
+        eye: p.z + p.view_z + bob,
+        dir_x: math.cos(p.angle),
+        dir_y: math.sin(p.angle),
+        plane_x: -math.sin(p.angle) * PLANE,
+        plane_y: math.cos(p.angle) * PLANE,
+        horizon: f64(VIEW_H) * 0.5,
+        proj: f64(W) * 0.5 / PLANE,
+        angle: p.angle,
+        time: g.time,
+    );
     for x in 0..W => draw_column(g, a, f, &v, x);
     draw_sprites(g, a, f, &v);
     draw_weapon(g, a, f);
@@ -136,10 +148,22 @@ draw_column :: fn(g: ^const Game, a: ^const Assets, f: ^Frame, v: ^const View, x
         u := if vertical => frac(v.y + rdy * d) else frac(v.x + rdx * d);
         flip := if vertical => rdx < 0.0 else rdy > 0.0;
         tu := if flip => 1.0 - u else u;
-        shade_k := fog(if next.solid is 0 => next.light else cur.light, d) * (if vertical => 1.0 else 0.82);
+        shade_k := fog(if next.solid is 0 => next.light else cur.light, d)
+            * (if vertical => 1.0 else 0.82);
         if next.closed() {
             // A wall (or a shut door) fills the rest of the gap.
-            side(f, a, v, next, x, row(y_ceil).max(top), row(y_floor).min(bottom + 1), d, tu, shade_k);
+            side(
+                f,
+                a,
+                v,
+                next,
+                x,
+                row(y_ceil).max(top),
+                row(y_floor).min(bottom + 1),
+                d,
+                tu,
+                shade_k,
+            );
             break
         }
         if next.ceil < cur.ceil and not (next.sky is not 0 and cur.sky is not 0) {
@@ -163,7 +187,18 @@ row :: fn(y: f64) -> i64 => y.max(-100000.0).min(100000.0).ceil(i64)
 
 /// A strip of the side of cell `c`. A door's panel hangs from its ceiling, which rises as it
 /// opens; above the panel is a metal lintel.
-side :: fn(f: ^Frame, a: ^const Assets, v: ^const View, c: ^const Cell, x: u32, y0: i64, y1: i64, d: f64, u: f64, k: f64) {
+side :: fn(
+    f: ^Frame,
+    a: ^const Assets,
+    v: ^const View,
+    c: ^const Cell,
+    x: u32,
+    y0: i64,
+    y1: i64,
+    d: f64,
+    u: f64,
+    k: f64,
+) {
     if c.door is 0 {
         wall(f, &a.tex[c.wall], v, x, y0, y1, d, u, k, 0.0, 1.0);
         return
@@ -175,7 +210,19 @@ side :: fn(f: ^Frame, a: ^const Assets, v: ^const View, c: ^const Cell, x: u32, 
 
 /// A wall strip from row `y0` up to (not including) `y1`, at distance `d`; `u` is the
 /// position across the texture. The texture repeats every `span` units of height from `z0`.
-wall :: fn(f: ^Frame, tex: ^const Image, v: ^const View, x: u32, y0: i64, y1: i64, d: f64, u: f64, k: f64, z0: f64, span: f64) {
+wall :: fn(
+    f: ^Frame,
+    tex: ^const Image,
+    v: ^const View,
+    x: u32,
+    y0: i64,
+    y1: i64,
+    d: f64,
+    u: f64,
+    k: f64,
+    z0: f64,
+    span: f64,
+) {
     if y0 >= y1 { return }
     tx := ((u * 64.0).floor(i64) & 63).to(u32);
     for y in y0..y1 {
@@ -190,11 +237,25 @@ wall :: fn(f: ^Frame, tex: ^const Image, v: ^const View, x: u32, y0: i64, y1: i6
 }
 
 /// One pixel of a floor (or, with `up`, a ceiling or the sky).
-flat :: fn(f: ^Frame, a: ^const Assets, v: ^const View, c: ^const Cell, x: u32, y: i64, rdx: f64, rdy: f64, up: bool, sky_x: u32) {
+flat :: fn(
+    f: ^Frame,
+    a: ^const Assets,
+    v: ^const View,
+    c: ^const Cell,
+    x: u32,
+    y: i64,
+    rdx: f64,
+    rdy: f64,
+    up: bool,
+    sky_x: u32,
+) {
     i := usize(y.to(u32) * W + x);
     dy := y.to(f64) + 0.5 - v.horizon;
     if up and c.sky is not 0 {
-        sy := (y.to(f64) / v.horizon * f64(SKY_H - 1) * 0.9).max(0.0).min(f64(SKY_H - 1)).floor(u32);
+        sy := (y.to(f64) / v.horizon * f64(SKY_H - 1) * 0.9)
+            .max(0.0)
+            .min(f64(SKY_H - 1))
+            .floor(u32);
         f.px[i] = a.sky.px[sy * SKY_W + sky_x];
         f.depth[i] = 1.0e9;
         return
@@ -242,11 +303,23 @@ draw_sprites :: fn(g: ^const Game, a: ^const Assets, f: ^Frame, v: ^const View) 
     for m in g.mobs {
         if m.state is GONE { continue }
         b := breed(m.kind);
-        pose: usize = if m.kind is T_BARREL => 0 else if m.state is DEAD => 3 else if m.state is WINDUP => 2
-            else if (m.stride * 4.0).floor(i64) % 2 is 0 => 0 else 1;
+        pose: usize =
+            if m.kind is T_BARREL => 0
+            else if m.state is DEAD => 3
+            else if m.state is WINDUP => 2
+            else if (m.stride * 4.0).floor(i64) % 2 is 0 => 0
+            else 1;
         size := if m.kind is T_BRUTE => 1.25 else if m.kind is T_BARREL => 0.9 else 1.0;
-        add(Billboard(x: m.x, y: m.y, z: m.z, size: size, image: b.sprite + pose, light: g.level.cell_at(m.x, m.y).light,
-            look: if m.hurt > 0.0 => 1 else 0, depth: 0.0))
+        add(Billboard(
+            x: m.x,
+            y: m.y,
+            z: m.z,
+            size: size,
+            image: b.sprite + pose,
+            light: g.level.cell_at(m.x, m.y).light,
+            look: if m.hurt > 0.0 => 1 else 0,
+            depth: 0.0,
+        ))
     }
     for it in g.items {
         if it.taken { continue }
@@ -260,15 +333,40 @@ draw_sprites :: fn(g: ^const Game, a: ^const Assets, f: ^Frame, v: ^const View) 
             _ => SPR_PILLAR,
         };
         size := if it.kind is T_LAMP => 1.3 else if it.kind is T_PILLAR => 1.5 else 0.7;
-        add(Billboard(x: it.x, y: it.y, z: it.z, size: size, image: img, light: g.level.cell_at(it.x, it.y).light,
-            look: if it.kind is T_LAMP => 2 else 0, depth: 0.0))
+        add(Billboard(
+            x: it.x,
+            y: it.y,
+            z: it.z,
+            size: size,
+            image: img,
+            light: g.level.cell_at(it.x, it.y).light,
+            look: if it.kind is T_LAMP => 2 else 0,
+            depth: 0.0,
+        ))
     }
     for s in g.shots {
-        add(Billboard(x: s.x, y: s.y, z: s.z - 0.15, size: 0.3, image: SPR_BOLT, light: 1.0, look: 2, depth: 0.0))
+        add(Billboard(
+            x: s.x,
+            y: s.y,
+            z: s.z - 0.15,
+            size: 0.3,
+            image: SPR_BOLT,
+            light: 1.0,
+            look: 2,
+            depth: 0.0,
+        ))
     }
     for p in g.puffs {
-        add(Billboard(x: p.x, y: p.y, z: p.z - p.size * 0.5, size: p.size * (1.0 + p.age * 3.0), image: SPR_SPARK,
-            light: 1.0, look: 2, depth: 0.0))
+        add(Billboard(
+            x: p.x,
+            y: p.y,
+            z: p.z - p.size * 0.5,
+            size: p.size * (1.0 + p.age * 3.0),
+            image: SPR_SPARK,
+            light: 1.0,
+            look: 2,
+            depth: 0.0,
+        ))
     }
     inv := 1.0 / (v.plane_x * v.dir_y - v.dir_x * v.plane_y);
     for i in 0..n {
@@ -314,7 +412,8 @@ draw_weapon :: fn(g: ^const Game, a: ^const Assets, f: ^Frame) {
     img := &a.weapons[which];
     scale: u32 = 2;
     sway := (math.sin(p.bob * 0.5) * 6.0).round(i64);
-    lift := (math.cos(p.bob) * 3.0).abs().round(i64) + (if p.cooldown > 0.0 and p.flash <= 0.0 => 4 else 0);
+    lift := (math.cos(p.bob) * 3.0).abs().round(i64)
+        + (if p.cooldown > 0.0 and p.flash <= 0.0 => 4 else 0);
     x0 := i64(W / 2) - i64(WEAPON_W * scale / 2) + sway;
     y0 := i64(VIEW_H) - i64(WEAPON_H * scale) + 6 + lift;
     light := fog(g.level.cell_at(p.x, p.y).light, 1.0).max(0.5);
@@ -361,7 +460,8 @@ draw_status :: fn(g: ^const Game, f: ^Frame) {
         draw_text(f, x, row_y - 2, name, 0xff9aa0aa, 1);
         draw_text(f, x, row_y + 6, number(buf[..], value), color, 2)
     };
-    health_color: u32 = if p.health > 50 => 0xffe8e8e8 else if p.health > 25 => 0xffffc040 else 0xffff4040;
+    health_color: u32 =
+        if p.health > 50 => 0xffe8e8e8 else if p.health > 25 => 0xffffc040 else 0xffff4040;
     label(8, "HEALTH", p.health.max(0), health_color);
     label(72, "ARMOR", p.armor, 0xff70d070);
     ammo := if p.weapon is 2 => p.shells else p.cells;
@@ -369,7 +469,14 @@ draw_status :: fn(g: ^const Game, f: ^Frame) {
     label(194, "KILLS", g.kills.to(i32), 0xffe8e8e8);
     draw_text(f, 250, row_y - 2, if p.weapon is 2 => "SCATTER" else "PULSE", 0xff9aa0aa, 1);
     draw_text(f, 250, row_y + 8, "1", if p.weapon is 1 => 0xffffe060 else 0xff606670, 2);
-    draw_text(f, 262, row_y + 8, "2", if not p.has_scatter => 0xff40444c else if p.weapon is 2 => 0xffffe060 else 0xff606670, 2);
+    draw_text(
+        f,
+        262,
+        row_y + 8,
+        "2",
+        if not p.has_scatter => 0xff40444c else if p.weapon is 2 => 0xffffe060 else 0xff606670,
+        2,
+    );
     // A small crosshair.
     cx := W / 2;
     cy := VIEW_H / 2;
@@ -455,13 +562,15 @@ draw_automap :: fn(g: ^const Game, f: ^Frame) {
                 if not open { continue }
                 if c.exit is not 0 => 0xff40ff40 else 0xffb0b0b0
             } else if c.door is not 0 => 0xffe0c040
-                else if c.acid is not 0 => 0xff207020
-                else continue;
+            else if c.acid is not 0 => 0xff207020
+            else continue;
             for dy in 0..cell_px {
                 for dx in 0..cell_px {
                     sx := ox + i64(cx * cell_px + dx);
                     sy := oy + i64(cy * cell_px + dy);
-                    if sx >= 0 and sy >= 0 and sx < i64(W) and sy < i64(VIEW_H) { f.px[sy.to(u32) * W + sx.to(u32)] = color }
+                    if sx >= 0 and sy >= 0 and sx < i64(W) and sy < i64(VIEW_H) {
+                        f.px[sy.to(u32) * W + sx.to(u32)] = color
+                    }
                 }
             }
         }

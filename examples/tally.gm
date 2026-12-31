@@ -52,7 +52,10 @@ handler log.Log for ^Stamped needs Err + Clock {
             .Warn => "WARN ",
             .Error => "ERROR",
         };
-        eprint("{}  +{:.1}ms  {}  ", time.format_rfc3339(now, buf[..]), millis(Clock.now().since(self.start)), name);
+        eprint(
+            "{}  +{:.1}ms  {}  ",
+            time.format_rfc3339(now, buf[..]), millis(Clock.now().since(self.start)), name,
+        );
         return true
     }
     write(self, bytes) => Err.write(bytes),
@@ -75,7 +78,8 @@ Tally :: struct {
     unreadable: u64 = 0,
 }
 
-new_tally :: fn() -> Tally needs Alloc => Tally(by_ext: hm.hash_map(string, Count), names: list([]u8), total: Count())
+new_tally :: fn() -> Tally needs Alloc =>
+    Tally(by_ext: hm.hash_map(string, Count), names: list([]u8), total: Count())
 
 deinit :: fn(t: ^Tally) needs Alloc {
     for n in t.names { free(n) }
@@ -136,7 +140,12 @@ scan :: fn(t: ^Tally, dir: string) needs Fs + Alloc + Clock + log.Log {
         };
         if e.kind is .File { add_file(t, e.path) }
     }
-    log.info("scanned {}: {} files in {:.1}ms", dir, t.total.files - before, millis(Clock.now().since(start)))
+    log.info(
+        "scanned {}: {} files in {:.1}ms",
+        dir,
+        t.total.files - before,
+        millis(Clock.now().since(start)),
+    )
 }
 
 /// Prints the table of `t`, most lines first (ties by extension).
@@ -148,7 +157,13 @@ print_table :: fn(t: ^const Tally) needs Out + Alloc {
     print("{:<10} {:>6} {:>8} {:>10}\n", "extension", "files", "lines", "bytes");
     for e in exts {
         c := t.by_ext.get(e)?;
-        print("{:<10} {:>6} {:>8} {:>10}\n", if e.len is 0 => "(none)" else e, c.files, c.lines, c.bytes)
+        print(
+            "{:<10} {:>6} {:>8} {:>10}\n",
+            if e.len is 0 => "(none)" else e,
+            c.files,
+            c.lines,
+            c.bytes,
+        )
     }
     print("{:<10} {:>6} {:>8} {:>10}\n", "total", t.total.files, t.total.lines, t.total.bytes)
 }
@@ -225,7 +240,10 @@ test "the log has the time, the elapsed time and the level" {
     stamp := time.format_rfc3339(time.from_unix(Clock.wall()), buf[..]);
     expected := list(u8);
     defer expected.deinit();
-    expected.write("{0}  +5.0ms  INFO   scanning logs\n{0}  +5.0ms  WARN   skipped logs/b.bin: not text\n{0}  +5.0ms  INFO   scanned logs: 1 files in 0.0ms\n", stamp);
+    expected.write(
+        "{0}  +5.0ms  INFO   scanning logs\n{0}  +5.0ms  WARN   skipped logs/b.bin: not text\n{0}  +5.0ms  INFO   scanned logs: 1 files in 0.0ms\n",
+        stamp,
+    );
     expect_eq(string(lines.items), string(expected.items))
 }
 

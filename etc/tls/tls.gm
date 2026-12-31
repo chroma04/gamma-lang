@@ -5,7 +5,7 @@
 //! net :: import "std/net"
 //!
 //! fetch :: fn() -> tls.Error!() needs Alloc + Net + Sys + Out {
-//!     cfg := try tls.client();                    // trusts the system's certificates
+//!     cfg := try tls.client(); // trusts the system's certificates
 //!     defer cfg.deinit();
 //!     conn := try tls.connect(&cfg, "example.com", 443);
 //!     defer conn.close();
@@ -16,7 +16,7 @@
 //!     return
 //! }
 //!
-//! main :: fn() {}                                 // `fetch` is checked, not run
+//! main :: fn() {} // `fetch` is checked, not run
 //! ```
 //!
 //! The library moves bytes between OpenSSL and the socket itself, through the `Net`
@@ -47,7 +47,14 @@ ssl :: foreign "ssl" {
     SSL_CTX_ctrl :: fn(ctx: rawptr, cmd: c.c_int, larg: c.c_long, parg: ?rawptr) -> c.c_long
     SSL_CTX_set_alpn_protos :: fn(ctx: rawptr, protos: [^]const u8, len: c.c_uint) -> c.c_int
     SSL_CTX_set_alpn_select_cb :: fn(ctx: rawptr, cb: AlpnSelect, arg: rawptr)
-    SSL_select_next_proto :: fn(out: ^?[^]const u8, outlen: ^u8, server: [^]const u8, server_len: c.c_uint, client: [^]const u8, client_len: c.c_uint) -> c.c_int
+    SSL_select_next_proto :: fn(
+        out: ^?[^]const u8,
+        outlen: ^u8,
+        server: [^]const u8,
+        server_len: c.c_uint,
+        client: [^]const u8,
+        client_len: c.c_uint,
+    ) -> c.c_int
     SSL_new :: fn(ctx: rawptr) -> ?rawptr
     SSL_free :: fn(s: rawptr)
     SSL_set_connect_state :: fn(s: rawptr)
@@ -91,6 +98,7 @@ crypto :: foreign "crypto" {
 
 // SSL_get_error results matched below: 2 WANT_READ, 3 WANT_WRITE, 6 ZERO_RETURN.
 SSL_VERIFY_NONE: c.c_int : 0
+
 SSL_VERIFY_PEER: c.c_int : 1
 SSL_CTRL_SET_TLSEXT_HOSTNAME: c.c_int : 55
 BIO_CTRL_INFO: c.c_int : 3
@@ -177,11 +185,11 @@ pub Config :: struct {
     ctx: rawptr,
     server: bool,
     verify: bool,
-    alpn: ?^AlpnList,      // a server's protocols, for the selection callback
+    alpn: ?^AlpnList, // a server's protocols, for the selection callback
 }
 
 AlpnList :: struct {
-    wire: []u8,            // length-prefixed names
+    wire: []u8, // length-prefixed names
 }
 
 new_ctx :: fn(server: bool) -> Error!Config needs Sys {
@@ -245,7 +253,7 @@ pub insecure_skip_verify :: fn(cfg: ^Config) needs Sys {
 /// (mutual TLS).
 pub require_client_cert :: fn(cfg: ^Config) needs Sys {
     cfg.verify = true;
-    ssl.SSL_CTX_set_verify(cfg.ctx, SSL_VERIFY_PEER | 2, null)    // SSL_VERIFY_FAIL_IF_NO_PEER_CERT
+    ssl.SSL_CTX_set_verify(cfg.ctx, SSL_VERIFY_PEER | 2, null) // SSL_VERIFY_FAIL_IF_NO_PEER_CERT
 }
 
 /// Adds every certificate in `pem` to the trusted ones.
@@ -260,7 +268,7 @@ pub trust_pem :: fn(cfg: ^const Config, pem: string) -> Error!() needs Sys {
         if rc is not 1 { return !last_ssl_error() }
         count += 1
     }
-    crypto.ERR_clear_error();                          // the read past the last one
+    crypto.ERR_clear_error(); // the read past the last one
     if count is 0 { return !.BadPem }
 }
 
@@ -268,11 +276,17 @@ pub trust_pem :: fn(cfg: ^const Config, pem: string) -> Error!() needs Sys {
 pub trust_file :: fn(cfg: ^const Config, path: string) -> Error!() needs Sys + Alloc {
     z := ffi.cstr(path);
     defer z.deinit();
-    if ssl.SSL_CTX_load_verify_locations(cfg.ctx, z.ptr(), null) is not 1 { return !last_ssl_error() }
+    if ssl.SSL_CTX_load_verify_locations(cfg.ctx, z.ptr(), null) is not 1 {
+        return !last_ssl_error()
+    }
 }
 
 /// Sets the certificate chain and private key the configuration presents.
-pub use_identity :: fn(cfg: ^const Config, cert_pem: string, key_pem: string) -> Error!() needs Sys {
+pub use_identity :: fn(
+    cfg: ^const Config,
+    cert_pem: string,
+    key_pem: string,
+) -> Error!() needs Sys {
     cb := try mem_bio(cert_pem);
     defer _ = crypto.BIO_free(cb);
     leaf := crypto.PEM_read_bio_X509(cb, null, null, null) or return !.BadPem;
@@ -317,16 +331,39 @@ pub set_alpn :: fn(cfg: ^Config, protocols: []const string) -> Error!() needs Sy
         return
     }
     // Unlike the rest of OpenSSL, this returns 0 on success.
-    if ssl.SSL_CTX_set_alpn_protos(cfg.ctx, wire.ptr, wire.len.to(c.c_uint)) is not 0 { return !last_ssl_error() }
+    if ssl.SSL_CTX_set_alpn_protos(cfg.ctx, wire.ptr, wire.len.to(c.c_uint)) is not 0 {
+        return !last_ssl_error()
+    }
 }
 
-AlpnSelect :: ^fn(s: rawptr, out: ^?[^]const u8, outlen: ^u8, offered: [^]const u8, offered_len: c.c_uint, arg: rawptr) -> c.c_int needs Sys
+AlpnSelect :: ^fn(
+    s: rawptr,
+    out: ^?[^]const u8,
+    outlen: ^u8,
+    offered: [^]const u8,
+    offered_len: c.c_uint,
+    arg: rawptr,
+) -> c.c_int needs Sys
 
 // The server's ALPN choice; `arg` is the configuration's `AlpnList`.
-select_alpn :: fn(s: rawptr, out: ^?[^]const u8, outlen: ^u8, offered: [^]const u8, offered_len: c.c_uint, arg: rawptr) -> c.c_int needs Sys {
+select_alpn :: fn(
+    s: rawptr,
+    out: ^?[^]const u8,
+    outlen: ^u8,
+    offered: [^]const u8,
+    offered_len: c.c_uint,
+    arg: rawptr,
+) -> c.c_int needs Sys {
     mine := arg.cast(^const AlpnList);
-    rc := ssl.SSL_select_next_proto(out, outlen, mine.wire.ptr, mine.wire.len.to(c.c_uint), offered, offered_len);
-    if rc is 1 => 0 else 3                              // SSL_TLSEXT_ERR_OK, SSL_TLSEXT_ERR_NOACK
+    rc := ssl.SSL_select_next_proto(
+        out,
+        outlen,
+        mine.wire.ptr,
+        mine.wire.len.to(c.c_uint),
+        offered,
+        offered_len,
+    );
+    if rc is 1 => 0 else 3 // SSL_TLSEXT_ERR_OK, SSL_TLSEXT_ERR_NOACK
 }
 
 mem_bio :: fn(text: string) -> Error!rawptr needs Sys {
@@ -341,8 +378,8 @@ mem_bio :: fn(text: string) -> Error!rawptr needs Sys {
 /// A TLS connection over a socket. Close it with `close`, which also closes the socket.
 pub Conn :: struct {
     ssl: rawptr,
-    rbio: rawptr,          // bytes received from the peer, for OpenSSL to read
-    wbio: rawptr,          // bytes OpenSSL wrote, to send to the peer
+    rbio: rawptr, // bytes received from the peer, for OpenSSL to read
+    wbio: rawptr, // bytes OpenSSL wrote, to send to the peer
     /// The socket underneath.
     pub socket: net.Socket,
     ready: bool,
@@ -353,7 +390,11 @@ pub Conn :: struct {
 /// SNI and to check the certificate). The handshake happens on the first `read` or `write`,
 /// or when you call `handshake`. With an empty `host` no name is checked: any certificate
 /// from a trusted authority is accepted.
-pub client_over :: fn(cfg: ^const Config, s: net.Socket, host: string) -> Error!Conn needs Sys + Alloc {
+pub client_over :: fn(
+    cfg: ^const Config,
+    s: net.Socket,
+    host: string,
+) -> Error!Conn needs Sys + Alloc {
     conn := try new_conn(cfg, s);
     errdefer conn.release();
     ssl.SSL_set_connect_state(conn.ssl);
@@ -361,7 +402,9 @@ pub client_over :: fn(cfg: ^const Config, s: net.Socket, host: string) -> Error!
         z := ffi.cstr(host);
         defer z.deinit();
         // SNI is for names; a numeric address is only checked against the certificate.
-        if not looks_numeric(host) { _ = ssl.SSL_ctrl(conn.ssl, SSL_CTRL_SET_TLSEXT_HOSTNAME, 0, z.ptr()) }
+        if not looks_numeric(host) {
+            _ = ssl.SSL_ctrl(conn.ssl, SSL_CTRL_SET_TLSEXT_HOSTNAME, 0, z.ptr())
+        }
         if cfg.verify and ssl.SSL_set1_host(conn.ssl, z.ptr()) is not 1 { return !last_ssl_error() }
     }
     conn
@@ -387,12 +430,16 @@ new_conn :: fn(cfg: ^const Config, s: net.Socket) -> Error!Conn needs Sys {
         ssl.SSL_free(h);
         return !.OutOfMemory
     };
-    ssl.SSL_set_bio(h, r, w);                           // the SSL object owns both now
+    ssl.SSL_set_bio(h, r, w); // the SSL object owns both now
     Conn(ssl: h, rbio: r, wbio: w, socket: s, ready: false, eof: false)
 }
 
 /// Connects to `host` on `port` and starts TLS as a client, finishing the handshake.
-pub connect :: fn(cfg: ^const Config, host: string, port: u16) -> Error!Conn needs Net + Sys + Alloc {
+pub connect :: fn(
+    cfg: ^const Config,
+    host: string,
+    port: u16,
+) -> Error!Conn needs Net + Sys + Alloc {
     s := Net.connect(host, port) or e => return !.Io(e);
     conn := try cfg.client_owning(s, host);
     errdefer conn.close();
@@ -401,7 +448,11 @@ pub connect :: fn(cfg: ^const Config, host: string, port: u16) -> Error!Conn nee
 }
 
 // `client_over`, closing the socket if it fails.
-client_owning :: fn(cfg: ^const Config, s: net.Socket, host: string) -> Error!Conn needs Net + Sys + Alloc {
+client_owning :: fn(
+    cfg: ^const Config,
+    s: net.Socket,
+    host: string,
+) -> Error!Conn needs Net + Sys + Alloc {
     errdefer Net.close(s);
     conn := try cfg.client_over(s, host);
     conn
@@ -495,10 +546,10 @@ pub read :: fn(conn: ^Conn, buf: []u8) -> Error!usize needs Net + Sys {
         if n > 0 { return usize(n.to(u32)) }
         match ssl.SSL_get_error(conn.ssl, n) {
             2 => {
-                try conn.flush_some();                    // e.g. a key update reply
+                try conn.flush_some(); // e.g. a key update reply
                 if not try conn.fill() {
                     conn.eof = true;
-                    return 0                              // closed without close_notify
+                    return 0 // closed without close_notify
                 }
             }
             3 => try conn.flush_some(),
@@ -576,7 +627,8 @@ pub alpn :: fn(conn: ^const Conn) -> string needs Sys {
 }
 
 /// The server name the client asked for (SNI), on a server connection; `""` if none.
-pub server_name :: fn(conn: ^const Conn) -> string needs Sys => ffi.view_or_null(ssl.SSL_get_servername(conn.ssl, 0)) or ""
+pub server_name :: fn(conn: ^const Conn) -> string needs Sys =>
+    ffi.view_or_null(ssl.SSL_get_servername(conn.ssl, 0)) or ""
 
 /// Sends the TLS close notification (if the handshake finished), closes the socket and
 /// releases the connection.
@@ -611,7 +663,8 @@ pub TlsNet :: struct {
 }
 
 /// A `Net` handler speaking TLS with the configuration `cfg`.
-pub over :: fn(cfg: ^const Config) -> TlsNet needs Alloc => TlsNet(cfg: cfg, conns: list(Conn), last_error: null)
+pub over :: fn(cfg: ^const Config) -> TlsNet needs Alloc =>
+    TlsNet(cfg: cfg, conns: list(Conn), last_error: null)
 
 /// Closes every connection still open and releases the handler.
 #invalidates(t)
@@ -649,7 +702,7 @@ io_error :: fn(t: ^TlsNet, e: Error) -> IoError {
 
 handler Net for ^TlsNet needs Net + Sys + Alloc {
     connect(self, host, port) => {
-        self.conns.reserve(1);                  // so that the connection cannot be lost
+        self.conns.reserve(1); // so that the connection cannot be lost
         conn := self.cfg.connect(host, port) or e => return !self.io_error(e);
         self.conns.push(conn);
         return conn.socket

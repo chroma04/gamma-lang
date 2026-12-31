@@ -62,7 +62,9 @@ views_end :: fn(fg: ^FnGen, outer: List(u8)) needs Alloc {
     fg.out = outer;
     if views.keys.len > 0 {
         decls := list(u8);
-        for k in 0..views.keys.len { decls.write("{}gm_vw{}_{} = {{0}}", if k is 0 => "" else ", ", views.id, k) }
+        for k in 0..views.keys.len {
+            decls.write("{}gm_vw{}_{} = {{0}}", if k is 0 => "" else ", ", views.id, k)
+        }
         fg.temp_bytes += u64(views.keys.len) * 40;
         fg.linef("gm_safe_view {};", decls.items)
     }
@@ -96,7 +98,8 @@ safe_views_forget :: fn(fg: ^FnGen) needs Alloc {
 
 /// Where the value of temporary `t` comes from, which `lc_safe_place` turns into the name of
 /// the object it points to.
-lc_origin :: fn(c: ^const LirC, t: u32) -> string needs Alloc => if c.origins[t].len > 0 => c.origins[t] else str.format("t{}", t)
+lc_origin :: fn(c: ^const LirC, t: u32) -> string needs Alloc =>
+    if c.origins[t].len > 0 => c.origins[t] else str.format("t{}", t)
 
 /// The name of the object that the pointer in temporary `t` points to.
 lc_target_key :: fn(c: ^const LirC, t: u32) -> string needs Alloc {
@@ -128,7 +131,8 @@ lc_place_key :: fn(c: ^const LirC, p: ^const lir.Place) -> string needs Alloc {
 /// taken or passed on from another.
 lc_set_origin :: fn(c: ^LirC, i: ^const lir.Inst) needs sema.Load {
     match i.op {
-        .Move(d, .Temp(t)) => .Coerce(d, _, .Temp(t)) => .Bin(d, _, .Temp(t), _) => .MakeSlice(d, .Temp(t), _, _, _, _) => { c.origins[d] = c.lc_origin(t) }
+        .Move(d, .Temp(t)) => .Coerce(d, _, .Temp(t)) => .Bin(d, _, .Temp(t), _) =>
+            .MakeSlice(d, .Temp(t), _, _, _, _) => { c.origins[d] = c.lc_origin(t) }
         .Builtin(dst, _, args) => {
             d := dst or return;
             if args.len is 0 { return }

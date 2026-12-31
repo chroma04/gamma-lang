@@ -10,16 +10,14 @@
 //!     c.update("1234");
 //!     c.update("56789");
 //!     expect_eq(c.final(), 0xcbf43926);
-//!     expect_eq(crc32.checksum("123456789"), 0xcbf43926)     // the same in one call
+//!     expect_eq(crc32.checksum("123456789"), 0xcbf43926) // the same in one call
 //! }
 //! ```
 //!
 //! A checksum detects accidental changes; it says nothing about deliberate ones.
 
 /// The running state of a checksum over the bytes given to `update` so far.
-pub Crc32 :: struct {
-    state: u32,
-}
+pub Crc32 :: struct { state: u32 }
 
 // `TABLES[k][b]` is the checksum of byte `b` followed by `k` zero bytes, computed when the
 // program is compiled.
@@ -29,9 +27,7 @@ build_tables :: fn() -> [8][256]u32 {
     t: [8][256]u32 = ---;
     for n in 0..256 {
         c: u32 = n.wrap(u32);
-        for _ in 0..8 {
-            c = if c & 1 is 1 => 0xEDB88320 ~ (c >> 1) else c >> 1
-        }
+        for _ in 0..8 { c = if c & 1 is 1 => 0xEDB88320 ~ (c >> 1) else c >> 1 }
         t[0][n] = c
     }
     for k in 1..8 {
@@ -42,7 +38,8 @@ build_tables :: fn() -> [8][256]u32 {
 
 // The state `s` after one more byte.
 #inline
-add_byte :: fn(table: ^const [256]u32, s: u32, b: u8) -> u32 => table[((s ~ u32(b)) & 255).wrap(usize)] ~ (s >> 8)
+add_byte :: fn(table: ^const [256]u32, s: u32, b: u8) -> u32 =>
+    table[((s ~ u32(b)) & 255).wrap(usize)] ~ (s >> 8)
 
 /// A state for the empty input.
 pub init :: fn() -> Crc32 => Crc32(state: 0xFFFFFFFF)
@@ -64,9 +61,14 @@ pub update :: fn(c: ^Crc32, data: []const u8) {
     // part comes from a table of its own.
     while rest.len >= 8 {
         w := s ~ (u32(rest[0]) | u32(rest[1]) << 8 | u32(rest[2]) << 16 | u32(rest[3]) << 24);
-        s = TABLES[7][(w & 255).wrap(usize)] ~ TABLES[6][(w >> 8 & 255).wrap(usize)]
-            ~ TABLES[5][(w >> 16 & 255).wrap(usize)] ~ TABLES[4][(w >> 24).wrap(usize)]
-            ~ TABLES[3][rest[4]] ~ TABLES[2][rest[5]] ~ TABLES[1][rest[6]] ~ TABLES[0][rest[7]];
+        s = TABLES[7][(w & 255).wrap(usize)]
+            ~ TABLES[6][(w >> 8 & 255).wrap(usize)]
+            ~ TABLES[5][(w >> 16 & 255).wrap(usize)]
+            ~ TABLES[4][(w >> 24).wrap(usize)]
+            ~ TABLES[3][rest[4]]
+            ~ TABLES[2][rest[5]]
+            ~ TABLES[1][rest[6]]
+            ~ TABLES[0][rest[7]];
         rest = rest[8..]
     }
     for b in rest { s = add_byte(&TABLES[0], s, b) }

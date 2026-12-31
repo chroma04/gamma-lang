@@ -43,6 +43,7 @@ This guide is for experienced programmers, especially C programmers, who want to
 - `...` inside a code block stands for elided code and is not Gamma syntax.
 - Section references such as "§10.6" refer to the [specification](../../gamma-spec.md). The [design documents](../design/README.md) explain the design reasoning in more depth.
 - [Editor support](../editors.md) describes syntax highlighting and the language server for common editors.
+- [`gamma fmt`](../fmt.md) describes the layout it gives code, and how to keep a table in rows.
 - [`gamma lint`](../lint.md) lists the lint rules and how to configure them.
 - Boxes titled **Common mistake** describe C habits that Gamma turns into compile errors.
 - Where an example needs a helper that the language does not define (for instance a queue type for a scheduler), the text says so and calls it "a function you would write" or similar. The core library is exactly what [§21](../../gamma-spec.md#21-the-core-library) defines. The earlier chapters mention a few `std` modules where they help, and [chapter 16](16-standard-library.md) tours them all.
@@ -57,16 +58,14 @@ Shape :: enum {
 }
 
 area :: fn(s: Shape) -> f32 => match s {
-    .Circle(r)  => 3.14159 * r * r,
+    .Circle(r) => 3.14159 * r * r,
     .Rect(w, h) => w * h,
-    .Empty      => 0,
+    .Empty => 0,
 }
 
 main :: fn() needs Out {
     shapes := [_]Shape(.Circle(1.0), .Rect(w: 2, h: 3), .Empty);
-    for s in shapes {
-        print("{} has area {}\n", s, area(s))
-    }
+    for s in shapes { print("{} has area {}\n", s, area(s)) }
 }
 ```
 

@@ -56,24 +56,34 @@ DvAnchor :: struct {
 
 /// The storage of local `l`.
 dv_local :: fn(l: u32) -> DvAnchor => DvAnchor(kind: .Local, id: usize(l))
+
 /// The value produced by the expression at address `site` (plus a component index).
 dv_token :: fn(site: usize) -> DvAnchor => DvAnchor(kind: .Token, id: site)
+
 /// The value parameter `l` arrived with.
 dv_param :: fn(l: u32) -> DvAnchor => DvAnchor(kind: .Param, id: usize(l))
+
 /// The value local `l` was declared with, when nothing more is known of it.
 dv_own :: fn(l: u32) -> DvAnchor => DvAnchor(kind: .Own, id: usize(l))
+
 /// The value the expression at address `site` gave a local, when nothing more is known of it.
 dv_own_at :: fn(site: usize) -> DvAnchor => DvAnchor(kind: .Own, id: site)
+
 /// The pointer stored at the place interned as `id` (`DvWalk.owned`).
 dv_stored_id :: fn(id: usize) -> DvAnchor => DvAnchor(kind: .Stored, id: id)
+
 /// Memory from an allocator that the place interned as `id` owns (`DvWalk.owned`).
 dv_region_id :: fn(id: usize) -> DvAnchor => DvAnchor(kind: .Region, id: id)
+
 /// The memory owned at the place interned as `id` (`DvWalk.owned`).
 dv_owned_id :: fn(id: usize) -> DvAnchor => DvAnchor(kind: .Owned, id: id)
+
 /// Whether `a` stands for something that a place owns.
 dv_is_owned :: fn(a: DvAnchor) -> bool => a.kind in (.Stored, .Region, .Owned)
+
 /// The marker of a value that points exactly at the object `a` stands for.
 dv_exact :: fn(a: DvAnchor) -> DvAnchor => DvAnchor(kind: a.kind, id: a.id, exact: true)
+
 dv_is_exact :: fn(a: DvAnchor) -> bool => a.exact
 dv_unexact :: fn(a: DvAnchor) -> DvAnchor => DvAnchor(kind: a.kind, id: a.id, exact: false)
 
@@ -156,12 +166,14 @@ dv_intern :: fn(w: ^DvWalk, root: DvAnchor, path: []const u32) -> usize needs Al
 }
 
 /// The anchors of what is stored and owned at every place at or below `(root, path)`.
-dv_owned_under :: fn(w: ^DvWalk, root: DvAnchor, path: []const u32) -> []const DvAnchor needs Alloc {
+dv_owned_under :: fn(
+    w: ^DvWalk,
+    root: DvAnchor,
+    path: []const u32,
+) -> []const DvAnchor needs Alloc {
     out := list(DvAnchor);
     for i, k in enumerate(w.owned.items) {
-        if k.root is root and k.path.starts_with(path) {
-            dv_push_owned(&out, i)
-        }
+        if k.root is root and k.path.starts_with(path) { dv_push_owned(&out, i) }
     }
     out.items
 }
@@ -204,8 +216,15 @@ dv_replaced :: fn(w: ^DvWalk, loc: DvLoc) -> []const DvAnchor needs Alloc {
     }
     if r? = loc.root and r.kind is .Own { unknown = true }
     for i, k in enumerate(w.owned.items) {
-        under := if r? = loc.root => k.root is r and (k.path.starts_with(loc.path) or loc.path.starts_with(k.path)) else k.root in loc.anchors;
-        if unknown or under or k.root.kind is .Own { dv_push_owned(&out, i) } else if not loc.direct { out.push(dv_owned_id(i)) }
+        under :=
+            if r? = loc.root =>
+                k.root is r and (k.path.starts_with(loc.path) or loc.path.starts_with(k.path))
+            else k.root in loc.anchors;
+        if unknown or under or k.root.kind is .Own {
+            dv_push_owned(&out, i)
+        } else if not loc.direct {
+            out.push(dv_owned_id(i))
+        }
     }
     out.items
 }
@@ -343,7 +362,15 @@ DvScan :: struct {
 
 dv_scan :: fn(s: ^Sema, f: usize, nested: ^const DvNested) -> DvScan needs Alloc {
     def := &s.defs[f];
-    out := DvScan(tracked: make_fill(def.locals.len, false), addressed: make_fill(def.locals.len, false), shared: make_fill(def.locals.len, false), cut: nested.cut.items, kills: false, followed: list(usize), fid: f);
+    out := DvScan(
+        tracked: make_fill(def.locals.len, false),
+        addressed: make_fill(def.locals.len, false),
+        shared: make_fill(def.locals.len, false),
+        cut: nested.cut.items,
+        kills: false,
+        followed: list(usize),
+        fid: f,
+    );
     for i, l in enumerate(def.locals) { out.tracked[i] = dv_ptrish(s, l.ty) }
     if body? = def.body { dv_scan_expr(s, body, &out) }
     // A contract's kill reaches only memory owned somewhere, which a parameter's value on
@@ -418,8 +445,12 @@ dv_scan_expr :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) needs Alloc {
         .Block(b) => for x in b.stmts {
             match x {
                 .Defer(_) => { out.defers = true }
-                .Let(l, v?) => if dv_ptrish(s, s.defs[out.fid].locals[l].ty) { out.followed.push(dv_bare(v).addr()) }
-                .Assign(p, v) => if p.kind is .Local(_) and dv_ptrish(s, p.ty) { out.followed.push(dv_bare(v).addr()) }
+                .Let(l, v?) => if dv_ptrish(s, s.defs[out.fid].locals[l].ty) {
+                    out.followed.push(dv_bare(v).addr())
+                }
+                .Assign(p, v) => if p.kind is .Local(_) and dv_ptrish(s, p.ty) {
+                    out.followed.push(dv_bare(v).addr())
+                }
                 _ => {}
             }
         }
@@ -436,7 +467,9 @@ dv_scan_expr :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) needs Alloc {
             out.addressed[l] = true;
             out.kills = true
         }
-        .Slice(sl) => if s.tys.kind(sl.base.ty) in (.Array(_), .ParamArray(_)) and l? = d_root(s, sl.base) {
+        .Slice(sl) => if s.tys.kind(sl.base.ty) in (.Array(_), .ParamArray(_))
+            and l? = d_root(s, sl.base)
+        {
             out.addressed[l] = true;
             out.kills = true
         }
@@ -479,7 +512,9 @@ dv_scan_arg :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) needs Alloc {
             if l? = s.root_local(p) { out.tracked[l] = false }
             tir.for_each_child(p, fn(c: ^Expr) { dv_scan_expr(s, c, out) })
         }
-        .Slice(sl) => if s.tys.kind(sl.base.ty) in (.Array(_), .ParamArray(_)) and d_root(s, sl.base) is not null {
+        .Slice(sl) => if s.tys.kind(sl.base.ty) in (.Array(_), .ParamArray(_))
+            and d_root(s, sl.base) is not null
+        {
             tir.for_each_child(x, fn(c: ^Expr) { dv_scan_expr(s, c, out) })
         } else {
             dv_scan_expr(s, e, out)
@@ -517,10 +552,14 @@ dv_assigned :: fn(s: ^Sema, e: ^Expr, f: fn(l: u32)) {
 /// Adds to `out[f]` what the body `e` of nested function `j` does to function `f`.
 dv_nested_effects :: fn(s: ^Sema, j: usize, e: ^Expr, out: []DvNested) needs Alloc {
     mark :: fn(p: ^Expr) {
-        if r? = dv_upvar_root(s, p) and a? = dv_ancestor(s, j, r.levels) { out[a].writes.push(r.local) }
+        if r? = dv_upvar_root(s, p) and a? = dv_ancestor(s, j, r.levels) {
+            out[a].writes.push(r.local)
+        }
     };
     exits :: fn(t: tir.Target) {
-        if .Label(levels, label) = t and levels > 0 and a? = dv_ancestor(s, j, levels) { out[a].cut.push(label) }
+        if .Label(levels, label) = t and levels > 0 and a? = dv_ancestor(s, j, levels) {
+            out[a].cut.push(label)
+        }
     };
     stmts :: fn(b: ^tir.Block) {
         for st in b.stmts {
@@ -558,9 +597,7 @@ dv_upvar_root :: fn(s: ^Sema, e: ^Expr) -> ?struct { levels: u32, local: u32 } {
 /// The function `levels` frames out from function `j`.
 dv_ancestor :: fn(s: ^Sema, j: usize, levels: u32) -> ?u32 {
     k := j.to(u32);
-    for _ in 0..levels {
-        k = s.defs[k].parent or return null
-    }
+    for _ in 0..levels { k = s.defs[k].parent or return null }
     k
 }
 
@@ -654,7 +691,13 @@ dv_hold :: fn(st: ^DvState, values: []const []const DvAnchor) needs Alloc {
     facts := list(DvFact);
     facts.reserve(st.facts.len + values.len);
     facts.extend(st.facts);
-    for a in values { facts.push(DvFact(anchors: a, dead: false, why: DvKill(span: source.DUMMY, freed: false, local: 0))) }
+    for a in values {
+        facts.push(DvFact(
+            anchors: a,
+            dead: false,
+            why: DvKill(span: source.DUMMY, freed: false, local: 0),
+        ))
+    }
     st.facts = facts.items
 }
 
@@ -669,7 +712,9 @@ dv_release :: fn(st: ^DvState) -> []const DvAnchor {
 
 /// Whether evaluating `e` can neither replace nor free anything.
 dv_inert :: fn(e: ^Expr) -> bool {
-    if e.kind is .Call(_) or e.kind is .Block(_) or e.kind is .With(_) or e.kind is .Loop(_) { return false }
+    if e.kind is .Call(_) or e.kind is .Block(_) or e.kind is .With(_) or e.kind is .Loop(_) {
+        return false
+    }
     inert := true;
     tir.for_each_child(e, fn(c: ^Expr) { inert = inert and dv_inert(c) });
     inert
@@ -719,7 +764,12 @@ dv_forget :: fn(w: ^DvWalk, st: DvState, anchors: []const DvAnchor) -> DvState n
 }
 
 /// `st` after the storage or values `anchors` stop existing, for the reason `why`.
-dv_kill :: fn(w: ^DvWalk, st: DvState, anchors: []const DvAnchor, why: DvKill) -> DvState needs Alloc {
+dv_kill :: fn(
+    w: ^DvWalk,
+    st: DvState,
+    anchors: []const DvAnchor,
+    why: DvKill,
+) -> DvState needs Alloc {
     if not st.live or anchors.len is 0 { return st }
     if w.may {
         w.dv_note_kills(anchors);

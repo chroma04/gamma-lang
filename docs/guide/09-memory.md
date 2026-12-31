@@ -64,14 +64,14 @@ Point :: struct { x, y: i32 }
 
 heap_demo :: fn() needs Alloc + Out {
     p := new(Point(x: 1, y: 2));
-    defer destroy(p);                   // release on every path out
+    defer destroy(p); // release on every path out
     p.x += 10;
 
-    buf := make(u8, 256);           // uninitialized; fine for plain data
+    buf := make(u8, 256); // uninitialized; fine for plain data
     defer free(buf);
     buf.fill(0);
 
-    print("{} {}\n", p.x, buf.len)    // 11 256
+    print("{} {}\n", p.x, buf.len) // 11 256
 }
 ```
 
@@ -100,7 +100,7 @@ Because `Alloc` is an effect, the caller decides where memory comes from. `Alloc
 
 ```gamma
 make_in :: fn(a: Allocator, n: usize) -> []u8 needs Alloc {
-    with a { make(u8, n) }              // allocated from `a`, whatever the context is
+    with a { make(u8, n) } // allocated from `a`, whatever the context is
 }
 ```
 
@@ -108,12 +108,12 @@ make_in :: fn(a: Allocator, n: usize) -> []u8 needs Alloc {
 
 ```gamma
 scratch_demo :: fn(arena: Allocator) needs Alloc {
-    names := list(string);              // captures the current allocator: the heap
+    names := list(string); // captures the current allocator: the heap
     defer names.deinit();
     with arena {
-        tmp := make(u8, 256);       // from the arena
+        tmp := make(u8, 256); // from the arena
         tmp.fill(0);
-        names.push("ada")           // still grows on the heap
+        names.push("ada") // still grows on the heap
     }
 }
 ```
@@ -168,14 +168,14 @@ The core library provides one container, `List(T)`, the growable array; the stan
 hm :: import "std/collections/hash_map"
 
 list_demo :: fn() needs Alloc + Out {
-    names := list(string);              // constructed with the current allocator
+    names := list(string); // constructed with the current allocator
     defer names.deinit();
-    names.push("ada");                  // grows from the allocator the list captured
+    names.push("ada"); // grows from the allocator the list captured
     names.push("grace");
-    for name in names {                 // a list is used as its items
+    for name in names { // a list is used as its items
         print("{}\n", name)
     }
-    if last? = names.pop() {            // pop returns ?T
+    if last? = names.pop() { // pop returns ?T
         print("popped {}\n", last)
     }
 }
@@ -185,10 +185,10 @@ map_demo :: fn() needs Alloc + Out {
     defer ages.deinit();
     ages.put("ada", 36);
     ages.put("grace", 45);
-    if age? = ages.get("ada") {         // get returns ?V
+    if age? = ages.get("ada") { // get returns ?V
         print("ada is {}\n", age)
     }
-    _ = ages.remove("grace")            // remove returns the old value, if any
+    _ = ages.remove("grace") // remove returns the old value, if any
 }
 ```
 
@@ -263,9 +263,15 @@ Graphs, trees with parent links and tables of entities refer to their parts, and
 
 ```gamma test
 /// A handle: a slot's index, and the generation of the slot when the handle was made.
-Handle :: struct { index: u32, gen: u32 }
+Handle :: struct {
+    index: u32,
+    gen: u32,
+}
 
-Slot :: struct(T: type) { gen: u32, value: ?T }
+Slot :: struct(T: type) {
+    gen: u32,
+    value: ?T,
+}
 
 Pool :: struct(T: type) {
     slots: List(Slot(T)),

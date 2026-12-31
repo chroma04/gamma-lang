@@ -49,9 +49,9 @@ lookup :: fn(id: u32) -> ?string {
 
 greet :: fn(id: u32) needs Out {
     if name? = lookup(id) {
-        print("found {}\n", name)        // name: string, definitely present
+        print("found {}\n", name) // name: string, definitely present
     } else {
-        print("nobody with that id\n")   // name is not in scope here
+        print("nobody with that id\n") // name is not in scope here
     }
 }
 ```
@@ -75,9 +75,7 @@ Several conditions can be joined with `and`. They are evaluated left to right, s
 
 ```gamma continued
 long_name :: fn(id: u32) -> bool {
-    if name? = lookup(id) and name.len > 3 {
-        return true
-    }
+    if name? = lookup(id) and name.len > 3 { return true }
     return false
 }
 ```
@@ -98,7 +96,7 @@ show :: fn(c: u8) needs Out {
     if d! = digit_value(c) {
         print("digit {}\n", d)
     } else e => {
-        print("not a digit: {}\n", e)       // prints .BadDigit
+        print("not a digit: {}\n", e) // prints .BadDigit
     }
 }
 ```
@@ -125,11 +123,7 @@ collatz_steps :: fn(start: u64) -> u32 {
     n := start;
     steps: u32 = 0;
     while n is not 1 {
-        if n % 2 is 0 {
-            n /= 2
-        } else {
-            n = 3 * n + 1
-        }
+        if n % 2 is 0 { n /= 2 } else { n = 3 * n + 1 }
         steps += 1
     }
     steps
@@ -156,16 +150,16 @@ sum_all :: fn(first: ?u32, rest: []const u32) -> u32 {
 
 ```gamma
 for_demo :: fn(xs: []const i32) needs Out {
-    for i in 0..3 {                      // 0, 1, 2   (half-open)
+    for i in 0..3 { // 0, 1, 2   (half-open)
         print("{}\n", i)
     }
-    for i in 1..=3 {                     // 1, 2, 3   (inclusive)
+    for i in 1..=3 { // 1, 2, 3   (inclusive)
         print("{}\n", i)
     }
-    for x in xs {                        // each element, by value
+    for x in xs { // each element, by value
         print("{}\n", x)
     }
-    for i, x in enumerate(xs) {          // (index, element) pairs
+    for i, x in enumerate(xs) { // (index, element) pairs
         print("{}: {}\n", i, x)
     }
 }
@@ -228,9 +222,9 @@ PI :: 3.14159265358979323846
 
 area :: fn(s: Shape) -> f32 => match s {
     .Circle(r) => PI * r * r,
-    .Rect(w, h) where w is h => w * w,          // a guard
-    .Rect(w, h)           => w * h,
-    .Empty                => 0,
+    .Rect(w, h) where w is h => w * w, // a guard
+    .Rect(w, h) => w * h,
+    .Empty => 0,
 }
 ```
 
@@ -242,10 +236,10 @@ An arm may have a guard, `where cond`, but an arm with a guard counts as matchin
 
 ```gamma
 size_class :: fn(n: u32) -> string => match n {
-    0         => "empty",
-    1..10     => "small",             // half-open: 1 through 9
-    10..=99   => "medium",            // inclusive: 10 through 99
-    100 => 200 => "round",             // `=>` separates alternatives
+    0 => "empty",
+    1..10 => "small",      // half-open: 1 through 9
+    10..=99 => "medium",   // inclusive: 10 through 99
+    100 => 200 => "round", // `=>` separates alternatives
     _ => "large",
 }
 ```
@@ -274,16 +268,16 @@ Point :: struct { x, y: i32 }
 
 where_is :: fn(p: Point) -> string => match p {
     Point(x: 0, y: 0) => "origin",
-    Point(x: 0)       => "on the y axis",      // unlisted fields are ignored
-    Point(y: 0)       => "on the x axis",
-    _                 => "elsewhere",
+    Point(x: 0) => "on the y axis", // unlisted fields are ignored
+    Point(y: 0) => "on the x axis",
+    _ => "elsewhere",
 }
 
 quadrant :: fn(x, y: i32) -> string => match (x >= 0, y >= 0) {
-    (true, true)   => "northeast",
-    (false, true)  => "northwest",
+    (true, true) => "northeast",
+    (false, true) => "northwest",
     (false, false) => "southwest",
-    _              => "southeast",
+    _ => "southeast",
 }
 ```
 
@@ -292,13 +286,13 @@ For optionals and results, `null` matches the absent case and `!p` an error. A l
 ```gamma continued
 label :: fn(id: u32) -> string => match lookup(id) {
     null => "nobody",
-    name? => name,                        // name: string
+    name? => name, // name: string
 }
 
 parse_label :: fn(c: u8) -> string => match digit_value(c) {
-    !.Empty    => "empty",
+    !.Empty => "empty",
     !.BadDigit => "bad digit",
-    d!         => if d < 5 { "low" } else { "high" }
+    d! => if d < 5 { "low" } else { "high" }
 }
 ```
 
@@ -311,7 +305,7 @@ describe_shape :: fn(s: Shape) -> f32 needs Out => match s {
         PI * r * r
     }
     .Rect(w, h) => w * h,
-    .Empty      => 0,
+    .Empty => 0,
 }
 ```
 
@@ -350,7 +344,7 @@ A `defer` that is never reached is never registered, so you can safely write the
 ```gamma
 copy_into :: fn(src: []const u8) -> usize needs Alloc {
     buf := make(u8, 64);
-    defer free(buf);                  // runs on every exit below
+    defer free(buf); // runs on every exit below
     n := src.len;
     if n > buf.len { n = buf.len }
     buf[0..n].copy_from(src[0..n]);
@@ -365,8 +359,8 @@ copy_into :: fn(src: []const u8) -> usize needs Alloc {
 ```gamma
 make_pair :: fn() -> struct { a: []u8, b: []u8 } needs Alloc {
     first := make(u8, 64);
-    errdefer free(first);             // only if we fail after this point
-    second := make(u8, 64);       // if this fails, `first` is freed
+    errdefer free(first);   // only if we fail after this point
+    second := make(u8, 64); // if this fails, `first` is freed
     (first, second)
 }
 ```

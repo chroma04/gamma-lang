@@ -105,12 +105,22 @@ show_inst :: fn(d: ^Dumper, depth: usize, i: ^const Inst) needs Alloc {
         .Move(t, v) => str.format("%{} = {}", t, d.show_value(v)),
         .Load(t, p) => str.format("%{} = load {}", t, d.show_place(p)),
         .AddrOf(t, p) => str.format("%{} = addr {}", t, d.show_place(p)),
-        .Bin(t, op, a, b) => str.format("%{} = {} {}, {}", t, variant_text(op), d.show_value(a), d.show_value(b)),
+        .Bin(t, op, a, b) =>
+            str.format("%{} = {} {}, {}", t, variant_text(op), d.show_value(a), d.show_value(b)),
         .Un(t, op, a) => str.format("%{} = {} {}", t, variant_text(op), d.show_value(a)),
-        .Eq(t, negated, a, b) => str.format("%{} = {} {}, {}", t, if negated => "is-not" else "is", d.show_value(a), d.show_value(b)),
-        .Coerce(t, kind, v) => str.format("%{} = coerce {} {}", t, variant_text(kind), d.show_value(v)),
-        .Builtin(t, op, args) => str.format("{}builtin {} ({})", show_dst(t), variant_text(op), d.show_values(args)),
-        .Call(t, c, args) => str.format("{}call {} ({})", show_dst(t), d.show_callee(c), d.show_values(args)),
+        .Eq(t, negated, a, b) => str.format(
+            "%{} = {} {}, {}",
+            t,
+            if negated => "is-not" else "is",
+            d.show_value(a),
+            d.show_value(b),
+        ),
+        .Coerce(t, kind, v) =>
+            str.format("%{} = coerce {} {}", t, variant_text(kind), d.show_value(v)),
+        .Builtin(t, op, args) =>
+            str.format("{}builtin {} ({})", show_dst(t), variant_text(op), d.show_values(args)),
+        .Call(t, c, args) =>
+            str.format("{}call {} ({})", show_dst(t), d.show_callee(c), d.show_values(args)),
         .Aggregate(t, items) => str.format("%{} = aggregate ({})", t, d.show_values(items)),
         .Variant(t, v, payload) => {
             p: string = if x? = payload => str.format(" {}", d.show_value(x)) else "";
@@ -120,29 +130,53 @@ show_inst :: fn(d: ^Dumper, depth: usize, i: ^const Inst) needs Alloc {
             p: string = if x? = v => str.format(" {}", d.show_value(x)) else "";
             str.format("%{} = wrap {}{}", t, variant_text(kind), p)
         }
-        .FnRef(t, f, second) => str.format("%{} = fn-ref {}{}", t, d.s.fns[f].name, if second => " second" else ""),
+        .FnRef(t, f, second) =>
+            str.format("%{} = fn-ref {}{}", t, d.s.fns[f].name, if second => " second" else ""),
         .Closure(t, f) => str.format("%{} = closure {}", t, d.s.fns[f].name),
         .HandlerRef(t, h) => str.format("%{} = handler {}", t, h),
-        .IsPresent(t, p, result) => str.format("%{} = {} {}", t, if result => "is-ok" else "is-some", d.show_place(p)),
+        .IsPresent(t, p, result) =>
+            str.format("%{} = {} {}", t, if result => "is-ok" else "is-some", d.show_place(p)),
         .TagIs(t, p, v) => str.format("%{} = tag-is {} {}", t, d.show_place(p), v),
         .Store(p, v) => str.format("store {}, {}", d.show_place(p), d.show_value(v)),
         .Check(c) => match c {
-            .Bounds(index, len) => str.format("check bounds {} < {}", d.show_value(index), d.show_value(len)),
+            .Bounds(index, len) =>
+                str.format("check bounds {} < {}", d.show_value(index), d.show_value(len)),
             .Range(lo, hi, len, inclusive) => {
                 n: string = if x? = len => str.format(" len {}", d.show_value(x)) else "";
-                str.format("check range {}..{}{}{}", d.show_value(lo), if inclusive => "=" else "", d.show_value(hi), n)
+                str.format(
+                    "check range {}..{}{}{}",
+                    d.show_value(lo),
+                    if inclusive => "=" else "",
+                    d.show_value(hi),
+                    n,
+                )
             }
-            .Unwrap(present, p, result) => str.format("check {} {} {}", if result => "ok" else "some", d.show_value(present), d.show_place(p)),
+            .Unwrap(present, p, result) => str.format(
+                "check {} {} {}",
+                if result => "ok" else "some",
+                d.show_value(present),
+                d.show_place(p),
+            ),
         }
         .Str(t, bytes, c) => str.format("%{} = {} {}", t, if c => "cstr" else "str", bytes.len),
         .Fill(t, v) => str.format("%{} = fill {}", t, d.show_value(v)),
-        .MakeSlice(t, ptr, lo, hi, inclusive, size) => str.format("%{} = slice {} {}..{}{} *{}", t, d.show_value(ptr), d.show_value(lo), if inclusive => "=" else "", d.show_value(hi), size),
+        .MakeSlice(t, ptr, lo, hi, inclusive, size) => str.format(
+            "%{} = slice {} {}..{}{} *{}",
+            t,
+            d.show_value(ptr),
+            d.show_value(lo),
+            if inclusive => "=" else "",
+            d.show_value(hi),
+            size,
+        ),
         .Write(sink, pieces, _, args, table) => {
             to: string = match sink {
                 .Perform(eff, op) => str.format("perform {}.{}", d.s.tys.show_ref(&eff), op),
                 .Value(v) => d.show_value(v),
             };
-            how: string = if t? = table => str.format("table {}", d.show_value(t)) else str.format("{} pieces", pieces.len);
+            how: string =
+                if t? = table => str.format("table {}", d.show_value(t))
+                else str.format("{} pieces", pieces.len);
             str.format("write {} {} ({})", to, how, d.show_values(args))
         }
         .Block(l, body) => {
@@ -165,7 +199,8 @@ show_inst :: fn(d: ^Dumper, depth: usize, i: ^const Inst) needs Alloc {
             return
         }
         .Br(l) => str.format("br @{}", l),
-        .BrIf(c, negated, l) => str.format("br-{} {} @{}", if negated => "unless" else "if", d.show_value(c), l),
+        .BrIf(c, negated, l) =>
+            str.format("br-{} {} @{}", if negated => "unless" else "if", d.show_value(c), l),
         .Return(v) => if x? = v { str.format("return {}", d.show_value(x)) } else { "return" }
         .Defer(is_err, body) => {
             d.line(depth, if is_err => "errdefer" else "defer");
@@ -178,10 +213,21 @@ show_inst :: fn(d: ^Dumper, depth: usize, i: ^const Inst) needs Alloc {
         .Unreachable => "unreachable",
         .Tir(t, e) => str.format("{}tir {}", show_dst(t), tir_kind(e)),
         .Template(t, tt) => str.format("%{} = template {} pieces", t, tt.pieces.len),
-        .In(t, negated, a, b) => str.format("%{} = {} {}, {}", t, if negated => "not-in" else "in", d.show_value(a), d.show_value(b)),
+        .In(t, negated, a, b) => str.format(
+            "%{} = {} {}, {}",
+            t,
+            if negated => "not-in" else "in",
+            d.show_value(a),
+            d.show_value(b),
+        ),
         .BitsGet(t, a, index) => str.format("%{} = bits-get {}.{}", t, d.show_value(a), index),
-        .BitsSet(t, a, index, b) => str.format("%{} = bits-set {}.{} {}", t, d.show_value(a), index, d.show_value(b)),
-        .Assert(v) => if x? = v { str.format("assert-fail {}", d.show_value(x)) } else { "assert-fail" }
+        .BitsSet(t, a, index, b) =>
+            str.format("%{} = bits-set {}.{} {}", t, d.show_value(a), index, d.show_value(b)),
+        .Assert(v) => if x? = v {
+            str.format("assert-fail {}", d.show_value(x))
+        } else {
+            "assert-fail"
+        }
         .DebugOnly(body) => {
             d.line(depth, "debug-only");
             d.show_insts(depth + 1, body);
@@ -236,7 +282,8 @@ tir_kind :: fn(e: ^const Expr) -> string => match e.kind {
     .Int(_) => .Float(_) => .UntypedFloat(_) => .Bool(_) => .Null => "constant",
     .Str(_) => .CStr(_) => "string",
     .Uninit => "uninit",
-    .ValueParam(_) => .SizeOf(_) => .OffsetOf(_) => .IntLimit(_) => .TypeName(_) => .TypeIs(_) => "generic",
+    .ValueParam(_) => .SizeOf(_) => .OffsetOf(_) => .IntLimit(_) => .TypeName(_) => .TypeIs(_) =>
+        "generic",
     .Const(_) => "const",
     .Local(_) => .Upvar(_) => .Global(_) => .Deref(_) => .Field(_) => .Index(_) => "place",
     .Slice(_) => "slice",

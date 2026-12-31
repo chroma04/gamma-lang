@@ -2,7 +2,13 @@
 
 /// `a, b = e`: assigns the elements of a tuple; every element is computed before any
 /// store (§4.7).
-assign_tuple :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value: ^const ast.Expr, span: source.Span) -> tir.Stmt needs Load {
+assign_tuple :: fn(
+    cx: ^FnCx,
+    places: []const ast.Expr,
+    op: ast.AssignOp,
+    value: ^const ast.Expr,
+    span: source.Span,
+) -> tir.Stmt needs Load {
     tys := &cx.s.tys;
     if op is not .Assign { cx.error(span, "a compound assignment takes one place") }
     targets := list(?^Expr);
@@ -40,7 +46,10 @@ assign_tuple :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value:
     }
     if elems.len is not targets.len {
         n := targets.len;
-        cx.error(value.span, str.format("assigning to {} places needs a tuple of {} elements, not `{}`", n, n, cx.show(vt)));
+        cx.error(value.span, str.format(
+            "assigning to {} places needs a tuple of {} elements, not `{}`",
+            n, n, cx.show(vt),
+        ));
         return .Expr(unit(cx.s, span))
     }
     ts := list(Ty);
@@ -48,7 +57,13 @@ assign_tuple :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value:
     .AssignTuple(targets.items, cx.coerce(v, tys.tuple(ts.items)))
 }
 
-assign :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value: ^const ast.Expr, span: source.Span) -> tir.Stmt needs Load {
+assign :: fn(
+    cx: ^FnCx,
+    places: []const ast.Expr,
+    op: ast.AssignOp,
+    value: ^const ast.Expr,
+    span: source.Span,
+) -> tir.Stmt needs Load {
     if places.len is not 1 { return cx.assign_tuple(places, op, value, span) }
     place_ast := &places[0];
     if place_ast.kind is .Underscore {
@@ -67,7 +82,10 @@ assign :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value: ^cons
         b := cx.soa_deref(cx.expr(base, null));
         if info? = cx.soa_of(b) {
             if op is not .Assign {
-                cx.error(span, "an element of a `#soa` is assigned whole with `=`; assign to its fields with `a[i].f`")
+                cx.error(
+                    span,
+                    "an element of a `#soa` is assigned whole with `=`; assign to its fields with `a[i].f`",
+                )
             }
             return cx.soa_store(b, info, index, value, span)
         }
@@ -77,7 +95,14 @@ assign :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value: ^cons
 }
 
 /// `place op value` with the place already checked.
-assign_place :: fn(cx: ^FnCx, place: ^Expr, place_ast: ^const ast.Expr, op: ast.AssignOp, value: ^const ast.Expr, span: source.Span) -> tir.Stmt needs Load {
+assign_place :: fn(
+    cx: ^FnCx,
+    place: ^Expr,
+    place_ast: ^const ast.Expr,
+    op: ast.AssignOp,
+    value: ^const ast.Expr,
+    span: source.Span,
+) -> tir.Stmt needs Load {
     cx.require_mutable_place(place, place_ast.span);
     match op {
         .Assign => {
@@ -93,7 +118,8 @@ assign_place :: fn(cx: ^FnCx, place: ^Expr, place_ast: ^const ast.Expr, op: ast.
             pty := cx.s.tys.ptr(false, place.ty);
             tmp := cx.temp(pty, span);
             addr := tir.mk(pty, .AddrOf(place), span);
-            deref :: fn() -> ^Expr needs Alloc => tir.mk(place.ty, .Deref(tir.mk(pty, .Local(tmp), span)), span);
+            deref :: fn() -> ^Expr needs Alloc =>
+                tir.mk(place.ty, .Deref(tir.mk(pty, .Local(tmp), span)), span);
             rhs := cx.compound_op(bop, deref(), value, span);
             rhs = cx.coerce(rhs, place.ty);
             stmts := list(tir.Stmt);
@@ -117,7 +143,13 @@ copy_expr :: fn(e: ^Expr) -> ^Expr needs Alloc {
 
 /// `place op value` for `place op= value`: the right operand of an arithmetic or bitwise
 /// operator may have a narrower numeric type that converts losslessly (§4.7, §6.5).
-compound_op :: fn(cx: ^FnCx, op: ast.BinOp, place: ^Expr, value: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
+compound_op :: fn(
+    cx: ^FnCx,
+    op: ast.BinOp,
+    place: ^Expr,
+    value: ^const ast.Expr,
+    span: source.Span,
+) -> ^Expr needs Load {
     arith := match op {
         .Add(_) => .Sub(_) => .Mul(_) => .Div => .Rem => .BitAnd => .BitOr => .BitXor => true,
         _ => false,
@@ -159,9 +191,18 @@ assignable_name :: fn(cx: ^FnCx, place: ^const ast.Expr) -> bool needs Load {
     }
     if immutable {
         msg := match origin {
-            .Binding => str.format("cannot assign to `{}`: it is immutable (declare it with `:=`)", id.name),
-            .Param => str.format("cannot assign to `{}`: parameters are immutable; to change it, copy it into a variable: `v := {}` (§11.2)", id.name, id.name),
-            .Pattern => str.format("cannot assign to `{}`: a name bound by a pattern is immutable (a copy of the matched part); to change it, copy it into a variable: `v := {}` (§9.2)", id.name, id.name),
+            .Binding => str.format(
+                "cannot assign to `{}`: it is immutable (declare it with `:=`)",
+                id.name,
+            ),
+            .Param => str.format(
+                "cannot assign to `{}`: parameters are immutable; to change it, copy it into a variable: `v := {}` (§11.2)",
+                id.name, id.name,
+            ),
+            .Pattern => str.format(
+                "cannot assign to `{}`: a name bound by a pattern is immutable (a copy of the matched part); to change it, copy it into a variable: `v := {}` (§9.2)",
+                id.name, id.name,
+            ),
         };
         cx.error(place.span, msg)
     }
@@ -175,7 +216,10 @@ require_mutable_place :: fn(cx: ^FnCx, place: ^Expr, span: source.Span) needs Al
         false => cx.error(span, "cannot assign to an immutable place"),
         null => {
             if not cx.s.tys.is_error(place.ty) {
-                cx.error(span, "the left side of an assignment must be a place (a variable, `p^`, field or element)")
+                cx.error(
+                    span,
+                    "the left side of an assignment must be a place (a variable, `p^`, field or element)",
+                )
             }
         }
     }

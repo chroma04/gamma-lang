@@ -50,11 +50,7 @@ pub Error :: struct {
 }
 
 /// What was wrong with a line.
-pub Reason :: enum {
-    UnclosedSection,
-    EmptyKey,
-    UnclosedQuote,
-}
+pub Reason :: enum { UnclosedSection, EmptyKey, UnclosedQuote }
 
 /// Releases the document.
 #invalidates(d)
@@ -65,7 +61,8 @@ pub deinit :: fn(d: ^Document) needs Alloc {
     d.sections.deinit()
 }
 
-same :: fn(d: ^const Document, a: string, b: string) -> bool => if d.ignore_case => str.eq_ignore_case(a, b) else a is b
+same :: fn(d: ^const Document, a: string, b: string) -> bool =>
+    if d.ignore_case => str.eq_ignore_case(a, b) else a is b
 
 /// The last value of `key` in `section`, or `null`.
 pub get :: fn(d: ^const Document, section: string, key: string) -> ?string {
@@ -159,7 +156,9 @@ value :: fn(d: ^Document, raw: string, line: usize) -> Error!string needs Alloc 
     }
     // An inline comment needs whitespace before it, so `a=b;c` keeps `;c`.
     for i in 1..v.len {
-        if (v[i] is ';' or v[i] is '#') and (v[i - 1] is ' ' or v[i - 1] is '\t') { return str.trim(v[0..i]) }
+        if (v[i] is ';' or v[i] is '#') and (v[i - 1] is ' ' or v[i - 1] is '\t') {
+            return str.trim(v[0..i])
+        }
     }
     v
 }
@@ -167,7 +166,12 @@ value :: fn(d: ^Document, raw: string, line: usize) -> Error!string needs Alloc 
 /// Parses INI text. With `ignore_case`, section and key names are compared without regard
 /// to case (as Windows does).
 pub parse :: fn(text: string, ignore_case: bool = false) -> Error!Document needs Alloc {
-    d := Document(entries: list(Entry), sections: list(string), owned: list([]u8), ignore_case: ignore_case);
+    d := Document(
+        entries: list(Entry),
+        sections: list(string),
+        owned: list([]u8),
+        ignore_case: ignore_case,
+    );
     errdefer d.deinit();
     section: string = "";
     n: usize = 0;
@@ -212,7 +216,9 @@ pub write :: fn(entries: []const Entry, out: ^List(u8)) needs Alloc {
         out.write("{} = ", e.key);
         plain := e.value.len > 0 and str.trim(e.value) is e.value;
         for ch in e.value {
-            if ch is ';' or ch is '#' or ch is '"' or ch is '\'' or ch is '\\' or ch < 32 { plain = false }
+            if ch is ';' or ch is '#' or ch is '"' or ch is '\'' or ch is '\\' or ch < 32 {
+                plain = false
+            }
         }
         if plain or e.value.len is 0 {
             out.extend(e.value)

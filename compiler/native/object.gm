@@ -30,12 +30,14 @@ Place :: struct {
 
 /// The first sections of every object file, in this order; those of debug information follow.
 TEXT: u32 : 0
+
 RODATA: u32 : 1
 RELRO: u32 : 2
 DATA: u32 : 3
 BSS: u32 : 4
 TDATA: u32 : 5
 TBSS: u32 : 6
+
 /// Only on macOS.
 TVARS: u32 : 7
 
@@ -50,7 +52,8 @@ Object :: struct {
     code: []const ^const Code,
 }
 
-new_section :: fn(name: string) -> Section needs Alloc => Section(name: name, bytes: list(u8), relocs: list(ObjReloc))
+new_section :: fn(name: string) -> Section needs Alloc =>
+    Section(name: name, bytes: list(u8), relocs: list(ObjReloc))
 
 /// The object file for `m` with the code of its functions.
 write_object :: fn(g: ^Gen, code: []const Code) -> List(u8) needs Alloc {
@@ -74,7 +77,9 @@ write_object :: fn(g: ^Gen, code: []const Code) -> List(u8) needs Alloc {
 lay_out :: fn(g: ^Gen, code: []const Code) -> Object needs Alloc {
     m := &g.m;
     secs := list(Section);
-    for name in (".text", ".rodata", ".data.rel.ro", ".data", ".bss", ".tdata", ".tbss") { secs.push(new_section(name)) }
+    for name in (".text", ".rodata", ".data.rel.ro", ".data", ".bss", ".tdata", ".tbss") {
+        secs.push(new_section(name))
+    }
     mac := g.opts.os is .MacOS;
     if mac { secs.push(new_section(".tvars")) }
     // (Of AArch64 Windows, there is no room for the place of a symbol in its section.)
@@ -92,7 +97,9 @@ lay_out :: fn(g: ^Gen, code: []const Code) -> Object needs Alloc {
             c := &code[k];
             if c.cold is not cold { continue }
             laid.push(c);
-            while text_.bytes.len % CODE_ALIGN.to(usize) is not 0 { text_.bytes.push(if g.opts.arch is .X64 => 0xcc else 0) }
+            while text_.bytes.len % CODE_ALIGN.to(usize) is not 0 {
+                text_.bytes.push(if g.opts.arch is .X64 => 0xcc else 0)
+            }
             places[c.sym] = Place(section: TEXT, at: u64(text_.bytes.len));
             text_.bytes.extend(c.bytes.items)
         }
@@ -106,8 +113,14 @@ lay_out :: fn(g: ^Gen, code: []const Code) -> Object needs Alloc {
     for s, x in enumerate(m.syms.items) {
         .Data(k) = x.kind else continue;
         d := &m.data[k];
-        zero := (d.bytes.len is 0 or (d.relocs.len is 0 and not d.constant and all_zero(d.bytes.items))) and not (d.tls and g.opts.os is .Windows);
-        to := if d.tls => (if zero => TBSS else TDATA) else if d.constant => (if d.relocs.len is 0 => RODATA else RELRO) else if zero => BSS else DATA;
+        zero := (d.bytes.len is 0
+            or (d.relocs.len is 0 and not d.constant and all_zero(d.bytes.items)))
+            and not (d.tls and g.opts.os is .Windows);
+        to :=
+            if d.tls => (if zero => TBSS else TDATA)
+            else if d.constant => (if d.relocs.len is 0 => RODATA else RELRO)
+            else if zero => BSS
+            else DATA;
         sec := &secs[to];
         n := d.size.max(u64(d.bytes.len));
         sec.align = sec.align.max(d.align);
@@ -129,7 +142,15 @@ lay_out :: fn(g: ^Gen, code: []const Code) -> Object needs Alloc {
     reloc :: fn(at: u64, kind: FixKind, sym: u32, addend: i64) -> ObjReloc {
         p := places[sym];
         // (The linker for macOS wants symbols.)
-        if p.section is NONE or by_symbol => ObjReloc(at: at, kind: kind, sym: sym, section: false, addend: addend) else ObjReloc(at: at, kind: kind, sym: p.section, section: true, addend: addend + p.at.to(i64))
+        if p.section is NONE or by_symbol =>
+            ObjReloc(at: at, kind: kind, sym: sym, section: false, addend: addend)
+        else ObjReloc(
+            at: at,
+            kind: kind,
+            sym: p.section,
+            section: true,
+            addend: addend + p.at.to(i64),
+        )
     };
     for c in code {
         base := places[c.sym].at;
@@ -146,7 +167,9 @@ lay_out :: fn(g: ^Gen, code: []const Code) -> Object needs Alloc {
                 d := p.at.to(i64) - at.to(i64);
                 if d >= -BRANCH_REACH and d < BRANCH_REACH {
                     w := (d >> 2).bits(u64) & 0x3ff_ffff;
-                    for k in 0..4 { secs[TEXT].bytes[at.to(usize) + k] |= (w >> u64(8 * k)).wrap(u8) }
+                    for k in 0..4 {
+                        secs[TEXT].bytes[at.to(usize) + k] |= (w >> u64(8 * k)).wrap(u8)
+                    }
                     continue
                 }
             }
@@ -156,17 +179,30 @@ lay_out :: fn(g: ^Gen, code: []const Code) -> Object needs Alloc {
     for s, x in enumerate(m.syms.items) {
         .Data(k) = x.kind else continue;
         p := places[s];
-        for r in m.data[k].relocs { secs[p.section].relocs.push(reloc(p.at + r.at, .Abs, r.sym, r.addend)) }
+        for r in m.data[k].relocs {
+            secs[p.section].relocs.push(reloc(p.at + r.at, .Abs, r.sym, r.addend))
+        }
     }
-    Object(arch: g.opts.arch, secs: secs, syms: m.syms.items, places: places, sizes: sizes, code: laid.items)
+    Object(
+        arch: g.opts.arch,
+        secs: secs,
+        syms: m.syms.items,
+        places: places,
+        sizes: sizes,
+        code: laid.items,
+    )
 }
 
 all_zero :: fn(xs: []const u8) -> bool {
-    for x in xs { if x is not 0 { return false } }
+    for x in xs {
+        if x is not 0 { return false }
+    }
     true
 }
 
-pad :: fn(out: ^List(u8), n: usize) needs Alloc { for _ in 0..n { out.push(0) } }
+pad :: fn(out: ^List(u8), n: usize) needs Alloc {
+    for _ in 0..n { out.push(0) }
+}
 
 /// Every function starts at a multiple of this.
 CODE_ALIGN: i64 : 16

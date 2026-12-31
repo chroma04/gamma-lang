@@ -11,14 +11,16 @@
 //!     n
 //! }
 //!
-//! report :: fn(n: usize) needs Out { print("{} lines\n", n) }
+//! report :: fn(n: usize) needs Out {
+//!     print("{} lines\n", n)
+//! }
 //!
 //! main :: fn() -> IoError!() needs Alloc + Out {
 //!     src := io.StringIn(data: "a\nb\n");
-//!     n := with &src { try count_lines() };  // `In` reads a string
+//!     n := with &src { try count_lines() }; // `In` reads a string
 //!     text := list(u8);
 //!     defer text.deinit();
-//!     lo := io.ListOut(list: &text);         // `print` appends to a list
+//!     lo := io.ListOut(list: &text); // `print` appends to a list
 //!     with Out + Err: &lo { report(n) }
 //!     print("{}", text.items)
 //! }
@@ -41,8 +43,14 @@ pub Reader :: struct {
 }
 
 /// A reader with an empty 4096-byte buffer of its own.
-pub reader :: fn() -> Reader =>
-    Reader(store: [4096]u8(..0), buf: empty_slice(u8), start: 0, end: 0, eof: false, skipping: false)
+pub reader :: fn() -> Reader => Reader(
+    store: [4096]u8(..0),
+    buf: empty_slice(u8),
+    start: 0,
+    end: 0,
+    eof: false,
+    skipping: false,
+)
 
 /// A reader that reads through `buf`, which sets the longest line it can return (see
 /// `next_line`). Use it for input with long lines. `buf` must not be empty and must stay
@@ -140,9 +148,7 @@ pub read_all :: fn() -> IoError![]u8 needs In + Alloc {
 /// A handler for `In` that reads the file `f`.
 pub FileIn :: struct { pub f: fs.File }
 
-handler In for FileIn needs Fs {
-    read(self, buf) => self.f.read(buf),
-}
+handler In for FileIn needs Fs { read(self, buf) => self.f.read(buf) }
 
 /// A handler for `Out` (and `Err`) that writes to the file `f`, through a buffer of 4096
 /// bytes: the file is written to only when the buffer is full (or when a single piece of
@@ -156,14 +162,16 @@ handler In for FileIn needs Fs {
 /// fs :: import "std/fs"
 /// io :: import "std/io"
 ///
-/// report :: fn() needs Out { print("written through a buffer\n") }
+/// report :: fn() needs Out {
+///     print("written through a buffer\n")
+/// }
 ///
 /// main :: fn() -> IoError!() needs Fs {
 ///     f := try Fs.open("/dev/null", fs.OpenOptions(write: true));
 ///     defer Fs.close(f);
 ///     out := io.file_out(f);
 ///     with Out + Err: &out { report() }
-///     try out.flush()                     // before the file is closed
+///     try out.flush() // before the file is closed
 /// }
 /// ```
 pub FileOut :: struct {
@@ -220,13 +228,9 @@ write_file_out :: fn(o: ^FileOut, bytes: []const u8) needs Fs {
     o.len += bytes.len
 }
 
-handler Out for ^FileOut needs Fs {
-    write(self, bytes) => write_file_out(self, bytes),
-}
+handler Out for ^FileOut needs Fs { write(self, bytes) => write_file_out(self, bytes) }
 
-handler Err for ^FileOut needs Fs {
-    write(self, bytes) => write_file_out(self, bytes),
-}
+handler Err for ^FileOut needs Fs { write(self, bytes) => write_file_out(self, bytes) }
 
 /// A handler for `In` that reads the string `data`.
 pub StringIn :: struct {
@@ -264,17 +268,11 @@ pub text :: fn(c: ^const Capture) -> string => c.buf[0..c.len]
 /// A handler for `Out` (and `Err`) that appends to the list `list`, so any code that
 /// prints can build a growable string. The list grows with the `Alloc` handler of the
 /// `with` that installs it.
-pub ListOut :: struct {
-    pub list: ^List(u8),
-}
+pub ListOut :: struct { pub list: ^List(u8) }
 
-handler Out for ^ListOut needs Alloc {
-    write(self, bytes) => self.list.extend(bytes),
-}
+handler Out for ^ListOut needs Alloc { write(self, bytes) => self.list.extend(bytes) }
 
-handler Err for ^ListOut needs Alloc {
-    write(self, bytes) => self.list.extend(bytes),
-}
+handler Err for ^ListOut needs Alloc { write(self, bytes) => self.list.extend(bytes) }
 
 /// A short, lower-case description of `e`, for messages such as `error: {}`.
 pub describe :: fn(e: IoError) -> string => match e {

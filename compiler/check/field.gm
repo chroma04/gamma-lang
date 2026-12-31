@@ -57,7 +57,7 @@ type_of_name :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
         }
     }
     // `G(args)` or `m.G(args)` where `G` is a generic type or alias.
-    if .Call(callee, _, _) = e.kind {
+    if .Call(callee, _) = e.kind {
         d: usize = 0;
         match callee.kind {
             .Ident(id) => {
@@ -94,7 +94,12 @@ type_of_name :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
     cx.s.builtin_type(id.name)
 }
 
-field :: fn(cx: ^FnCx, base: ^const ast.Expr, name: ast.Ident, span: source.Span) -> ^Expr needs Load {
+field :: fn(
+    cx: ^FnCx,
+    base: ^const ast.Expr,
+    name: ast.Ident,
+    span: source.Span,
+) -> ^Expr needs Load {
     // `m.x`: a declaration of another module (§3.2).
     if m? = cx.module_of(base) {
         d := cx.s.module_member(m, name, cx.module) or return error_expr(cx.s, span);
@@ -134,7 +139,9 @@ field_of :: fn(cx: ^FnCx, b0: ^Expr, name: ast.Ident, span: source.Span) -> ^Exp
             if name.name is "len" { return tir.mk(tys.usize_ty(), .SliceLen(b), span) }
             if name.name is "ptr" { return tir.mk(tys.many_ptr(c, e), .SlicePtr(b), span) }
         }
-        .Array(len, _, _) => if name.name is "len" { return tir.mk(tys.usize_ty(), .Int(bigint.from_u64(len)), span) }
+        .Array(len, _, _) => if name.name is "len" {
+            return tir.mk(tys.usize_ty(), .Int(bigint.from_u64(len)), span)
+        }
         .ParamArray(len, _) => if name.name is "len" { return cx.len_value(len, span) }
         .Error => return error_expr(cx.s, span),
         _ => {}
@@ -174,7 +181,12 @@ embeds :: fn(cx: ^FnCx, src, target: Ty) -> bool {
 /// that name itself.
 note_embedded_read :: fn(cx: ^FnCx, b: ^const Expr, member: ?string) needs Load {
     .Field(inner, 0) = b.kind else return;
-    if b.span.file is not inner.span.file or b.span.hi <= inner.span.hi or b.span.lo > inner.span.lo { return }
+    if b.span.file is not inner.span.file
+        or b.span.hi <= inner.span.hi
+        or b.span.lo > inner.span.lo
+    {
+        return
+    }
     s := cx.using_slice(inner) or return;
     if s.ty is not b.ty { return }
     if m? = member {
@@ -222,12 +234,20 @@ using_slice :: fn(cx: ^FnCx, b: ^Expr) -> ?^Expr needs Load {
 }
 
 /// Field `name` of a struct or `#c_union` value, looking through `using` fields (§5.10.3).
-struct_field :: fn(cx: ^FnCx, b: ^Expr, name: string, span: source.Span, depth: u32) -> ?^Expr needs Load {
+struct_field :: fn(
+    cx: ^FnCx,
+    b: ^Expr,
+    name: string,
+    span: source.Span,
+    depth: u32,
+) -> ?^Expr needs Load {
     bt := cx.infer.resolve(cx.s, b.ty);
     fields := cx.s.struct_fields(bt) or cx.s.c_union_fields(bt) or return null;
     for i, f in enumerate(fields) {
         if f.name is not name { continue }
-        if not cx.field_visible_here(f.vis, bt) { cx.error(span, cx.s.hidden_message(name, bt, f.vis)) }
+        if not cx.field_visible_here(f.vis, bt) {
+            cx.error(span, cx.s.hidden_message(name, bt, f.vis))
+        }
         return tir.mk(f.ty, .Field(b, i.to(u32)), span)
     }
     .Adt(id, _) = cx.s.tys.kind(bt) else return null;
@@ -248,4 +268,5 @@ field_visible_here :: fn(cx: ^const FnCx, vis: ast.Visibility, t: Ty) -> bool {
 /// The first field of struct type `t` that is not visible here, if any, with what the
 /// field is visible to: "module" or "package".
 hidden_field :: fn(cx: ^const FnCx, t: Ty) -> ?struct { name: string, owner: string } =>
-    cx.s.hidden_field(t, cx.module) and h => (name: h.name, owner: if h.vis is .Package => "package" else "module")
+    cx.s.hidden_field(t, cx.module)
+        and h => (name: h.name, owner: if h.vis is .Package => "package" else "module")

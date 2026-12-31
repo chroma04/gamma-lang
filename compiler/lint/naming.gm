@@ -69,7 +69,10 @@ check_name :: fn(w: ^Walk, name: ast.Ident, case: Case, what: string) needs Allo
         .Snake => "snake_case",
         .Any => "snake_case, SCREAMING_SNAKE_CASE or UpperCamelCase",
     };
-    d := lint_diag(name.span, "naming", str.format("the {} `{}` is not written in {}", what, name.name, want));
+    d := lint_diag(name.span, "naming", str.format(
+        "the {} `{}` is not written in {}",
+        what, name.name, want,
+    ));
     d.add_note(str.format("write `{}`", case.convert(s)));
     w.push(d)
 }

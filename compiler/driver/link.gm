@@ -132,7 +132,11 @@ pub display :: fn(tc: ^const Toolchain) -> string needs Alloc => str.join(tc.cc,
 
 /// The command that runs the compiler with `flags`, then `CFLAGS`, then `tail`.
 #allow("needless-pub")
-pub command :: fn(tc: ^const Toolchain, flags: []const string, tail: []const string) -> List(string) needs Alloc {
+pub command :: fn(
+    tc: ^const Toolchain,
+    flags: []const string,
+    tail: []const string,
+) -> List(string) needs Alloc {
     argv := list(string);
     argv.extend(tc.cc);
     argv.extend(flags);
@@ -150,7 +154,12 @@ Link :: struct {
     pub lib_dirs: []const string,
 }
 
-no_link :: fn() -> Link needs Alloc => Link(objects: list(string), temporary: list(string), libs: empty_slice(string), lib_dirs: empty_slice(string))
+no_link :: fn() -> Link needs Alloc => Link(
+    objects: list(string),
+    temporary: list(string),
+    libs: empty_slice(string),
+    lib_dirs: empty_slice(string),
+)
 
 /// Removes the objects that were made for this build alone.
 remove_objects :: fn(link: ^const Link) needs Alloc + Fs {
@@ -159,7 +168,11 @@ remove_objects :: fn(link: ^const Link) needs Alloc + Fs {
 
 /// The compiler options for a package's C files in a build with `debug` checks and
 /// `debug_info`.
-object_flags :: fn(debug, debug_info: bool, target: load.Target, src: ^const pkg.CSource) -> List(string) needs Alloc {
+object_flags :: fn(
+    debug, debug_info: bool,
+    target: load.Target,
+    src: ^const pkg.CSource,
+) -> List(string) needs Alloc {
     flags := list(string);
     flags.push(if debug and debug_info => "-O0" else if debug => "-Og" else "-O2");
     if target.os not in ("Windows", "Wasi") {
@@ -172,10 +185,16 @@ object_flags :: fn(debug, debug_info: bool, target: load.Target, src: ^const pkg
 }
 
 /// The object of the `i`th C source of a build of `exe`, when it is made for the build alone.
-temporary_object :: fn(exe: string, i: usize) -> string needs Alloc => str.format("{}.p{}.o", exe, i)
+temporary_object :: fn(exe: string, i: usize) -> string needs Alloc =>
+    str.format("{}.p{}.o", exe, i)
 
 /// Compiles the package C file `src` with `flags` to `obj`; the message if that fails.
-compile_source :: fn(tc: ^const Toolchain, src: ^const pkg.CSource, obj: string, flags: []const string) -> string!() needs Alloc + Proc {
+compile_source :: fn(
+    tc: ^const Toolchain,
+    src: ^const pkg.CSource,
+    obj: string,
+    flags: []const string,
+) -> string!() needs Alloc + Proc {
     tail := [3]string("-c", "-o", obj);
     argv := command(tc, flags, tail[..]);
     argv.push(src.path);
@@ -188,7 +207,11 @@ compile_source :: fn(tc: ^const Toolchain, src: ^const pkg.CSource, obj: string,
 
 /// The linker arguments for the libraries: `-L` and run-time search directories, then
 /// `-l<name>` for each library of `foreign` blocks (`more`) and of the packages.
-library_args :: fn(link: ^const Link, more: []const string, target: load.Target) -> List(string) needs Alloc {
+library_args :: fn(
+    link: ^const Link,
+    more: []const string,
+    target: load.Target,
+) -> List(string) needs Alloc {
     args := list(string);
     for d in link.lib_dirs {
         args.push(str.format("-L{}", d));
@@ -219,9 +242,15 @@ test "words are split by the rules of the Windows command line" {
     ar := arena.new();
     defer ar.deinit();
     with ar.allocator() {
-        expect_eq(windows_words("C:\\msys64\\ucrt64\\bin\\gcc.exe -O2"), "C:\\msys64\\ucrt64\\bin\\gcc.exe|-O2");
+        expect_eq(
+            windows_words("C:\\msys64\\ucrt64\\bin\\gcc.exe -O2"),
+            "C:\\msys64\\ucrt64\\bin\\gcc.exe|-O2",
+        );
         expect_eq(windows_words("-IC:\\inc -IC:\\other\\"), "-IC:\\inc|-IC:\\other\\");
-        expect_eq(windows_words("\"C:\\Program Files\\LLVM\\bin\\clang.exe\" -v"), "C:\\Program Files\\LLVM\\bin\\clang.exe|-v");
+        expect_eq(
+            windows_words("\"C:\\Program Files\\LLVM\\bin\\clang.exe\" -v"),
+            "C:\\Program Files\\LLVM\\bin\\clang.exe|-v",
+        );
         expect_eq(windows_words("\\\\server\\share\\cc"), "\\\\server\\share\\cc");
         expect_eq(windows_words("a\\\"b c\\\"d"), "a\"b|c\"d");
         expect_eq(windows_words("\"C:\\dir with space\\\\\" next"), "C:\\dir with space\\|next");

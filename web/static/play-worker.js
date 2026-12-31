@@ -385,11 +385,14 @@ function run(module, mode, source, libs, snapshot, post, keep) {
 const PAGE = 65536;
 
 // What the worker runs once it is ready, to have the engine compile the code of a run.
-const WARM_UP = `Shape :: enum { Circle(f64), Square(f64) }
+const WARM_UP = `Shape :: enum {
+    Circle(f64),
+    Square(f64),
+}
 
 area :: fn(s: Shape) -> f64 => match s {
     .Circle(r) => 3.14159 * r * r,
-    .Square(a) => a * a
+    .Square(a) => a * a,
 }
 
 main :: fn() needs Out + Alloc {

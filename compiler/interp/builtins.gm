@@ -5,7 +5,14 @@ ast :: import "../ast"
 
 /// Applies a coercion of plain data to the bytes `b` of a value of type `from`, giving a
 /// value of type `to` in `dst`.
-coerce_bytes :: fn(m: ^Machine, span: source.Span, kind: tir.Coercion, from, to: Ty, b: []u8, dst: []u8) -> Flow!() needs Alloc => match kind {
+coerce_bytes :: fn(
+    m: ^Machine,
+    span: source.Span,
+    kind: tir.Coercion,
+    from, to: Ty,
+    b: []u8,
+    dst: []u8,
+) -> Flow!() needs Alloc => match kind {
     .IntWiden => {
         if info? = m.int_info(to) {
             m.put_uint(dst, num_ext(info.signed, info.bits, m.get_int(from, b)))
@@ -14,7 +21,9 @@ coerce_bytes :: fn(m: ^Machine, span: source.Span, kind: tir.Coercion, from, to:
         }
     }
     .FloatWiden => {
-        if not (m.kind(from) is .Float(_)) or not (m.kind(to) is .Float(_)) { return !m.trap(span, "internal error: float widening of non-floats") }
+        if not (m.kind(from) is .Float(_)) or not (m.kind(to) is .Float(_)) {
+            return !m.trap(span, "internal error: float widening of non-floats")
+        }
         m.put_float(to, m.get_float(from, b), dst)
     }
     .WrapOptional => m.make_some(to, dst, b),
@@ -50,7 +59,10 @@ coerce_bytes :: fn(m: ^Machine, span: source.Span, kind: tir.Coercion, from, to:
         src_in := m.opt_inner(from);
         dst_in := m.opt_inner(to);
         payload := m.opt_payload(from, b);
-        if .Ptr(_, pointee) = m.kind(src_in) and m.kind(dst_in) is .Slice(_, _) and m.kind(pointee) is .Array(_, _, _) {
+        if .Ptr(_, pointee) = m.kind(src_in)
+            and m.kind(dst_in) is .Slice(_, _)
+            and m.kind(pointee) is .Array(_, _, _)
+        {
             sl := m.tmp(m.size(dst_in));
             m.array_ptr_to_slice(src_in, payload, sl);
             m.make_some(to, dst, sl)
@@ -59,7 +71,8 @@ coerce_bytes :: fn(m: ^Machine, span: source.Span, kind: tir.Coercion, from, to:
         }
     }
     .PtrToPtr => .TupleRename => .FnPtrWiden => dst.copy_from(b),
-    .FromNever => .FnToPtr => .Unresolved => !m.trap(span, "internal error: unresolved coercion reached the interpreter"),
+    .FromNever => .FnToPtr => .Unresolved =>
+        !m.trap(span, "internal error: unresolved coercion reached the interpreter"),
 }
 
 /// The slice of the whole array that the pointer `b` of type `ptr_ty` points to.
@@ -75,7 +88,14 @@ array_ptr_to_slice :: fn(m: ^Machine, ptr_ty: Ty, b: []const u8, dst: []u8) need
 
 /// `Convert`, `Trunc`, `Narrow`, `Round`, `Floor`, `Ceil`, `Checked` and `Sat`: the value
 /// `b` of type `src_ty` converted to `dst_ty` (the optional of the target for `Checked`).
-convert :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, src_ty, dst_ty: Ty, b: []const u8, dst: []u8) -> Flow!() needs Alloc {
+convert :: fn(
+    m: ^Machine,
+    span: source.Span,
+    op: tir.Builtin,
+    src_ty, dst_ty: Ty,
+    b: []const u8,
+    dst: []u8,
+) -> Flow!() needs Alloc {
     target := if op is .Checked => m.opt_inner(dst_ty) else dst_ty;
     is_float := false;
     sv := NumVal(neg: false, mag: 0);
@@ -197,9 +217,17 @@ int_text :: fn(m: ^Machine, t: Ty, b: []const u8) -> string needs Alloc {
 
 /// Applies the builtin `op` to the argument values `v`, the types of the first two being
 /// `t0` and `t1`, giving a value of type `res_ty` in `dst`.
-apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0, t1: Ty, v: [][]u8, dst: []u8) -> Flow!() needs Run {
+apply_builtin :: fn(
+    m: ^Machine,
+    span: source.Span,
+    op: tir.Builtin,
+    res_ty, t0, t1: Ty,
+    v: [][]u8,
+    dst: []u8,
+) -> Flow!() needs Run {
     match op {
-        .Convert => .Trunc => .Narrow => .Round => .Floor => .Ceil => .Checked => .Sat => m.convert(span, op, t0, res_ty, v[0], dst),
+        .Convert => .Trunc => .Narrow => .Round => .Floor => .Ceil => .Checked => .Sat =>
+            m.convert(span, op, t0, res_ty, v[0], dst),
         .Bits => {
             dst.fill(0);
             n := dst.len.min(v[0].len);
@@ -208,14 +236,25 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
         .Cast => {
             addr := m.ptr_of(v[0]);
             al := m.ptr_align(res_ty);
-            if addr is not 0 and al > 1 and addr % al is not 0 and m.ptr_align(t0) < al and not m.fast() {
-                return !m.trap(span, str.format("misaligned pointer cast: address {:#x} is not aligned to {} bytes", addr, al))
+            if addr is not 0
+                and al > 1
+                and addr % al is not 0
+                and m.ptr_align(t0) < al
+                and not m.fast()
+            {
+                return !m.trap(span, str.format(
+                    "misaligned pointer cast: address {:#x} is not aligned to {} bytes",
+                    addr, al,
+                ))
             }
             dst.copy_from(v[0])
         }
         .Addr => .ToPtr => .BlackBox => dst.copy_from(v[0]),
         .PtrAdd => .PtrSub => .PtrDiff => {
-            .ManyPtr(_, elem) = m.kind(t0) else return !m.trap(span, "internal error: pointer arithmetic on a value that is not a many-pointer");
+            .ManyPtr(_, elem) = m.kind(t0) else return !m.trap(
+                span,
+                "internal error: pointer arithmetic on a value that is not a many-pointer",
+            );
             stride := i128(m.size(elem));
             p := i128(m.ptr_of(v[0]));
             pbits := m.ptr_bytes * 8;
@@ -226,7 +265,11 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
                 m.put_uint(dst, q.wrap(u128));
                 return
             }
-            info := m.int_info(t1) or return !m.trap(span, "internal error: pointer arithmetic by a value that is not an integer");
+            info := m.int_info(t1)
+                or return !m.trap(
+                    span,
+                    "internal error: pointer arithmetic by a value that is not an integer",
+                );
             raw := m.get_int(t1, v[1]);
             n: i128 = 0;
             if info.signed {
@@ -247,7 +290,8 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
         .FromTag => {
             u := m.opt_inner(res_ty);
             def := m.union_def(u) or return !m.trap(span, "from_tag on a non-union");
-            info := m.int_info(t0) or return !m.trap(span, "from_tag of a value that is not an integer");
+            info := m.int_info(t0)
+                or return !m.trap(span, "from_tag of a value that is not an integer");
             x := num_val(info.signed, m.get_int(t0, v[0]));
             for i, d in enumerate(def.variants) {
                 if d.payload is null and d.tag.is_negative() is x.neg {
@@ -277,7 +321,8 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
                 m.put_float(t0, r, dst);
                 return
             }
-            info := m.int_info(t0) or return !m.trap(span, str.format("min/max/clamp on {}", m.s.show(t0)));
+            info := m.int_info(t0)
+                or return !m.trap(span, str.format("min/max/clamp on {}", m.s.show(t0)));
             x := m.get_int(t0, v[0]);
             y := m.get_int(t0, v[1]);
             pick: usize = 0;
@@ -297,10 +342,15 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
         }
         .Abs => {
             if .Float(_) = m.kind(t0) {
-                m.put_float(t0, (m.get_float(t0, v[0]).bits(u64) & 0x7FFF_FFFF_FFFF_FFFF).bits(f64), dst);
+                m.put_float(
+                    t0,
+                    (m.get_float(t0, v[0]).bits(u64) & 0x7FFF_FFFF_FFFF_FFFF).bits(f64),
+                    dst,
+                );
                 return
             }
-            info := m.int_info(t0) or return !m.trap(span, "internal error: `abs` of a value that is not a number");
+            info := m.int_info(t0)
+                or return !m.trap(span, "internal error: `abs` of a value that is not a number");
             x := m.get_int(t0, v[0]);
             if not info.signed or (x >> 127) is 0 {
                 m.put_uint(dst, x);
@@ -315,27 +365,33 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
             m.put_uint(dst, r)
         }
         .AbsDiff => {
-            info := m.int_info(t0) or return !m.trap(span, "internal error: `abs_diff` of a value that is not an integer");
+            info := m.int_info(t0)
+                or return !m.trap(
+                    span,
+                    "internal error: `abs_diff` of a value that is not an integer",
+                );
             x := m.get_int(t0, v[0]);
             y := m.get_int(t1, v[1]);
             d: u128 = 0;
-            if int_cmp(info.signed, x, y) >= 0 {
-                d = x -% y
-            } else {
-                d = y -% x
-            }
+            if int_cmp(info.signed, x, y) >= 0 { d = x -% y } else { d = y -% x }
             if r? = m.int_info(res_ty) { d = num_ext(r.signed, r.bits, d) }
             m.put_uint(dst, d)
         }
         .Pow(fl) => m.pow(span, fl, t0, res_ty, t1, v[0], v[1], dst),
         .IsNan => .IsInf => .IsFinite => .SignBit => .Sqrt => {
-            if not (m.kind(t0) is .Float(_)) { return !m.trap(span, "float builtin on a non-float") }
+            if not (m.kind(t0) is .Float(_)) {
+                return !m.trap(span, "float builtin on a non-float")
+            }
             x := m.get_float(t0, v[0]);
             raw := x.bits(u64);
             exp := (raw >> 52) & 0x7ff;
             match op {
-                .IsNan => { dst[0] = if exp is 0x7ff and (raw & 0xF_FFFF_FFFF_FFFF) is not 0 => 1 else 0 }
-                .IsInf => { dst[0] = if exp is 0x7ff and (raw & 0xF_FFFF_FFFF_FFFF) is 0 => 1 else 0 }
+                .IsNan => {
+                    dst[0] = if exp is 0x7ff and (raw & 0xF_FFFF_FFFF_FFFF) is not 0 => 1 else 0
+                }
+                .IsInf => {
+                    dst[0] = if exp is 0x7ff and (raw & 0xF_FFFF_FFFF_FFFF) is 0 => 1 else 0
+                }
                 .IsFinite => { dst[0] = if exp is 0x7ff => 0 else 1 }
                 .SignBit => { dst[0] = if (raw >> 63) is 1 => 1 else 0 }
                 _ => m.put_float(t0, x.sqrt(), dst),
@@ -383,8 +439,15 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
                     return
                 }
                 .Bswap => {
-                    if n % 8 is not 0 { return !m.trap(span, str.format("bswap requires a whole number of bytes, not {} bits", n)) }
-                    for i in 0..n / 8 { r |= ((x >> u128(i * 8)) & 0xff) << u128((n / 8 - 1 - i) * 8) }
+                    if n % 8 is not 0 {
+                        return !m.trap(span, str.format(
+                            "bswap requires a whole number of bytes, not {} bits",
+                            n,
+                        ))
+                    }
+                    for i in 0..n / 8 {
+                        r |= ((x >> u128(i * 8)) & 0xff) << u128((n / 8 - 1 - i) * 8)
+                    }
                 }
                 _ => {
                     for i in 0..n {
@@ -395,13 +458,17 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
             m.put_uint(dst, num_ext(info.signed, n, r))
         }
         .Hash => {
-            info := m.int_info(t1) or return !m.trap(span, "internal error: `@hash` seed that is not an integer");
+            info := m.int_info(t1)
+                or return !m.trap(span, "internal error: `@hash` seed that is not an integer");
             seed := num_val(info.signed, m.get_int(t1, v[1]));
             h := 0xcbf29ce484222325 ~ seed.mag.wrap(u64);
             try m.hash_val(span, t0, v[0], &h);
             m.put_uint(dst, u128(h))
         }
-        .LaneEq => .LaneNe => .LaneLt => .LaneLe => .LaneGt => .LaneGe => .ReduceSum => .ReduceMin => .ReduceMax => .MaskAll => .MaskAny => .MaskCount => .MaskFirst => .Select => .LaneMin => .LaneMax => .LaneAbs => .LaneConvert => .LaneMap(_) => .Shuffle(_) => .Swizzle => m.vector_builtin(span, op, res_ty, t0, t1, v, dst),
+        .LaneEq => .LaneNe => .LaneLt => .LaneLe => .LaneGt => .LaneGe => .ReduceSum =>
+            .ReduceMin => .ReduceMax => .MaskAll => .MaskAny => .MaskCount => .MaskFirst =>
+            .Select => .LaneMin => .LaneMax => .LaneAbs => .LaneConvert => .LaneMap(_) =>
+            .Shuffle(_) => .Swizzle => m.vector_builtin(span, op, res_ty, t0, t1, v, dst),
         _ => !m.unsupported(span, str.format("the builtin `{}`", op)),
     }
 }
@@ -419,7 +486,13 @@ hash_int :: fn(h: ^u64, x: NumVal, bits: u32) {
 }
 
 /// Mixes the value `b` of type `t` into `h`, consistently with `equal`.
-hash_val :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8, h: ^u64) -> Flow!() needs Alloc => match m.kind(t) {
+hash_val :: fn(
+    m: ^Machine,
+    span: source.Span,
+    t: Ty,
+    b: []u8,
+    h: ^u64,
+) -> Flow!() needs Alloc => match m.kind(t) {
     .Int(_, _) => .Usize => .Isize => {
         info := m.int_info(t)?;
         hash_int(h, num_val(info.signed, m.get_int(t, b)), info.bits)
@@ -433,7 +506,9 @@ hash_val :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8, h: ^u64) -> Flow!
     .Ptr(_, _) => .ManyPtr(_, _) => .Rawptr => .FnPtr(_) => tir.hash_word(h, m.ptr_of(b)),
     .Never => {}
     .Tuple(elems, _) => {
-        for i in 0..elems.len { try m.hash_val(span, elems[i], m.field_bytes(t, b, i.wrap(u32)), h) }
+        for i in 0..elems.len {
+            try m.hash_val(span, elems[i], m.field_bytes(t, b, i.wrap(u32)), h)
+        }
     }
     .Array(n, elem, _) => {
         esz := us(m.size(elem));
@@ -482,7 +557,10 @@ hash_val :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8, h: ^u64) -> Flow!
             return
         }
         a := m.adt_of(t) or return !m.trap(span, str.format("unknown type {}", m.s.show(t)));
-        .Struct(def) = a.kind else return !m.trap(span, str.format("{} cannot be hashed", m.s.show(t)));
+        .Struct(def) = a.kind else return !m.trap(span, str.format(
+            "{} cannot be hashed",
+            m.s.show(t),
+        ));
         for i in 0..def.fields.len {
             fl := m.field_layout(t, i.to(u32));
             off := us(fl.off);

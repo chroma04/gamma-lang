@@ -107,10 +107,15 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
 test "a range comes out in order" {
     index := om.ordered_map(i64, f64);
     defer index.deinit();
-    ok(load("time,celsius\n2026-01-01T03:00:00Z,3\n2026-01-01T01:00:00Z,1\n2026-01-01T02:00:00Z,2\n", &index));
+    ok(load(
+        "time,celsius\n2026-01-01T03:00:00Z,3\n2026-01-01T01:00:00Z,1\n2026-01-01T02:00:00Z,2\n",
+        &index,
+    ));
     out: [256]u8 = ---;
     cap := io.Capture(buf: out[..]);
-    n := with &cap { report(&index, moment("2026-01-01T01:30:00Z"), moment("2026-01-01T03:00:00Z")) };
+    n := with &cap {
+        report(&index, moment("2026-01-01T01:30:00Z"), moment("2026-01-01T03:00:00Z"))
+    };
     expect_eq(n, 1);
     expect_eq(cap.text(), "2026-01-01T02:00:00Z    2.0\n1 readings, mean 2.00, min 2.0, max 2.0\n");
     expect_eq(index.first()?.value, 1.0)

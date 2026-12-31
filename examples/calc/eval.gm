@@ -79,9 +79,7 @@ run_line :: fn(line: string, vars: ^Vars) -> CalcError!f64 needs Alloc {
     defer a.deinit();
     outcome := try with a.allocator() { evaluate(line, vars) };
     store(vars, "ans", outcome.value);
-    if name? = outcome.target {
-        store(vars, name, outcome.value)
-    }
+    if name? = outcome.target { store(vars, name, outcome.value) }
     outcome.value
 }
 
@@ -109,7 +107,7 @@ test "variables" {
     expect_eq(ok(run_line("x + 1", &vars)), 10.0);
     expect_eq(ok(run_line("ans * 2", &vars)), 20.0);
     expect_eq(vars.get("x") or 0.0, 9.0);
-    expect_eq(vars.len(), 3)         // pi, ans, x
+    expect_eq(vars.len(), 3) // pi, ans, x
 }
 
 test "errors carry positions" {

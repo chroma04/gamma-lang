@@ -41,7 +41,9 @@ with_expr :: fn(cx: ^FnCx, w: ^const ast.WithExpr, value: bool, expect: ?Ty) -> 
     for b in breaks {
         bt := cx.infer.resolve(cx.s, b.ty);
         agrees := bt is ty;
-        if not agrees and (tys.has_infer(bt) or tys.has_infer(ty)) { agrees = cx.infer.unify(tys, bt, ty) is not !_ }
+        if not agrees and (tys.has_infer(bt) or tys.has_infer(ty)) {
+            agrees = cx.infer.unify(tys, bt, ty) is not !_
+        }
         // A value of the type the `with`'s optional or result wraps is wrapped, as a
         // `return` value is (§6.4, §12.7.1).
         if not agrees and not tys.is_error(ty) and tys.kind(bt) is not .Never {
@@ -55,8 +57,15 @@ with_expr :: fn(cx: ^FnCx, w: ^const ast.WithExpr, value: bool, expect: ?Ty) -> 
                 }
             }
         }
-        if tys.kind(bt) is not .Never and not tys.is_error(bt) and not tys.is_error(ty) and not agrees {
-            cx.error(b.span, str.format("this `break` gives the `with` a `{}`, but its value is `{}`", cx.show(bt), cx.show(ty)))
+        if tys.kind(bt) is not .Never
+            and not tys.is_error(bt)
+            and not tys.is_error(ty)
+            and not agrees
+        {
+            cx.error(b.span, str.format(
+                "this `break` gives the `with` a `{}`, but its value is `{}`",
+                cx.show(bt), cx.show(ty),
+            ))
         }
     }
     // A `break` to the `with` can complete it even when its body never does: one in a
@@ -70,10 +79,20 @@ with_expr :: fn(cx: ^FnCx, w: ^const ast.WithExpr, value: bool, expect: ?Ty) -> 
     // `break`s are checked against this `with` later.
     with_ty := cx.infer.resolve(cx.s, ty);
     if hs.decl_ids.len > 0 and not tys.has_infer(with_ty) and not tys.is_error(with_ty) {
-        cx.s.decl_with_checks.push(sema.DeclWithCheck(decls: hs.decl_ids.items, ty: with_ty, span: span))
+        cx.s.decl_with_checks.push(sema.DeclWithCheck(
+            decls: hs.decl_ids.items,
+            ty: with_ty,
+            span: span,
+        ))
     }
-    if not value and tys.kind(body.ty) is .Never and breaks.len is 0 and not decl_exits { ty = tys.never_ty() }
-    tir.mk(ty, .With(tir.WithExpr(label: label, handlers: hs.values.items, on: on, body: body)), span)
+    if not value and tys.kind(body.ty) is .Never and breaks.len is 0 and not decl_exits {
+        ty = tys.never_ty()
+    }
+    tir.mk(
+        ty,
+        .With(tir.WithExpr(label: label, handlers: hs.values.items, on: on, body: body)),
+        span,
+    )
 }
 
 /// Whether a value of type `src` converts to `target` by wrapping: `target` is `?T` or
@@ -87,7 +106,9 @@ wraps_into :: fn(cx: ^FnCx, src, target: Ty) -> bool needs Alloc {
     };
     if tys.kind(src) in (.Optional(_), .Result(_)) { return false }
     if src is inner { return true }
-    if tys.has_infer(src) or tys.has_infer(inner) { return cx.infer.unify(tys, src, inner) is not !_ }
+    if tys.has_infer(src) or tys.has_infer(inner) {
+        return cx.infer.unify(tys, src, inner) is not !_
+    }
     false
 }
 
@@ -103,7 +124,11 @@ WithHandlers :: struct {
 
 /// Checks the handlers of `w`, in order: `with a, b` is `with a { with b { … } }`, so
 /// earlier handlers handle what later ones' clauses perform (§12.7).
-with_handlers :: fn(cx: ^FnCx, w: ^const ast.WithExpr, with_expect: ?Ty) -> WithHandlers needs Load {
+with_handlers :: fn(
+    cx: ^FnCx,
+    w: ^const ast.WithExpr,
+    with_expect: ?Ty,
+) -> WithHandlers needs Load {
     tys := &cx.s.tys;
     values := list(tir.HandlerValue);
     handled := list(EffectRef);
@@ -116,8 +141,12 @@ with_handlers :: fn(cx: ^FnCx, w: ^const ast.WithExpr, with_expect: ?Ty) -> With
         earlier := handled.len;
         // `Out + Err: h` names the effects `h` installs.
         installs: ?types.EffectSet = null;
-        if hi < w.installs.len and list_? = w.installs[hi] { installs = cx.s.resolve_effect_list(cx.module, list_) }
-        v := if lit? = handler_lit(&h) => cx.handler_literal(lit, with_expect, h.span) else cx.expr(&h, null);
+        if hi < w.installs.len and list_? = w.installs[hi] {
+            installs = cx.s.resolve_effect_list(cx.module, list_)
+        }
+        v :=
+            if lit? = handler_lit(&h) => cx.handler_literal(lit, with_expect, h.span)
+            else cx.expr(&h, null);
         // The handler declaration is chosen by the value's type now, so an untyped
         // literal's type is settled here (`x := 0; with &x`).
         t := cx.settle(v.ty, h.span);
@@ -125,8 +154,13 @@ with_handlers :: fn(cx: ^FnCx, w: ^const ast.WithExpr, with_expect: ?Ty) -> With
             .Handler(id) => {
                 if cx.pending_handlers.len > 0 { cx.check_pending_handler(id, with_expect) }
                 eref := cx.s.handlers[id].effect_;
-                if set? = installs and not (set.effects.len is 1 and types.cmp_ref(&set.effects[0], &eref) is 0) {
-                    cx.error(h.span, str.format("this handler literal handles `{}` and nothing else", cx.s.tys.effect_name(eref.eff)))
+                if set? = installs
+                    and not (set.effects.len is 1 and types.cmp_ref(&set.effects[0], &eref) is 0)
+                {
+                    cx.error(h.span, str.format(
+                        "this handler literal handles `{}` and nothing else",
+                        cx.s.tys.effect_name(eref.eff),
+                    ))
                 }
                 cx.check_one_handler(handled.items, eref, h.span);
                 handled.push(eref);
@@ -138,9 +172,17 @@ with_handlers :: fn(cx: ^FnCx, w: ^const ast.WithExpr, with_expect: ?Ty) -> With
                 decls := handlers_of_type(cx.s, t);
                 if decls.len is 0 {
                     bad = true;
-                    d := diag.error(h.span, str.format("expected a handler, but no handler is declared for `{}`", cx.show(t)));
-                    if tys.kind(t) is not .Ptr(_) and handlers_of_type(cx.s, tys.ptr(false, t)).len > 0 {
-                        d.add_note(str.format("a handler is declared for `^{}`: install it from a variable with `with &x`", cx.show(t)))
+                    d := diag.error(h.span, str.format(
+                        "expected a handler, but no handler is declared for `{}`",
+                        cx.show(t),
+                    ));
+                    if tys.kind(t) is not .Ptr(_)
+                        and handlers_of_type(cx.s, tys.ptr(false, t)).len > 0
+                    {
+                        d.add_note(str.format(
+                            "a handler is declared for `^{}`: install it from a variable with `with &x`",
+                            cx.show(t),
+                        ))
                     }
                     cx.s.emit(d);
                     continue
@@ -173,19 +215,41 @@ with_handlers :: fn(cx: ^FnCx, w: ^const ast.WithExpr, with_expect: ?Ty) -> With
             }
         }
     }
-    WithHandlers(values: values, handled: handled, literal_ids: literal_ids, decl_ids: decl_ids, bad: bad)
+    WithHandlers(
+        values: values,
+        handled: handled,
+        literal_ids: literal_ids,
+        decl_ids: decl_ids,
+        bad: bad,
+    )
 }
 
 /// Reports `eref` if a handler in `handled` is already for the same effect.
-check_one_handler :: fn(cx: ^FnCx, handled: []const EffectRef, eref: EffectRef, span: source.Span) needs Load {
+check_one_handler :: fn(
+    cx: ^FnCx,
+    handled: []const EffectRef,
+    eref: EffectRef,
+    span: source.Span,
+) needs Load {
     for x in handled {
-        if types.cmp_ref(&x, &eref) is 0 { cx.error(span, str.format("two handlers for `{}` in one `with`", cx.s.tys.effect_name(eref.eff))) }
+        if types.cmp_ref(&x, &eref) is 0 {
+            cx.error(span, str.format(
+                "two handlers for `{}` in one `with`",
+                cx.s.tys.effect_name(eref.eff),
+            ))
+        }
     }
 }
 
 /// The declarations among `decls` (those for `t`) of the effects in `set`, written
 /// `E1 + E2: h` (§12.7); an effect without one is reported.
-installed_decls :: fn(cx: ^FnCx, decls: []u32, set: types.EffectSet, t: Ty, span: source.Span) -> []u32 needs Load {
+installed_decls :: fn(
+    cx: ^FnCx,
+    decls: []u32,
+    set: types.EffectSet,
+    t: Ty,
+    span: source.Span,
+) -> []u32 needs Load {
     chosen := list(u32);
     for e in set.effects {
         found := false;
@@ -196,7 +260,10 @@ installed_decls :: fn(cx: ^FnCx, decls: []u32, set: types.EffectSet, t: Ty, span
             }
         }
         if not found and e.eff is not types.SPLICE {
-            cx.error(span, str.format("no handler for `{}` is declared for `{}`", cx.s.tys.effect_name(e.eff), cx.show(t)))
+            cx.error(span, str.format(
+                "no handler for `{}` is declared for `{}`",
+                cx.s.tys.effect_name(e.eff), cx.show(t),
+            ))
         }
     }
     chosen.items
@@ -208,14 +275,25 @@ report_unnamed_installs :: fn(cx: ^FnCx, decls: []const u32, t: Ty, span: source
     names := list(string);
     for id in decls { names.push(cx.s.tys.effect_name(cx.s.handler_decls[id].effect_.eff)) }
     set := str.join(names.items, " + ");
-    d := diag.error(span, str.format("`{}` handles {}: name the effects this `with` installs, `{}: …` (§12.7)", cx.show(t), set, set));
-    d.add_fix(str.format("write `{}: …`", set), source.Span(file: span.file, lo: span.lo, hi: span.lo), str.format("{}: ", set));
+    d := diag.error(span, str.format(
+        "`{}` handles {}: name the effects this `with` installs, `{}: …` (§12.7)",
+        cx.show(t), set, set,
+    ));
+    d.add_fix(
+        str.format("write `{}: …`", set),
+        source.Span(file: span.file, lo: span.lo, hi: span.lo),
+        str.format("{}: ", set),
+    );
     cx.s.emit(d)
 }
 
 /// The stack of a `with` that handles `ctl` operations: `on` is required exactly then
 /// (§14.1).
-with_stack :: fn(cx: ^FnCx, w: ^const ast.WithExpr, handled: []const EffectRef) -> ?^Expr needs Load {
+with_stack :: fn(
+    cx: ^FnCx,
+    w: ^const ast.WithExpr,
+    handled: []const EffectRef,
+) -> ?^Expr needs Load {
     tys := &cx.s.tys;
     has_ctl := false;
     for e in handled {
@@ -224,12 +302,22 @@ with_stack :: fn(cx: ^FnCx, w: ^const ast.WithExpr, handled: []const EffectRef) 
         }
     }
     if st? = w.on {
-        if not has_ctl { cx.error(st.span, "`on` gives a stack to fibers, but none of these handlers handles a `ctl` operation") }
+        if not has_ctl {
+            cx.error(
+                st.span,
+                "`on` gives a stack to fibers, but none of these handlers handles a `ctl` operation",
+            )
+        }
         stack_ty := tys.slice(false, tys.int(false, 8));
         v := cx.expr(st, stack_ty);
         return cx.coerce(v, stack_ty)
     }
-    if has_ctl { cx.error(w.span, "this `with` handles `ctl` operations, so it needs a stack: `with h on stack { … }` (§14.1)") }
+    if has_ctl {
+        cx.error(
+            w.span,
+            "this `with` handles `ctl` operations, so it needs a stack: `with h on stack { … }` (§14.1)",
+        )
+    }
     null
 }
 
@@ -257,13 +345,19 @@ check_handled_coincidence :: fn(cx: ^FnCx, start: usize, handled: []const Effect
     for p in cx.performed[start..] {
         if p.effect_.eff is types.SPLICE {
             if handled.len > 0 {
-                cx.error(p.span, str.format("this performs `{}` inside a `with` that handles `{}`, which the effect-set parameter might include (§16.6)", cx.s.tys.show_ref(&p.effect_), cx.s.tys.show_ref(&handled[0])));
+                cx.error(p.span, str.format(
+                    "this performs `{}` inside a `with` that handles `{}`, which the effect-set parameter might include (§16.6)",
+                    cx.s.tys.show_ref(&p.effect_), cx.s.tys.show_ref(&handled[0]),
+                ));
                 continue
             }
         }
         for x in handled {
             if cx.s.may_coincide(&p.effect_, &x) {
-                cx.error(p.span, str.format("this performs `{}` inside a `with` that handles `{}`, which might be the same effect for some type arguments (§16.6)", cx.s.tys.show_ref(&p.effect_), cx.s.tys.show_ref(&x)));
+                cx.error(p.span, str.format(
+                    "this performs `{}` inside a `with` that handles `{}`, which might be the same effect for some type arguments (§16.6)",
+                    cx.s.tys.show_ref(&p.effect_), cx.s.tys.show_ref(&x),
+                ));
                 break
             }
         }
@@ -273,7 +367,13 @@ check_handled_coincidence :: fn(cx: ^FnCx, start: usize, handled: []const Effect
 /// Removes the performs of a `with` body (from `start`) that its handlers handle: they
 /// are not performed by the `with` (§12.3). `n` is the number of handlers in scope when
 /// the `with` began.
-remove_handled_performs :: fn(cx: ^FnCx, start: usize, n: usize, handled: []const EffectRef, bad_handler: bool) {
+remove_handled_performs :: fn(
+    cx: ^FnCx,
+    start: usize,
+    n: usize,
+    handled: []const EffectRef,
+    bad_handler: bool,
+) {
     i := start;
     while i < cx.performed.len {
         p := cx.performed[i];
@@ -285,18 +385,18 @@ remove_handled_performs :: fn(cx: ^FnCx, start: usize, n: usize, handled: []cons
         for sh in cx.shielded_performs {
             if sh.at is p.span and n >= sh.handled { handles = false }
         }
-        if handles {
-            _ = cx.performed.remove(i)
-        } else {
-            i += 1
-        }
+        if handles { _ = cx.performed.remove(i) } else { i += 1 }
     }
 }
 
 /// The values of the clause-level `break`s of the handler literals `literal_ids` and of
 /// the `break`s to `label` of a `with`, which must agree with the body's value (§8.5,
 /// §12.7). The latter are taken off the pending ones.
-with_breaks :: fn(cx: ^FnCx, literal_ids: []const u32, label: u32) -> List(HandlerBreak) needs Alloc {
+with_breaks :: fn(
+    cx: ^FnCx,
+    literal_ids: []const u32,
+    label: u32,
+) -> List(HandlerBreak) needs Alloc {
     breaks := list(HandlerBreak);
     for id in literal_ids {
         // A literal bound with `::` can be installed again: its breaks stay recorded.
@@ -327,7 +427,12 @@ handler_lit :: fn(e: ^const ast.Expr) -> ?^const ast.HandlerLit => match e.kind 
 
 /// A handler literal (§12.5), installed by a `with` whose value is expected to have type
 /// `with_expect`: a second-class handler value.
-handler_literal :: fn(cx: ^FnCx, lit: ^const ast.HandlerLit, with_expect: ?Ty, span: source.Span) -> ^Expr needs Load {
+handler_literal :: fn(
+    cx: ^FnCx,
+    lit: ^const ast.HandlerLit,
+    with_expect: ?Ty,
+    span: source.Span,
+) -> ^Expr needs Load {
     hid := cx.new_handler_literal(lit) or return error_expr(cx.s, span);
     cx.handler_clauses(hid, lit, with_expect, span);
     tir.mk(cx.s.tys.intern(.Handler(hid)), .HandlerRef(hid), span)
@@ -339,7 +444,10 @@ new_handler_literal :: fn(cx: ^FnCx, lit: ^const ast.HandlerLit) -> ?u32 needs L
     eref := cx.s.resolve_effect_ref(cx.module, lit.effect_) or return null;
     info := cx.s.effects[eref.eff];
     if eref.args.len is not info.params.len {
-        cx.error(lit.effect_.span, str.format("`{}` needs {} type argument(s)", info.name, info.params.len));
+        cx.error(lit.effect_.span, str.format(
+            "`{}` needs {} type argument(s)",
+            info.name, info.params.len,
+        ));
         return null
     }
     hid := cx.s.handlers.len.to(u32);
@@ -349,19 +457,29 @@ new_handler_literal :: fn(cx: ^FnCx, lit: ^const ast.HandlerLit) -> ?u32 needs L
         for o in info.ops {
             if o.name is c.name.name { known = true }
         }
-        if not known { cx.error(c.name.span, str.format("`{}` has no operation `{}`", info.name, c.name.name)) }
+        if not known {
+            cx.error(c.name.span, str.format("`{}` has no operation `{}`", info.name, c.name.name))
+        }
         n := 0;
         for d in lit.clauses {
             if d.name.name is c.name.name { n += 1 }
         }
-        if n > 1 { cx.error(c.name.span, str.format("operation `{}` is handled twice", c.name.name)) }
+        if n > 1 {
+            cx.error(c.name.span, str.format("operation `{}` is handled twice", c.name.name))
+        }
     }
     hid
 }
 
 /// Checks the clauses of handler literal `hid`; `with_expect` is the type of the value
 /// of the `with` that installs it, which its `break`s give.
-handler_clauses :: fn(cx: ^FnCx, hid: u32, lit: ^const ast.HandlerLit, with_expect: ?Ty, span: source.Span) needs Load {
+handler_clauses :: fn(
+    cx: ^FnCx,
+    hid: u32,
+    lit: ^const ast.HandlerLit,
+    with_expect: ?Ty,
+    span: source.Span,
+) needs Load {
     eref := cx.s.handlers[hid].effect_;
     info := cx.s.effects[eref.eff];
     clauses := list(u32);
@@ -372,22 +490,49 @@ handler_clauses :: fn(cx: ^FnCx, hid: u32, lit: ^const ast.HandlerLit, with_expe
             continue
         }
         sig := clause_signature(cx.s, &eref, &o);
-        info_ := ClauseInfo(op_kind: o.kind, handler_: hid, decl_clause: null, with_expect: with_expect, effect_: cx.s.handlers[hid].effect_);
+        info_ := ClauseInfo(
+            op_kind: o.kind,
+            handler_: hid,
+            decl_clause: null,
+            with_expect: with_expect,
+            effect_: cx.s.handlers[hid].effect_,
+        );
         if c? = found {
             clauses.push(cx.clause_fn(c, sig.params, sig.ret, info_))
         } else if d? = o.default {
-            clauses.push(cx.default_clause_fn(o.name, span, sig.params, sig.ret, info_, d, info.module))
+            clauses.push(cx.default_clause_fn(
+                o.name,
+                span,
+                sig.params,
+                sig.ret,
+                info_,
+                d,
+                info.module,
+            ))
         }
     }
     cx.s.handlers[hid].clauses = clauses.items
 }
 
 /// Binds `name :: handler E { … }`: the clauses are checked later (`check_pending_handler`).
-pending_handler_literal :: fn(cx: ^FnCx, lit: ^const ast.HandlerLit, span: source.Span) -> ^Expr needs Load {
+pending_handler_literal :: fn(
+    cx: ^FnCx,
+    lit: ^const ast.HandlerLit,
+    span: source.Span,
+) -> ^Expr needs Load {
     hid := cx.new_handler_literal(lit) or return error_expr(cx.s, span);
     lens := list(usize);
     for sc in cx.scopes { lens.push(sc.len) }
-    cx.pending_handlers.push(PendingHandler(hid: hid, lit: lit, span: span, depth: cx.outer.len, scope_lens: lens.items, local_consts: cx.s.local_consts.len, labels: cx.labels.len, handled: cx.handled.len));
+    cx.pending_handlers.push(PendingHandler(
+        hid: hid,
+        lit: lit,
+        span: span,
+        depth: cx.outer.len,
+        scope_lens: lens.items,
+        local_consts: cx.s.local_consts.len,
+        labels: cx.labels.len,
+        handled: cx.handled.len,
+    ));
     tir.mk(cx.s.tys.intern(.Handler(hid)), .HandlerRef(hid), span)
 }
 
@@ -507,11 +652,28 @@ find_clause :: fn(lit: ^const ast.HandlerLit, name: string) -> ?^const ast.Claus
 
 /// Checks one clause as a nested function of the current one; what it performs counts
 /// where the handler is written (§12.5).
-clause_fn :: fn(cx: ^FnCx, c: ^const ast.Clause, params: []sema.ParamInfo, ret: Ty, info: ClauseInfo) -> u32 needs Load {
+clause_fn :: fn(
+    cx: ^FnCx,
+    c: ^const ast.Clause,
+    params: []sema.ParamInfo,
+    ret: Ty,
+    info: ClauseInfo,
+) -> u32 needs Load {
     if c.params.len is not params.len {
-        cx.error(c.span, str.format("the clause for `{}` takes {} parameter(s)", c.name.name, params.len))
+        cx.error(c.span, str.format(
+            "the clause for `{}` takes {} parameter(s)",
+            c.name.name, params.len,
+        ))
     }
-    fn_id := cx.s.new_nested_fn(.Clause, c.name.name, c.span, cx.module, params, ret, types.empty_effects());
+    fn_id := cx.s.new_nested_fn(
+        .Clause,
+        c.name.name,
+        c.span,
+        cx.module,
+        params,
+        ret,
+        types.empty_effects(),
+    );
     cx.enter_fn(fn_id, ret, types.empty_effects());
     cx.clause = info;
     ids := cx.declare_clause_params(c, params);
@@ -526,7 +688,16 @@ clause_fn :: fn(cx: ^FnCx, c: ^const ast.Clause, params: []sema.ParamInfo, ret: 
 /// The clause a handler literal leaves out for an operation with a default result
 /// (§12.1): a function of the operation's parameters that gives `d`, a constant expression
 /// of the effect's module `module`.
-default_clause_fn :: fn(cx: ^FnCx, name: string, span: source.Span, params: []sema.ParamInfo, ret: Ty, info: ClauseInfo, d: ^const ast.Expr, module: usize) -> u32 needs Load {
+default_clause_fn :: fn(
+    cx: ^FnCx,
+    name: string,
+    span: source.Span,
+    params: []sema.ParamInfo,
+    ret: Ty,
+    info: ClauseInfo,
+    d: ^const ast.Expr,
+    module: usize,
+) -> u32 needs Load {
     fn_id := cx.s.new_nested_fn(.Clause, name, span, cx.module, params, ret, types.empty_effects());
     cx.enter_fn(fn_id, ret, types.empty_effects());
     cx.clause = info;
@@ -540,14 +711,23 @@ default_clause_fn :: fn(cx: ^FnCx, name: string, span: source.Span, params: []se
 }
 
 /// The parameters of a clause left to its default result, as unnamed locals.
-default_clause_params :: fn(cx: ^FnCx, params: []const sema.ParamInfo, span: source.Span) -> []u32 needs Load {
+default_clause_params :: fn(
+    cx: ^FnCx,
+    params: []const sema.ParamInfo,
+    span: source.Span,
+) -> []u32 needs Load {
     ids := list(u32);
     for p in params { ids.push(cx.new_local("_", p.ty, false, span)) }
     ids.items
 }
 
 /// The body of a clause left to its default result `d`, of the effect's module `module`.
-default_clause_value :: fn(cx: ^FnCx, d: ^const ast.Expr, module: usize, ret: Ty) -> ^Expr needs Load {
+default_clause_value :: fn(
+    cx: ^FnCx,
+    d: ^const ast.Expr,
+    module: usize,
+    ret: Ty,
+) -> ^Expr needs Load {
     body := cx.default_value(module, d, ret);
     body = cx.clause_body(body, .Fn, ret);
     cx.declare_temps(0, body)
@@ -555,7 +735,11 @@ default_clause_value :: fn(cx: ^FnCx, d: ^const ast.Expr, module: usize, ret: Ty
 
 /// Declares the parameters of clause `c` as locals of the clause being checked, named as
 /// the clause names them, and returns their ids.
-declare_clause_params :: fn(cx: ^FnCx, c: ^const ast.Clause, params: []const sema.ParamInfo) -> []u32 needs Load {
+declare_clause_params :: fn(
+    cx: ^FnCx,
+    c: ^const ast.Clause,
+    params: []const sema.ParamInfo,
+) -> []u32 needs Load {
     ids := list(u32);
     for i, p in enumerate(params) {
         name := if i < c.params.len => c.params[i].name else p.name;
@@ -584,14 +768,34 @@ clause_value :: fn(cx: ^FnCx, c: ^const ast.Clause, kind: ast.OpKind, ret: Ty) -
 /// The parameters and result type of a clause for operation `o` of the instantiated
 /// effect `eref`: a `ctl` clause also takes the continuation `k` and never finishes
 /// normally (§14.3).
-clause_signature :: fn(s: ^Sema, eref: ^const EffectRef, o: ^const sema.OpInfo) -> struct { params: []sema.ParamInfo, ret: Ty } needs Load {
+clause_signature :: fn(
+    s: ^Sema,
+    eref: ^const EffectRef,
+    o: ^const sema.OpInfo,
+) -> struct { params: []sema.ParamInfo, ret: Ty } needs Load {
     m := effect_map(s.effects[eref.eff].params, eref.args);
     params := list(sema.ParamInfo);
-    for p in o.params { params.push(sema.ParamInfo(name: p.name, ty: s.subst(p.ty, m), span: p.span, default: null, generic: null, rest: false)) }
+    for p in o.params {
+        params.push(sema.ParamInfo(
+            name: p.name,
+            ty: s.subst(p.ty, m),
+            span: p.span,
+            default: null,
+            generic: null,
+            rest: false,
+        ))
+    }
     ret := s.subst(o.ret, m);
     if o.kind is not .Ctl { return (params: params.items, ret: ret) }
     span := if p? = params.items.last() => p.span else source.DUMMY;
-    params.push(sema.ParamInfo(name: "k", ty: s.tys.intern(.Cont(ret)), span: span, default: null, generic: null, rest: false));
+    params.push(sema.ParamInfo(
+        name: "k",
+        ty: s.tys.intern(.Cont(ret)),
+        span: span,
+        default: null,
+        generic: null,
+        rest: false,
+    ));
     (params: params.items, ret: s.tys.never_ty())
 }
 
@@ -600,7 +804,12 @@ clause_signature :: fn(s: ^Sema, eref: ^const EffectRef, o: ^const sema.OpInfo) 
 clause_body :: fn(cx: ^FnCx, body: ^Expr, kind: ast.OpKind, ret: Ty) -> ^Expr needs Load {
     if cx.s.tys.kind(body.ty) is .Never { return body }
     if kind is .Ctl {
-        if not cx.s.tys.is_error(body.ty) { cx.error(body.span, "a `ctl` clause must not finish normally: end every path with `resume`, an exit or a `never` call (§14.3)") }
+        if not cx.s.tys.is_error(body.ty) {
+            cx.error(
+                body.span,
+                "a `ctl` clause must not finish normally: end every path with `resume`, an exit or a `never` call (§14.3)",
+            )
+        }
         return body
     }
     cx.coerce(body, ret)
@@ -613,9 +822,16 @@ in_ctl_clause :: fn(cx: ^const FnCx) -> bool {
 }
 
 /// Checks the continuation operand of `resume`; returns it and its `R`.
-cont_operand :: fn(cx: ^FnCx, what: string, k: ^const ast.Expr) -> ?struct { cont: ^Expr, r: Ty } needs Load {
+cont_operand :: fn(
+    cx: ^FnCx,
+    what: string,
+    k: ^const ast.Expr,
+) -> ?struct { cont: ^Expr, r: Ty } needs Load {
     if not cx.in_ctl_clause() {
-        cx.error(k.span, str.format("`{}` is permitted only in the body of a `ctl` clause (§14)", what))
+        cx.error(k.span, str.format(
+            "`{}` is permitted only in the body of a `ctl` clause (§14)",
+            what,
+        ))
     } else if cx.in_defer {
         cx.error(k.span, str.format("`{}` cannot appear in a deferred statement", what))
     }
@@ -625,14 +841,22 @@ cont_operand :: fn(cx: ^FnCx, what: string, k: ^const ast.Expr) -> ?struct { con
         .Cont(r) => (cont: v, r: r),
         .Error => null,
         _ => {
-            cx.error(k.span, str.format("expected a continuation `cont(R)`, found `{}`", cx.show(t)));
+            cx.error(k.span, str.format(
+                "expected a continuation `cont(R)`, found `{}`",
+                cx.show(t),
+            ));
             null
         }
     }
 }
 
 /// `resume k` and `resume k, v` (§14.3).
-resume_expr :: fn(cx: ^FnCx, k: ^const ast.Expr, value: ?^const ast.Expr, span: source.Span) -> ^Expr needs Load {
+resume_expr :: fn(
+    cx: ^FnCx,
+    k: ^const ast.Expr,
+    value: ?^const ast.Expr,
+    span: source.Span,
+) -> ^Expr needs Load {
     c := cx.cont_operand("resume", k) or {
         if v? = value { _ = cx.expr(v, null) }
         return error_expr(cx.s, span)
@@ -643,13 +867,21 @@ resume_expr :: fn(cx: ^FnCx, k: ^const ast.Expr, value: ?^const ast.Expr, span: 
         e := cx.expr(x, c.r);
         v = cx.coerce(e, c.r)
     } else if not tys.is_unit(c.r) and not tys.is_error(c.r) {
-        cx.error(span, str.format("this continuation needs a value of type `{}`: `resume k, value`", cx.show(c.r)))
+        cx.error(span, str.format(
+            "this continuation needs a value of type `{}`: `resume k, value`",
+            cx.show(c.r),
+        ))
     }
     tir.mk(tys.never_ty(), .Resume(c.cont, v), span)
 }
 
 /// `k.cancel()` (§14.5), where `k` is the checked receiver.
-cancel_call :: fn(cx: ^FnCx, k: ^Expr, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+cancel_call :: fn(
+    cx: ^FnCx,
+    k: ^Expr,
+    args: []const ast.Arg,
+    span: source.Span,
+) -> ^Expr needs Load {
     if not cx.in_ctl_clause() {
         cx.error(span, "`k.cancel()` is permitted only in the body of a `ctl` clause (§14)")
     } else if cx.in_defer {
@@ -662,13 +894,18 @@ cancel_call :: fn(cx: ^FnCx, k: ^Expr, args: []const ast.Arg, span: source.Span)
 /// `@fiber(f, arg, stack)` (§14.6).
 fiber_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys;
-    if not cx.in_ctl_clause() or cx.in_defer { cx.error(span, "`@fiber` may be used only in the body of a `ctl` clause (§14.6)") }
+    if not cx.in_ctl_clause() or cx.in_defer {
+        cx.error(span, "`@fiber` may be used only in the body of a `ctl` clause (§14.6)")
+    }
     positional := list(ast.Expr);
     for a in args {
         if .Positional(e) = a.kind { positional.push(e) }
     }
     if positional.len is not 3 {
-        cx.error(span, "`@fiber` takes a function pointer, its argument and a stack: `@fiber(f, arg, stack)`");
+        cx.error(
+            span,
+            "`@fiber` takes a function pointer, its argument and a stack: `@fiber(f, arg, stack)`",
+        );
         return error_expr(cx.s, span)
     }
     f := &positional[0];
@@ -680,12 +917,18 @@ fiber_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^E
     }
     fsig := sig or {
         if tys.is_error(ft) { return error_expr(cx.s, span) }
-        cx.error(f.span, str.format("`@fiber` needs a function pointer `^fn(a: A) -> never needs …` with the C calling convention, found `{}`", cx.show(ft)));
+        cx.error(f.span, str.format(
+            "`@fiber` needs a function pointer `^fn(a: A) -> never needs …` with the C calling convention, found `{}`",
+            cx.show(ft),
+        ));
         return error_expr(cx.s, span)
     };
     a := fsig.params[0];
     if tys.kind(a) in (.Fn(_), .Handler(_)) {
-        cx.error(positional[1].span, str.format("a fiber's argument must have a first-class type, not `{}` (§14.6)", cx.show(a)))
+        cx.error(positional[1].span, str.format(
+            "a fiber's argument must have a first-class type, not `{}` (§14.6)",
+            cx.show(a),
+        ))
     }
     av := cx.coerce(cx.expr(&positional[1], a), a);
     stack_ty := tys.slice(false, tys.int(false, 8));

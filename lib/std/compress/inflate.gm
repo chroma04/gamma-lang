@@ -151,10 +151,24 @@ decode :: fn(z: ^Inflater, h: ^const Huffman) -> Error!u16 {
 
 // Base lengths and extra bits of the length symbols 257..285, and the same for the
 // distance symbols 0..29 (RFC 1951, section 3.2.5).
-LEN_BASE :: [29]u16(3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258)
-LEN_EXTRA :: [29]u8(0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0)
-DIST_BASE :: [30]u16(1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577)
-DIST_EXTRA :: [30]u8(0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13)
+LEN_BASE :: [29]u16(
+    3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131,
+    163, 195, 227, 258,
+)
+
+LEN_EXTRA :: [29]u8(
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
+)
+
+DIST_BASE :: [30]u16(
+    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049,
+    3073, 4097, 6145, 8193, 12289, 16385, 24577,
+)
+
+DIST_EXTRA :: [30]u8(
+    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13,
+    13,
+)
 
 // The order in which the lengths of the code-length code are stored.
 CLEN_ORDER :: [19]u8(16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15)
@@ -237,15 +251,24 @@ dynamic_codes :: fn(z: ^Inflater, lit: ^Huffman, dist: ^Huffman) -> Error!() {
     // An incomplete code is allowed only when it has at most one code, of one bit (as
     // zlib allows).
     if p? = build(lit, lengths[0..nlen]) {
-        if p is .Oversubscribed or nlen is not usize(lit.count[0] + lit.count[1]) { return !.Malformed(at) }
+        if p is .Oversubscribed or nlen is not usize(lit.count[0] + lit.count[1]) {
+            return !.Malformed(at)
+        }
     }
     if p? = build(dist, lengths[nlen..nlen + ndist]) {
-        if p is .Oversubscribed or ndist is not usize(dist.count[0] + dist.count[1]) { return !.Malformed(at) }
+        if p is .Oversubscribed or ndist is not usize(dist.count[0] + dist.count[1]) {
+            return !.Malformed(at)
+        }
     }
 }
 
 // Decompresses one DEFLATE stream starting at `data[pos]`; returns where it ended.
-inflate_at :: fn(data: []const u8, pos: usize, out: ^List(u8), limit: usize) -> Error!usize needs Alloc {
+inflate_at :: fn(
+    data: []const u8,
+    pos: usize,
+    out: ^List(u8),
+    limit: usize,
+) -> Error!usize needs Alloc {
     z := Inflater(data: data, pos: pos, bits: 0, nbits: 0, out: out, start: out.len, limit: limit);
     lit: Huffman = ---;
     dist: Huffman = ---;
@@ -282,22 +305,36 @@ inflate_at :: fn(data: []const u8, pos: usize, out: ^List(u8), limit: usize) -> 
 /// Decompresses the raw DEFLATE stream at the start of `data`, appending the output to
 /// `out`. Returns the number of bytes of `data` the stream took: anything after it is not
 /// read.
-pub inflate :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!usize needs Alloc =>
-    inflate_at(data, 0, out, limit)
+pub inflate :: fn(
+    data: []const u8,
+    out: ^List(u8),
+    limit: usize = NO_LIMIT,
+) -> Error!usize needs Alloc => inflate_at(data, 0, out, limit)
 
 /// Decompresses the zlib stream `data`, appending the output to `out`. Bytes after the
 /// stream are an error (`Malformed`).
-pub zlib_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!() needs Alloc {
+pub zlib_decompress :: fn(
+    data: []const u8,
+    out: ^List(u8),
+    limit: usize = NO_LIMIT,
+) -> Error!() needs Alloc {
     if data.len < 2 { return !.Truncated }
     cmf := data[0];
     flg := data[1];
-    if cmf & 15 is not 8 or cmf >> 4 > 7 or (u32(cmf) * 256 + u32(flg)) % 31 is not 0 or flg & 0x20 is not 0 {
+    if cmf & 15 is not 8
+        or cmf >> 4 > 7
+        or (u32(cmf) * 256 + u32(flg)) % 31 is not 0
+        or flg & 0x20 is not 0
+    {
         return !.BadHeader(0)
     }
     start := out.len;
     end := try inflate_at(data, 2, out, limit);
     if data.len - end < 4 { return !.Truncated }
-    want := (u32(data[end]) << 24) | (u32(data[end + 1]) << 16) | (u32(data[end + 2]) << 8) | u32(data[end + 3]);
+    want := (u32(data[end]) << 24)
+        | (u32(data[end + 1]) << 16)
+        | (u32(data[end + 2]) << 8)
+        | u32(data[end + 3]);
     if adler32.checksum(out[start..]) is not want { return !.Checksum }
     if end + 4 is not data.len { return !.Malformed(end + 4) }
 }
@@ -314,7 +351,11 @@ skip_string :: fn(data: []const u8, pos: usize) -> Error!usize {
 
 /// Decompresses the gzip data `data`, which may hold several members one after another,
 /// appending the output to `out`.
-pub gzip_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!() needs Alloc {
+pub gzip_decompress :: fn(
+    data: []const u8,
+    out: ^List(u8),
+    limit: usize = NO_LIMIT,
+) -> Error!() needs Alloc {
     pos: usize = 0;
     start := out.len;
     while true {
@@ -342,8 +383,12 @@ pub gzip_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LI
         end := try inflate_at(data, p, out, used);
         if data.len - end < 8 { return !.Truncated }
         produced := out[member..];
-        if crc32.checksum(produced) is not bytes.read_int(u32, data[end..], .Little) { return !.Checksum }
-        if produced.len.wrap(u32) is not bytes.read_int(u32, data[end + 4..], .Little) { return !.Checksum }
+        if crc32.checksum(produced) is not bytes.read_int(u32, data[end..], .Little) {
+            return !.Checksum
+        }
+        if produced.len.wrap(u32) is not bytes.read_int(u32, data[end + 4..], .Little) {
+            return !.Checksum
+        }
         pos = end + 8;
         // Zero bytes after the last member pad some files to a block size.
         rest := pos;

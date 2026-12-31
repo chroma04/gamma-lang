@@ -59,7 +59,11 @@ dump_value :: fn(s: ^Sema, id: usize, v: DeclValue, out: ^List(u8)) needs Alloc 
                     .Esc => "esc",
                     .Ctl => "ctl",
                 };
-                out.write("    {}: {}{}\n", op.name, kind, s.sig_text(op.params, op.ret, types.empty_effects()))
+                out.write("    {}: {}{}\n", op.name, kind, s.sig_text(
+                    op.params,
+                    op.ret,
+                    types.empty_effects(),
+                ))
             }
         }
         .EffectInst(r) => out.write("effect {}\n", s.tys.show_ref(&r)),
@@ -101,14 +105,21 @@ dump_adt :: fn(s: ^Sema, a: u32, out: ^List(u8)) needs Alloc {
             // A tuple payload's elements are written directly, as in the declaration.
             if p? = v.payload {
                 shown := s.show(p);
-                out.extend(if shown.len > 0 and shown[0] is '(' => shown else str.format("({})", shown))
+                out.extend(
+                    if shown.len > 0 and shown[0] is '(' => shown else str.format("({})", shown),
+                )
             }
             out.write(" = {}\n", v.tag.to_decimal())
         }
     }
 }
 
-dump_fields :: fn(s: ^Sema, fields: []const FieldDef, defaults: []const bool, out: ^List(u8)) needs Alloc {
+dump_fields :: fn(
+    s: ^Sema,
+    fields: []const FieldDef,
+    defaults: []const bool,
+    out: ^List(u8),
+) needs Alloc {
     for i, f in enumerate(fields) {
         out.write("    {}{}: {}", visibility_prefix(f.vis), f.name, s.show(f.ty));
         if n? = f.align { out.write(" #align({})", n) }
@@ -134,7 +145,12 @@ dump_params :: fn(s: ^Sema, params: []const u32, out: ^List(u8)) needs Alloc {
 }
 
 /// `(a: i32, ..rest: T, b: u8 = …) -> R needs E`, as after `fn`.
-sig_text :: fn(s: ^Sema, params: []const ParamInfo, ret: Ty, effects: EffectSet) -> string needs Alloc {
+sig_text :: fn(
+    s: ^Sema,
+    params: []const ParamInfo,
+    ret: Ty,
+    effects: EffectSet,
+) -> string needs Alloc {
     out := list(u8);
     out.push('(');
     for i, p in enumerate(params) {

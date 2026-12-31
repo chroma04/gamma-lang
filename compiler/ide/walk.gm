@@ -83,7 +83,12 @@ ref_key :: fn(d: DeclRef) -> u64 => match d {
     .Op(x, i) => (u64(1) << 60) | (u64(x) << 16) | u64(i),
 }
 
-walker :: fn(s: ^sema.Sema, facts: ^const Facts, idx: ^IdeIndex, module: usize) -> Walker needs Alloc {
+walker :: fn(
+    s: ^sema.Sema,
+    facts: ^const Facts,
+    idx: ^IdeIndex,
+    module: usize,
+) -> Walker needs Alloc {
     w := Walker(
         s: s,
         facts: facts,
@@ -170,7 +175,9 @@ declare :: fn(w: ^Walker, id: ast.Ident, kind: Kind, from: u32) needs Alloc {
 // --- references ---
 
 add_ref :: fn(w: ^Walker, from, to: Span) needs Alloc {
-    if from is not source.DUMMY and to is not source.DUMMY { w.idx.refs.push(Ref(from: from, to: to)) }
+    if from is not source.DUMMY and to is not source.DUMMY {
+        w.idx.refs.push(Ref(from: from, to: to))
+    }
 }
 
 /// The span of the name that declaration `d` declares.
@@ -255,7 +262,7 @@ classify :: fn(w: ^Walker, e: ^const ast.Expr) -> Base needs Alloc => match e.ki
         Base.Value
     }
     // `List(i32).new()`: a generic type applied to arguments.
-    .Call(callee, _, _) => {
+    .Call(callee, _) => {
         if .Type(d) = w.classify(callee) { return Base.Type(d) }
         Base.Value
     }
@@ -281,10 +288,12 @@ expr :: fn(w: ^Walker, e: ^const ast.Expr) needs Alloc {
         .Continue(label) => w.label_use(label),
         .Ident(id) => w.name_use(id),
         .DotIdent(id) => { _ = w.variant_at(e.span, id) }
-        .Paren(_) => .Elements(_) => .Unwrap(_) => .Deref(_) => .OptionalType(_) => .ContType(_) => .Unary(_, _) =>
-        .PtrType(_, _) => .SliceType(_, _) => .ManyPtrType(_, _) => .Attributed(_, _) => .Tuple(_) => .Binary(_, _, _) => .Bang(_, _) =>
-        .ErrorUnionType(_, _) => .ArrayType(_) => .Index(_, _) => .Slice(_) => .TupleField(_, _, _) => .Resume(_) => .Return(_) =>
-        .Intrinsic(_) => ast.for_each_child(e, fn(c: ^const ast.Expr) { w.expr(c) }),
+        .Paren(_) => .Elements(_) => .Unwrap(_) => .Deref(_) => .OptionalType(_) => .ContType(_) =>
+            .Unary(_, _) => .PtrType(_, _) => .SliceType(_, _) => .ManyPtrType(_, _) =>
+            .Attributed(_, _) => .Tuple(_) => .Binary(_, _, _) => .Bang(_, _) =>
+            .ErrorUnionType(_, _) => .ArrayType(_) => .Index(_, _) => .Slice(_) =>
+            .TupleField(_, _, _) => .Resume(_) => .Return(_) => .Intrinsic(_) =>
+            ast.for_each_child(e, fn(c: ^const ast.Expr) { w.expr(c) }),
         .Else(x) => {
             w.expr(x.lhs);
             w.push_scope(x.rhs.span.hi);
@@ -293,7 +302,7 @@ expr :: fn(w: ^Walker, e: ^const ast.Expr) needs Alloc {
             w.pop_scope()
         }
         .Field(base, name) => w.field(e, base, name),
-        .Call(callee, args, _) => w.call(e, callee, args),
+        .Call(callee, args) => w.call(e, callee, args),
         .FnType(sg) => w.sig(sg),
         .Struct(_) => w.type_literal(e),
         .Union(_) => w.type_literal(e),
@@ -383,7 +392,12 @@ VariantCall :: struct {
 }
 
 /// `callee(args)`.
-call :: fn(w: ^Walker, e: ^const ast.Expr, callee: ^const ast.Expr, args: []const ast.Arg) needs Alloc {
+call :: fn(
+    w: ^Walker,
+    e: ^const ast.Expr,
+    callee: ^const ast.Expr,
+    args: []const ast.Arg,
+) needs Alloc {
     target := w.facts.calls.get(e.span);
     // An enum variant construction: the enum's declaration and the variant.
     variant: ?VariantCall = null;
@@ -421,7 +435,10 @@ call :: fn(w: ^Walker, e: ^const ast.Expr, callee: ^const ast.Expr, args: []cons
                 for p in w.s.fns[f].params {
                     if p.name is n.name {
                         w.add_ref(n.span, p.span);
-                        w.def_once(p.span, Hover(code: str.format("{}: {}", p.name, w.s.show(p.ty)), doc: null));
+                        w.def_once(p.span, Hover(
+                            code: str.format("{}: {}", p.name, w.s.show(p.ty)),
+                            doc: null,
+                        ));
                         break
                     }
                 }
@@ -437,11 +454,7 @@ call :: fn(w: ^Walker, e: ^const ast.Expr, callee: ^const ast.Expr, args: []cons
 fn_use :: fn(w: ^Walker, from: Span, f: u32) needs Alloc {
     to := w.s.fns[f].span;
     // The function's name is its declaration's name, when it is a top-level one.
-    if d? = w.fn_decls.get(f) {
-        w.use_decl(from, DeclRef.Decl(d))
-    } else {
-        w.add_ref(from, to)
-    }
+    if d? = w.fn_decls.get(f) { w.use_decl(from, DeclRef.Decl(d)) } else { w.add_ref(from, to) }
 }
 
 // --- statements and control flow ---

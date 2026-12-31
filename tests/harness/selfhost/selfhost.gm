@@ -14,20 +14,36 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "usage_errors", run: usage_errors));
     out.push(kit.Test(name: "unit_tests_pass", run: unit_tests_pass));
     out.push(kit.Test(name: "sources_are_formatted", run: sources_are_formatted));
-    out.push(kit.Test(name: "architecture_names_every_module", run: architecture_names_every_module));
+    out.push(kit.Test(
+        name: "architecture_names_every_module",
+        run: architecture_names_every_module,
+    ));
     out.push(kit.Test(name: "fuzz_targets_type_check", run: fuzz_targets_type_check));
     when @target.os is not .Windows {
         out.push(kit.Test(name: "the_compiler_compiles_itself_to_a_fixed_point", run: fixed_point));
         out.push(kit.Test(name: "split_emitted_c_builds_the_program", run: split_emitted_c));
         out.push(kit.Test(name: "the_compiler_splits_into_units_by_file", run: compiler_splits));
-        out.push(kit.Test(name: "the_native_back_end_compiles_the_compiler_to_a_fixed_point", run: native_fixed_point));
-        out.push(kit.Test(name: "a_native_safe_build_of_the_compiler_works", run: native_safe_compiler));
-        out.push(kit.Test(name: "packaged_compiler_runs_from_its_installed_layout", run: packaged_compiler))
+        out.push(kit.Test(
+            name: "the_native_back_end_compiles_the_compiler_to_a_fixed_point",
+            run: native_fixed_point,
+        ));
+        out.push(kit.Test(
+            name: "a_native_safe_build_of_the_compiler_works",
+            run: native_safe_compiler,
+        ));
+        out.push(kit.Test(
+            name: "packaged_compiler_runs_from_its_installed_layout",
+            run: packaged_compiler,
+        ))
     }
 }
 
 usage_errors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    cases := [_][]const string([_]string("check"), [_]string("frobnicate", "x.gm"), [_]string("build", "--mode=slow", "x.gm"));
+    cases := [_][]const string(
+        [_]string("check"),
+        [_]string("frobnicate", "x.gm"),
+        [_]string("build", "--mode=slow", "x.gm"),
+    );
     for args in cases {
         got := try t.run(t.gamma(args));
         try t.check(got.code() is 2, "gamma {}: exit status {}", args, got.status);
@@ -48,8 +64,15 @@ unit_tests_pass :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 sources_are_formatted :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // Run `gamma fmt compiler tests/harness tools/difftest fuzz` after editing them.
-    out := try t.run(t.gamma([_]string("fmt", "--check", "compiler", "tests/harness", "tools/difftest", "fuzz")));
-    try t.check(out.success(), "not formatted (run `gamma fmt compiler tests/harness tools/difftest fuzz`):\n{}{}", out.out, out.err)
+    out := try t.run(t.gamma([_]string(
+        "fmt", "--check", "compiler", "tests/harness", "tools/difftest", "fuzz",
+    )));
+    try t.check(
+        out.success(),
+        "not formatted (run `gamma fmt compiler tests/harness tools/difftest fuzz`):\n{}{}",
+        out.out,
+        out.err,
+    )
 }
 
 /// `docs/architecture.md` names every module of the compiler (as `compiler/<dir>/`), so that
@@ -60,7 +83,9 @@ architecture_names_every_module :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     for r in fs.entries(t.repo("compiler")) {
         e := r or break;
         if e.kind is not .Dir { continue }
-        if not str.contains(doc, str.format("compiler/{}/", e.name)) { missing.write(" compiler/{}/", e.name) }
+        if not str.contains(doc, str.format("compiler/{}/", e.name)) {
+            missing.write(" compiler/{}/", e.name)
+        }
     }
     try t.check(missing.len is 0, "docs/architecture.md does not mention:{}", missing.items)
 }
@@ -80,14 +105,18 @@ fuzz_targets_type_check :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 }
 
 /// The first line where `actual` differs from `expected`: its number, and the two lines.
-first_difference :: fn(expected, actual: string) -> ?struct { line: usize, expected: string, actual: string } needs Alloc {
+first_difference :: fn(
+    expected, actual: string,
+) -> ?struct { line: usize, expected: string, actual: string } needs Alloc {
     e := kit.split_lines(expected);
     a := kit.split_lines(actual);
     i: usize = 0;
     while i < e.len or i < a.len {
         x := e.get(i) or "(end of output)";
         y := a.get(i) or "(end of output)";
-        if x is not y or (i >= e.len) is not (i >= a.len) { return (line: i + 1, expected: x, actual: y) }
+        if x is not y or (i >= e.len) is not (i >= a.len) {
+            return (line: i + 1, expected: x, actual: y)
+        }
         i += 1
     }
     null
@@ -115,26 +144,44 @@ fixed_point :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     c1 := try self_c(t, t.cfg.compiler, kit.join(dir, "stage1"));
     // Every function of the compiler is optimized by every C compiler.
     long := kit.size_marked_functions(c1);
-    try t.check(long.len is 0, "functions of the compiler are marked GM_LONG_FN or GM_HUGE_FN, which Clang 19 and later compile without optimization (the interpreter's loop then runs 20 times slower): split them, or raise LONG_FN_NAMES in compiler/cgen/func.gm if Clang still compiles them quickly:{}", long);
+    try t.check(
+        long.len is 0,
+        "functions of the compiler are marked GM_LONG_FN or GM_HUGE_FN, which Clang 19 and later compile without optimization (the interpreter's loop then runs 20 times slower): split them, or raise LONG_FN_NAMES in compiler/cgen/func.gm if Clang still compiles them quickly:{}",
+        long,
+    );
     c2 := try self_c(t, stage2, kit.join(dir, "stage2"));
     if d? = first_difference(c1, c2) {
-        return !t.fail("the C that stage 2 generates differs from stage 1's at line {}:\nstage 1: {}\nstage 2: {}", d.line, d.expected, d.actual)
+        return !t.fail(
+            "the C that stage 2 generates differs from stage 1's at line {}:\nstage 1: {}\nstage 2: {}",
+            d.line, d.expected, d.actual,
+        )
     }
 }
 
 /// The native back end's Safe build of the compiler, the largest program there is with a check at
 /// every access, builds a program to the same bytes as the compiler under test.
 native_safe_compiler :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    if not t.cfg.native or t.cfg.arch is not "x86_64" { return !t.skip("the native back end makes no Safe builds for this target") }
+    if not t.cfg.native or t.cfg.arch is not "x86_64" {
+        return !t.skip("the native back end makes no Safe builds for this target")
+    }
     dir := try t.scratch("selfhost-native-safe");
     safe := kit.join(dir, "gamma-safe");
-    _ = try t.run_ok(t.gamma([_]string("build", "--backend=native", "--mode=safe", "-o", safe, t.repo("compiler"))));
+    _ = try t.run_ok(t.gamma([_]string(
+        "build", "--backend=native", "--mode=safe", "-o", safe, t.repo("compiler"),
+    )));
     ours := kit.join(dir, "ours");
     its := kit.join(dir, "its");
     src := t.repo("tools/difftest");
-    _ = try t.run_ok(t.gamma([_]string("build", "--backend=native", "--mode=fast", "-o", ours, src)));
-    _ = try t.run_ok(t.gamma_at(safe, [_]string("build", "--backend=native", "--mode=fast", "-o", its, src)));
-    try t.check((try t.read(ours)) is (try t.read(its)), "a Safe build of the compiler builds tools/difftest differently")
+    _ = try t.run_ok(t.gamma([_]string(
+        "build", "--backend=native", "--mode=fast", "-o", ours, src,
+    )));
+    _ = try t.run_ok(t.gamma_at(safe, [_]string(
+        "build", "--backend=native", "--mode=fast", "-o", its, src,
+    )));
+    try t.check(
+        (try t.read(ours)) is (try t.read(its)),
+        "a Safe build of the compiler builds tools/difftest differently",
+    )
 }
 
 /// The compiler that the native back end makes of the compiler makes the same one of it, byte
@@ -145,7 +192,9 @@ native_fixed_point :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // Of one name, which on macOS is in the signature.
     first := kit.join(dir, "1/gamma");
     second := kit.join(dir, "2/gamma");
-    for d in ("1", "2") { fs.make_dir_all(kit.join(dir, d)) or e => return !t.fail("cannot create {}: {}", d, e) }
+    for d in ("1", "2") {
+        fs.make_dir_all(kit.join(dir, d)) or e => return !t.fail("cannot create {}: {}", d, e)
+    }
     build :: [_]string("build", "--backend=native", "--mode=fast", "-o");
     c := t.gamma(build[..]);
     c.args([_]string(first, "compiler"));
@@ -153,7 +202,10 @@ native_fixed_point :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     d := t.gamma_at(first, build[..]);
     d.args([_]string(second, "compiler"));
     _ = try t.run_ok(d);
-    try t.check((try t.read(first)) is (try t.read(second)), "the compiler built by its native build differs from it")
+    try t.check(
+        (try t.read(first)) is (try t.read(second)),
+        "the compiler built by its native build differs from it",
+    )
 }
 
 /// The compiler's own C splits into units by source file, as the bootstrap seed holds it
@@ -170,7 +222,11 @@ compiler_splits :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         e := r or break;
         if e.name.ends_with(".c") and not e.name.ends_with(".rt.c") { units += 1 }
     }
-    try t.check(fs.exists(kit.join(dir, "gammac.rt.c")) and units >= 20, "the compiler's C was written as {} units, not split by file (see `split_by_file` in compiler/cgen/units.gm)", units)
+    try t.check(
+        fs.exists(kit.join(dir, "gammac.rt.c")) and units >= 20,
+        "the compiler's C was written as {} units, not split by file (see `split_by_file` in compiler/cgen/units.gm)",
+        units,
+    )
 }
 
 /// With `GAMMA_C_UNITS`, `gamma build --emit-c` writes a program as the runtime and the units
@@ -192,7 +248,11 @@ split_emitted_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
     try t.check(fs.exists(kit.join(dir, "life.rt.c")), "life.rt.c was not written");
     try t.check(fs.exists(kit.join(dir, "life.c")), "life.c was not written");
-    try t.check(sources.len >= 4, "expected the runtime and a unit per source file, found {}", sources.items);
+    try t.check(
+        sources.len >= 4,
+        "expected the runtime and a unit per source file, found {}",
+        sources.items,
+    );
     ahead := kit.join(dir, "ahead");
     fs.make_dir_all(ahead) or e => return !t.fail("cannot make {}: {}", ahead, e);
     tc := driver.from_env() or e => return !t.fail("{}", e);
@@ -229,7 +289,11 @@ split_emitted_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     taken: usize = 0;
     for r in fs.entries(cache) {
         e := r or break;
-        try t.check(not e.name.ends_with(".c"), "the build compiled {} though its object was at hand", e.name);
+        try t.check(
+            not e.name.ends_with(".c"),
+            "the build compiled {} though its object was at hand",
+            e.name,
+        );
         if e.name.ends_with(".o") { taken += 1 }
     }
     try t.check(taken is sources.len, "the build took {} of {} objects", taken, sources.len);
@@ -259,11 +323,17 @@ packaged_compiler :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     installed: ?string = null;
     for r in fs.entries(dir) {
         e := r or break;
-        if e.kind is .Dir and str.strip_prefix(e.name, "gamma-") is not null { installed = kit.join(dir, e.name) }
+        if e.kind is .Dir and str.strip_prefix(e.name, "gamma-") is not null {
+            installed = kit.join(dir, e.name)
+        }
     }
     inst := installed or return !t.fail("the archive holds no gamma directory");
     for part in ("std", "core", "runtime") {
-        try t.check(fs.exists(kit.join(kit.join(inst, "lib/gamma"), part)), "the archive has no lib/gamma/{}", part)
+        try t.check(
+            fs.exists(kit.join(kit.join(inst, "lib/gamma"), part)),
+            "the archive has no lib/gamma/{}",
+            part,
+        )
     }
     smoke := kit.command("sh");
     smoke.args([_]string("tools/smoke-release.sh", kit.join(inst, "bin/gamma")));

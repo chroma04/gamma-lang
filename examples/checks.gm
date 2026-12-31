@@ -68,7 +68,11 @@ MAX_WORDS :: 64
 
 /// Reads the checks in `text`, or gives the number of a line it cannot read. The words of
 /// all the checks are in `words`.
-parse_checks :: fn(text: string, checks: ^List(Check), words: ^List(string)) -> usize!() needs Alloc {
+parse_checks :: fn(
+    text: string,
+    checks: ^List(Check),
+    words: ^List(string),
+) -> usize!() needs Alloc {
     // The word lists are slices of `words`, which grows: remember where each starts and
     // slice once it is complete.
     spans := list(struct { start: usize, len: usize });
@@ -132,7 +136,11 @@ usage :: fn() needs Err => eprint("usage: checks [--timeout DURATION] [--verbose
 
 main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env + Proc + Clock + Sys {
     opts := [_]cli.Opt(
-        cli.Opt(long: "timeout", value: "DURATION", help: "kill a command after this long (default 10s)"),
+        cli.Opt(
+            long: "timeout",
+            value: "DURATION",
+            help: "kill a command after this long (default 10s)",
+        ),
         cli.Opt(short: 'v', long: "verbose", help: "show the output of passing checks too"),
     );
     limit := time.secs(10);
@@ -210,7 +218,10 @@ test "the checks file" {
     defer checks.deinit();
     words := list(string);
     defer words.deinit();
-    ok(parse_checks("# comment\n\nfirst: echo one\nsecond : printf \"%s\\n\" a b  # trailing\n", &checks, &words));
+    ok(parse_checks(
+        "# comment\n\nfirst: echo one\nsecond : printf \"%s\\n\" a b  # trailing\n",
+        &checks, &words,
+    ));
     expect_eq(checks.len, 2);
     expect_eq(checks[0].name, "first");
     expect_eq(checks[0].argv.len, 2);
@@ -229,7 +240,10 @@ test "a failed check shows its errors" {
     cap := io.Capture(buf: buf[..]);
     passed := with &cap { report("disk", out, time.secs(1), false) };
     expect(not passed);
-    expect_eq(cap.text(), "FAIL  disk: exit status 3\n    | one\n    | two\n    | three\n    | four\n    | five\n    | … 2 more lines\n")
+    expect_eq(
+        cap.text(),
+        "FAIL  disk: exit status 3\n    | one\n    | two\n    | three\n    | four\n    | five\n    | … 2 more lines\n",
+    )
 }
 
 test "a command that ran too long fails" {

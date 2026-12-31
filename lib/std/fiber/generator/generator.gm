@@ -13,7 +13,7 @@
 //!
 //! dot :: fn(a, b: ^gen.Generator(u32)) -> u32 needs gen.Pull(u32) {
 //!     total: u32 = 0;
-//!     while x? = a.next() {               // null once the iterator has returned
+//!     while x? = a.next() { // null once the iterator has returned
 //!         y := b.next() or break;
 //!         total += x * y
 //!     }
@@ -27,7 +27,7 @@
 //!     defer free(stacks);
 //!     n := u32(5);
 //!     m := u32(7);
-//!     ga := gen.generator(count_to, &n, stacks[STACK..2 * STACK]);     // nothing runs yet
+//!     ga := gen.generator(count_to, &n, stacks[STACK..2 * STACK]); // nothing runs yet
 //!     gb := gen.generator(count_to, &m, stacks[2 * STACK..]);
 //!     expect_eq(gen.pull(stacks[0..STACK], fn() => dot(&ga, &gb)), 55)
 //! }
@@ -87,7 +87,7 @@
 //!     defer d.close();
 //!     with &d on stack {
 //!         while x? = g.next() {
-//!             if x > min { return x }     // cancels the generators still suspended
+//!             if x > min { return x } // cancels the generators still suspended
 //!         }
 //!         gen.Pull.finish()
 //!     }
@@ -156,14 +156,22 @@ pub Pull :: effect(T: type, E: effects) {
 
 /// A generator that runs `f(arg)` as its producer on `stack`. Nothing starts until the first
 /// `next`. `T` and `E` come from the effects of `f`.
-pub generator :: fn(T: type, A: type, E: effects, f: ^fn(arg: ^A) needs Yield(T) + E, arg: ^A, stack: []u8) -> Generator(T, E) => Generator(T, E)(
+pub generator :: fn(
+    T: type,
+    A: type,
+    E: effects,
+    f: ^fn(arg: ^A) needs Yield(T) + E,
+    arg: ^A,
+    stack: []u8,
+) -> Generator(T, E) => Generator(T, E)(
     f: f.cast(^fn(arg: rawptr) needs Yield(T) + E),
     arg: arg.cast(rawptr),
     stack: stack,
     state: .NotStarted,
     owner: null,
     prev: null,
-    succ: null)
+    succ: null,
+)
 
 /// The next value of `g`, running its producer until it yields, or `null` once the producer has
 /// returned (and on every call after that). Traps if `g` belongs to another scope (see the
@@ -188,7 +196,13 @@ pub close :: fn(T: type, E: effects, d: ^Driver(T, E)) {
 /// Runs `body`, the consumer, on `stack` with a scope for generators of `T`: inside it,
 /// `next` can be called on any generator. When `body` returns, the producers still
 /// suspended are cancelled. Returns the value of `body`.
-pub pull :: fn(T: type, E: effects, R: type, stack: []u8, body: fn() -> R needs Pull(T, E)) -> R needs E {
+pub pull :: fn(
+    T: type,
+    E: effects,
+    R: type,
+    stack: []u8,
+    body: fn() -> R needs Pull(T, E),
+) -> R needs E {
     d := driver(T, E);
     defer d.close();
     with &d on stack {
@@ -209,11 +223,7 @@ link :: fn(T: type, E: effects, d: ^Driver(T, E), g: ^Generator(T, E)) {
 
 // Takes `g` out of the scope's list.
 unlink :: fn(T: type, E: effects, d: ^Driver(T, E), g: ^Generator(T, E)) {
-    if p? = g.prev {
-        p.succ = g.succ
-    } else {
-        d.head = g.succ
-    }
+    if p? = g.prev { p.succ = g.succ } else { d.head = g.succ }
     if s? = g.succ { s.prev = g.prev }
     g.prev = null;
     g.succ = null
@@ -232,7 +242,9 @@ handler(T: type, E: effects) Pull(T, E) for ^Driver(T, E) needs E {
             _ => {}
         }
         if o? = g.owner {
-            if not (o is self) { trap("a generator is used in a different pull scope than the one that started it") }
+            if not (o is self) {
+                trap("a generator is used in a different pull scope than the one that started it")
+            }
         }
         match g.state {
             .Closed => trap("a generator is used after the pull scope that started it has ended"),

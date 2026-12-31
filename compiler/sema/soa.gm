@@ -57,7 +57,9 @@ pub soa_info :: fn(s: ^const Sema, t: Ty) -> ?SoaInfo {
     .Adt(id, args) = s.tys.kind(t) else return null;
     for tm in s.soa_templates {
         if tm.id is id {
-            if args.len > 0 and .Type(elem) = args[0] { return SoaInfo(elem: elem, len: tm.len, is_const: tm.is_const) }
+            if args.len > 0 and .Type(elem) = args[0] {
+                return SoaInfo(elem: elem, len: tm.len, is_const: tm.is_const)
+            }
             return null
         }
     }
@@ -66,7 +68,13 @@ pub soa_info :: fn(s: ^const Sema, t: Ty) -> ?SoaInfo {
 
 /// The `#soa` type of the struct `elem`: an array of `len` elements, or a slice (`len` is
 /// `null`). Reports an error and gives the error type if `elem` cannot be stored by field.
-pub soa_type :: fn(s: ^Sema, elem: Ty, len: ?u64, is_const: bool, span: source.Span) -> Ty needs Load => match s.soa_type_of(elem, len, is_const) {
+pub soa_type :: fn(
+    s: ^Sema,
+    elem: Ty,
+    len: ?u64,
+    is_const: bool,
+    span: source.Span,
+) -> Ty needs Load => match s.soa_type_of(elem, len, is_const) {
     .Ok(t) => t,
     .Err(msg) => {
         s.error(span, msg);
@@ -80,21 +88,40 @@ soa_type_of :: fn(s: ^Sema, elem: Ty, len: ?u64, is_const0: bool) -> SoaTy needs
     tys := &s.tys;
     if tys.is_error(elem) { return .Ok(elem) }
     is_const := is_const0 and len is null;
-    if tys.has_param(elem) and tys.kind(elem) in (.Param(_), .Adt(_)) { return .Ok(s.soa_stand_in(elem, len, is_const)) }
-    not_struct := str.format("`#soa` stores the fields of a struct, and `{}` is not a struct", s.show(elem));
+    if tys.has_param(elem) and tys.kind(elem) in (.Param(_), .Adt(_)) {
+        return .Ok(s.soa_stand_in(elem, len, is_const))
+    }
+    not_struct := str.format(
+        "`#soa` stores the fields of a struct, and `{}` is not a struct",
+        s.show(elem),
+    );
     .Adt(id, _) = tys.kind(elem) else return .Err(not_struct);
     info := s.adts[id];
     fields: []const FieldDef = empty_slice(FieldDef);
     match info.kind {
         .Struct(def) => {
-            if def.bits is not null { return .Err(str.format("`#soa` cannot store `{}`: the fields of a `#bits` struct have no address", s.show(elem))) }
+            if def.bits is not null {
+                return .Err(str.format(
+                    "`#soa` cannot store `{}`: the fields of a `#bits` struct have no address",
+                    s.show(elem),
+                ))
+            }
             fields = def.fields
         }
         _ => return .Err(not_struct),
     }
-    if fields.len is 0 { return .Err(str.format("`#soa` needs a struct with fields, and `{}` has none", s.show(elem))) }
+    if fields.len is 0 {
+        return .Err(str.format("`#soa` needs a struct with fields, and `{}` has none", s.show(
+            elem,
+        )))
+    }
     for f in fields {
-        if f.name is "len" { return .Err(str.format("`#soa` cannot store `{}`: its field `len` would hide the length, `a.len`", s.show(elem))) }
+        if f.name is "len" {
+            return .Err(str.format(
+                "`#soa` cannot store `{}`: its field `len` would hide the length, `a.len`",
+                s.show(elem),
+            ))
+        }
     }
     for m in s.soa_types {
         if m.elem is elem and same_len(m.len, len) and m.is_const is is_const { return .Ok(m.ty) }
@@ -105,12 +132,19 @@ soa_type_of :: fn(s: ^Sema, elem: Ty, len: ?u64, is_const0: bool) -> SoaTy needs
         ct: Ty = if n? = len => tys.array(n, f.ty) else tys.many_ptr(is_const, f.ty);
         columns.push(FieldDef(name: f.name, ty: ct, vis: .Public, align: null))
     }
-    if len is null { columns.push(FieldDef(name: "len", ty: tys.usize_ty(), vis: .Public, align: null)) }
+    if len is null {
+        columns.push(FieldDef(name: "len", ty: tys.usize_ty(), vis: .Public, align: null))
+    }
     // An instance of the stand-in's template, so that `#soa []T` binds `T` (§16.2).
     template := s.soa_template(len, is_const);
     soa := tys.fresh_adt(name);
     tys.set_template(soa, template);
-    s.adts.push(compiler_adt(name, info.module, .Struct(StructDef(fields: columns.items, packed: false, align: null, bits: null)), columns.len));
+    s.adts.push(compiler_adt(
+        name,
+        info.module,
+        .Struct(StructDef(fields: columns.items, packed: false, align: null, bits: null)),
+        columns.len,
+    ));
     s.soa.put(soa, SoaInfo(elem: elem, len: len, is_const: is_const));
     t := tys.adt(soa, [1]GenericArg(.Type(elem))[..]);
     s.soa_types.push(SoaMade(elem: elem, len: len, is_const: is_const, ty: t));
@@ -118,7 +152,12 @@ soa_type_of :: fn(s: ^Sema, elem: Ty, len: ?u64, is_const0: bool) -> SoaTy needs
 }
 
 /// A struct, enum or union made by the compiler.
-compiler_adt :: fn(name: string, module: usize, kind: AdtKind, fields: usize) -> AdtInfo needs Alloc {
+compiler_adt :: fn(
+    name: string,
+    module: usize,
+    kind: AdtKind,
+    fields: usize,
+) -> AdtInfo needs Alloc {
     defaults := list(bool);
     default_exprs := list(?^ast.Expr);
     for _ in 0..fields {
@@ -159,7 +198,11 @@ soa_shape_of :: fn(s: ^const Sema, id: u32) -> ?struct { len: ?u64, is_const: bo
 
 /// `subst` of the stand-in `#soa` type of `elem`: the real type, or the error type,
 /// reporting the reason at `s.soa_span` once if an instantiation span is active.
-subst_soa :: fn(s: ^Sema, elem: Ty, shape: struct { len: ?u64, is_const: bool }) -> Ty needs Load => match s.soa_type_of(elem, shape.len, shape.is_const) {
+subst_soa :: fn(
+    s: ^Sema,
+    elem: Ty,
+    shape: struct { len: ?u64, is_const: bool },
+) -> Ty needs Load => match s.soa_type_of(elem, shape.len, shape.is_const) {
     .Ok(t) => t,
     .Err(msg) => {
         if span? = s.soa_span {
@@ -178,7 +221,12 @@ subst_soa :: fn(s: ^Sema, elem: Ty, shape: struct { len: ?u64, is_const: bool })
 }
 
 /// `#soa [N]S` or `#soa []S` written as a type: `inner` is the array or slice type.
-pub soa_type_expr :: fn(s: ^Sema, module: usize, inner: ^const ast.Expr, span: source.Span) -> Ty needs Load {
+pub soa_type_expr :: fn(
+    s: ^Sema,
+    module: usize,
+    inner: ^const ast.Expr,
+    span: source.Span,
+) -> Ty needs Load {
     match inner.kind {
         .ArrayType(a) => if len? = a.len {
             elem := s.resolve_type(module, a.elem);
@@ -186,7 +234,10 @@ pub soa_type_expr :: fn(s: ^Sema, module: usize, inner: ^const ast.Expr, span: s
             match s.array_len(module, len) {
                 .Known(k) => { n = k }
                 .Param(_) => {
-                    s.error(len.span, "a `#soa` array's length is a constant, not a compile-time parameter");
+                    s.error(
+                        len.span,
+                        "a `#soa` array's length is a constant, not a compile-time parameter",
+                    );
                     return s.tys.error()
                 }
                 .Failed => return s.tys.error(),
@@ -210,4 +261,5 @@ soa_shape :: fn(len: ?u64, is_const: bool) -> string needs Alloc {
 }
 
 /// The fields of the element struct of `info`.
-pub soa_fields :: fn(s: ^const Sema, info: SoaInfo) -> []const FieldDef => s.struct_fields(info.elem) or empty_slice(FieldDef)
+pub soa_fields :: fn(s: ^const Sema, info: SoaInfo) -> []const FieldDef =>
+    s.struct_fields(info.elem) or empty_slice(FieldDef)

@@ -19,12 +19,14 @@ CAP_CHUNK_BITS: u32 : 14
 /// The flags of objects that belong to one thread, and of those whose accesses are the runtime's:
 /// freed ones, those of C, and those that a running call of C may be changing.
 CAP_THREAD: i64 : (1 << 4) | (1 << 6)
+
 CAP_IN_C: i64 : 1 << 11
 CAP_ODD: i64 : (1 << 7) | (1 << 8) | CAP_IN_C | (1 << 12)
 
 /// A view: the capability it is of, the address of its record (0 if the runtime has to decide),
 /// the start of the object, and how many bytes can be read and written.
 VIEW_CAP: u64 : 0
+
 VIEW_REC: u64 : 8
 VIEW_LO: u64 : 16
 VIEW_R: u64 : 24
@@ -55,7 +57,12 @@ quiet_end :: fn(b: ^Body, xs: []const lir.Inst, a: usize) -> usize needs Alloc {
 }
 
 views_begin :: fn(b: ^Body) needs Alloc {
-    b.views = new(Views(block: b.cur, at: b.f.blocks[b.cur].ins.len, keys: list(u64), slots: list(u32)))
+    b.views = new(Views(
+        block: b.cur,
+        at: b.f.blocks[b.cur].ins.len,
+        keys: list(u64),
+        slots: list(u32),
+    ))
 }
 
 /// Ends the stretch: its views are of nothing where it starts.
@@ -83,12 +90,19 @@ cap_key :: fn(b: ^const Body, c: u32, depth: u32 = 0) -> u64 {
     if depth > 6 { return sig_mix(0, u64(c)) }
     of :: fn(v: u32) -> u64 => if v is NONE => 0 else b.cap_key(v, depth + 1);
     match i.op {
-        .Slot => .Sym => .TlsAddr => .Param => sig_mix(sig_mix(1 + u64(i.op is .Slot), u64(i.x)), i.imm.bits(u64)),
+        .Slot => .Sym => .TlsAddr => .Param =>
+            sig_mix(sig_mix(1 + u64(i.op is .Slot), u64(i.x)), i.imm.bits(u64)),
         .Iconst => sig_mix(3, i.imm.bits(u64)),
         .Copy => of(i.a),
-        .Load => .Add => sig_mix(sig_mix(sig_mix(if i.op is .Load => 4 else 5, of(i.a)), of(i.b)), i.imm.bits(u64)),
+        .Load => .Add => sig_mix(
+            sig_mix(sig_mix(if i.op is .Load => 4 else 5, of(i.a)), of(i.b)),
+            i.imm.bits(u64),
+        ),
         // (Of its two halves.)
-        .Or => .Shl => sig_mix(sig_mix(sig_mix(if i.op is .Or => 7 else 8, of(i.a)), of(i.b)), i.imm.bits(u64)),
+        .Or => .Shl => sig_mix(
+            sig_mix(sig_mix(if i.op is .Or => 7 else 8, of(i.a)), of(i.b)),
+            i.imm.bits(u64),
+        ),
         _ => sig_mix(0, u64(c)),
     }
 }
@@ -142,10 +156,17 @@ record_of :: fn(b: ^Body, c: u32) -> u32 needs Alloc {
     // The offsets of the pointer to its chunk and of itself in that, each by one shift if its size
     // is a power of two.
     word := u32(@ctz(b.g.at.word));
-    chunk := b.op_imm(.And, b.op_imm(.Shr, c, i64(CAP_CHUNK_BITS - word)), ((1 << (CAP_IDX_BITS - CAP_CHUNK_BITS)) - 1) << word);
+    chunk := b.op_imm(
+        .And,
+        b.op_imm(.Shr, c, i64(CAP_CHUNK_BITS - word)),
+        ((1 << (CAP_IDX_BITS - CAP_CHUNK_BITS)) - 1) << word,
+    );
     size := b.g.at.cap_size;
     bits := u32(@ctz(size));
-    at := if size is u64(1) << bits => b.op_imm(.And, b.op_imm(.Shl, c, i64(bits)), ((1 << CAP_CHUNK_BITS) - 1) << bits) else b.op_imm(.Mul, b.op_imm(.And, c, (1 << CAP_CHUNK_BITS) - 1), size.to(i64));
+    at :=
+        if size is u64(1) << bits =>
+            b.op_imm(.And, b.op_imm(.Shl, c, i64(bits)), ((1 << CAP_CHUNK_BITS) - 1) << bits)
+        else b.op_imm(.Mul, b.op_imm(.And, c, (1 << CAP_CHUNK_BITS) - 1), size.to(i64));
     b.op2(.Add, b.get_usize(b.op2(.Add, b.sym_addr(b.g.m.extern("gm_safe_chunks")), chunk)), at)
 }
 
@@ -154,7 +175,11 @@ usual :: fn(b: ^Body, c, rec: u32, odd: u32) needs Alloc {
     gen: i64 = -(1 << CAP_IDX_BITS);
     // (There is one thread in WebAssembly.)
     threads := b.g.opts.arch is not .Wasm;
-    t := b.op_imm(.And, b.op2(.Xor, b.get_mem(.I64, rec, CAP_FLAGS), b.op_imm(.And, c, gen)), gen | (if threads => CAP_THREAD else 0) | CAP_ODD);
+    t := b.op_imm(
+        .And,
+        b.op2(.Xor, b.get_mem(.I64, rec, CAP_FLAGS), b.op_imm(.And, c, gen)),
+        gen | (if threads => CAP_THREAD else 0) | CAP_ODD,
+    );
     if not threads { return b.when_true(t, odd) }
     fine := b.fresh();
     b.when_false(t, fine);
@@ -207,7 +232,8 @@ reach :: fn(b: ^Body, p: u32, n: u64, write, word: bool) -> Reach needs Alloc {
         b.set_mem(.I64, v, c, VIEW_CAP);
         rec = b.get_mem(.I64, v, VIEW_REC);
         lo = b.get_mem(.I64, v, VIEW_LO);
-        if own => b.when_false(rec, slow) else size = b.get_mem(.I64, v, if write => VIEW_W else VIEW_R)
+        if own => b.when_false(rec, slow)
+        else size = b.get_mem(.I64, v, if write => VIEW_W else VIEW_R)
     } else {
         rec = b.record_of(c);
         if own {
@@ -221,7 +247,10 @@ reach :: fn(b: ^Body, p: u32, n: u64, write, word: bool) -> Reach needs Alloc {
     }
     if own { return Reach(raw: raw, rec: rec, off: b.op2(.Sub, raw, lo), slow: slow) }
     s := b.spot_of(p);
-    shared := s.base is not NONE and s.at + n <= s.size and s.size < 1 << 31 and not (word and s.at % b.g.at.word is not 0);
+    shared := s.base is not NONE
+        and s.at + n <= s.size
+        and s.size < 1 << 31
+        and not (word and s.at % b.g.at.word is not 0);
     start := if shared => s.base else raw;
     all := (if shared => s.size else n).to(i64);
     off := b.op2(.Sub, start, lo);
@@ -240,7 +269,8 @@ reach :: fn(b: ^Body, p: u32, n: u64, write, word: bool) -> Reach needs Alloc {
 shadow :: fn(b: ^Body, rec: u32) -> u32 needs Alloc => b.get_usize(rec, b.g.at.cap_aux)
 
 /// The place in the shadow `aux` for the word that is `off` bytes into the object.
-in_shadow :: fn(b: ^Body, aux, off: u32) -> u32 needs Alloc => b.op2(.Add, aux, if b.g.at.word is 4 => b.op_imm(.Mul, off, 2) else off)
+in_shadow :: fn(b: ^Body, aux, off: u32) -> u32 needs Alloc =>
+    b.op2(.Add, aux, if b.g.at.word is 4 => b.op_imm(.Mul, off, 2) else off)
 
 /// Starts block `x`, whose code is rarely run, until `often`.
 rarely :: fn(b: ^Body, x: u32) needs Alloc {
@@ -249,10 +279,13 @@ rarely :: fn(b: ^Body, x: u32) needs Alloc {
     b.start(x)
 }
 
-often :: fn(b: ^Body) { b.cold = b.was_cold }
+often :: fn(b: ^Body) {
+    b.cold = b.was_cold
+}
 
 /// Whether an access of `n` bytes is worth code of its own here.
-is_quick :: fn(b: ^const Body, n: u64) -> bool => n > 0 and n < 1 << 31 and not b.cold and not b.f.cold
+is_quick :: fn(b: ^const Body, n: u64) -> bool =>
+    n > 0 and n < 1 << 31 and not b.cold and not b.f.cold
 
 /// Checks that the `n` bytes at the pointer `p` can be read.
 check_get :: fn(b: ^Body, p: u32, n: u64) needs Alloc {
@@ -281,7 +314,11 @@ put_bytes :: fn(b: ^Body, p: u32, n: u64, write: fn(at: u32) needs Alloc) needs 
     b.when_false(aux, done);
     if n <= 8 {
         word := b.g.at.word;
-        forget :: fn(at: u64) needs Alloc => b.set_const(.I64, b.in_shadow(aux, b.op_imm(.And, b.offset(r.off, at), -word.to(i64))), 0);
+        forget :: fn(at: u64) needs Alloc => b.set_const(
+            .I64,
+            b.in_shadow(aux, b.op_imm(.And, b.offset(r.off, at), -word.to(i64))),
+            0,
+        );
         for k in 0..(n + word - 1) / word { forget(k * word) }
         if n > 1 and not own { forget(n - 1) }
     } else {
@@ -325,13 +362,21 @@ get_pointer :: fn(b: ^Body, p: u32) -> u32 needs Alloc {
     b.start(done);
     got := b.get_mem(.I64, out, 8);
     i := &b.f.ins[p];
-    b.cap_names.put(got, sig_mix(sig_mix(6, b.cap_key(c)), if i.op is .Add and i.b is NONE => i.imm.bits(u64) else 0));
+    b.cap_names.put(got, sig_mix(
+        sig_mix(6, b.cap_key(c)),
+        if i.op is .Add and i.b is NONE => i.imm.bits(u64) else 0,
+    ));
     b.pointer(b.get_mem(.I64, out), got)
 }
 
 /// Stores the pointer `v` at the pointer `p`.
 put_pointer :: fn(b: ^Body, p, v: u32) needs Alloc {
-    call :: fn() needs Alloc { b.do_rt("gm_nt_store_ptr", [_]u32(b.bare(p), b.cap_of(p), b.bare(v), b.cap_of(v), b.site_addr(b.span))[..]) };
+    call :: fn() needs Alloc {
+        b.do_rt(
+            "gm_nt_store_ptr",
+            [_]u32(b.bare(p), b.cap_of(p), b.bare(v), b.cap_of(v), b.site_addr(b.span))[..],
+        )
+    };
     if not b.is_quick(b.g.at.word) { return call() }
     r := b.reach(p, b.g.at.word, true, true);
     aux := b.shadow(r.rec);
@@ -350,7 +395,14 @@ put_pointer :: fn(b: ^Body, p, v: u32) needs Alloc {
 /// Reads the `n` bytes at the pointer `src` to `dst`, in flight with the capabilities `dist` bytes
 /// on.
 get_value :: fn(b: ^Body, dst, src: u32, dist: u64, n: u64) needs Alloc {
-    call :: fn(to: u32, d: u64) needs Alloc { b.do_rt("gm_nt_load", [_]u32(b.bare(src), b.cap_of(src), to, b.offset(to, d), b.count(n), b.site_addr(b.span))[..]) };
+    call :: fn(to: u32, d: u64) needs Alloc {
+        b.do_rt(
+            "gm_nt_load",
+            [_]u32(
+                b.bare(src), b.cap_of(src), to, b.offset(to, d), b.count(n), b.site_addr(b.span),
+            )[..],
+        )
+    };
     to := b.bare(dst);
     word := b.g.at.word;
     if n % word is not 0 or n > MAX_WORDS or not b.is_quick(n) { return call(to, dist) }
@@ -378,7 +430,15 @@ get_value :: fn(b: ^Body, dst, src: u32, dist: u64, n: u64) needs Alloc {
 /// Stores the `n` bytes at `src`, in flight with the capabilities `dist` bytes on, at the pointer
 /// `dst`.
 put_value :: fn(b: ^Body, dst, src: u32, dist: u64, n: u64) needs Alloc {
-    call :: fn(from: u32, d: u64) needs Alloc { b.do_rt("gm_nt_store", [_]u32(b.bare(dst), b.cap_of(dst), from, b.offset(from, d), b.count(n), b.site_addr(b.span))[..]) };
+    call :: fn(from: u32, d: u64) needs Alloc {
+        b.do_rt(
+            "gm_nt_store",
+            [_]u32(
+                b.bare(dst), b.cap_of(dst), from, b.offset(from, d), b.count(n),
+                b.site_addr(b.span),
+            )[..],
+        )
+    };
     from := b.bare(src);
     word := b.g.at.word;
     if n % word is not 0 or n > MAX_WORDS or not b.is_quick(n) { return call(from, dist) }

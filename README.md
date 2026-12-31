@@ -6,27 +6,27 @@ function lives in its signature: inputs in parameters, failures in `E!T`, absenc
 and context (allocation, I/O, clock, randomness, scheduling, the OS) in `needs`.
 
 ```gamma
-fs    :: import "std/fs"
+fs :: import "std/fs"
 arena :: import "std/arena"
 
 // Counts the lines of a file. The signature declares everything it touches.
 count_lines :: fn(path: string) -> IoError!usize needs Fs + Alloc {
-    text := try fs.read_all(path);         // allocates from the active Alloc handler
+    text := try fs.read_all(path); // allocates from the active Alloc handler
     defer free(text);
     n: usize = 0;
-    for b in bytes(text) { if b is '\n' { n += 1 } }
+    for b in bytes(text) {
+        if b is '\n' { n += 1 }
+    }
     n
 }
 
 main :: fn() -> IoError!() needs Fs + Alloc + Out {
-    scratch := arena.new();                // choose where memory comes from
+    scratch := arena.new(); // choose where memory comes from
     defer scratch.deinit();
-    with &scratch {
-        print("{} lines\n", try count_lines("README.md"))
-    }
+    with &scratch { print("{} lines\n", try count_lines("README.md")) }
 }
 
-test "counts lines" {                      // tests run against an in-memory filesystem
+test "counts lines" { // tests run against an in-memory filesystem
     ok(fs.write_all("notes.txt", "one\ntwo\n"));
     expect_eq(ok(count_lines("notes.txt")), 2)
 }

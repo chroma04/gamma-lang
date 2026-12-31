@@ -30,7 +30,9 @@ dv_contract :: fn(s: ^Sema, c: u32) -> DvContract {
             out.tied = arg;
             out.tied_path = sig.tied_path
         }
-        if i < 64 and sig.invalidates & (u64(1) << i) is not 0 and arg < 64 { out.invalidates |= u64(1) << arg }
+        if i < 64 and sig.invalidates & (u64(1) << i) is not 0 and arg < 64 {
+            out.invalidates |= u64(1) << arg
+        }
         arg += 1
     }
     out
@@ -84,7 +86,8 @@ dv_is_allocator :: fn(s: ^Sema, t: Ty) -> bool {
 dv_handles_alloc :: fn(s: ^Sema, h: ^const tir.HandlerValue) -> bool {
     is_alloc :: fn(eff: u32) -> bool => s.is_ambient(eff) and s.tys.effect_name(eff) is "Alloc";
     match h^ {
-        .Literal(x) => if .Handler(i) = s.tys.kind(x.ty) => is_alloc(s.handlers[i].effect_.eff) else true,
+        .Literal(x) =>
+            if .Handler(i) = s.tys.kind(x.ty) => is_alloc(s.handlers[i].effect_.eff) else true,
         .Decl(decls, _) => {
             for d in decls {
                 if is_alloc(s.handler_decls[d].effect_.eff) { return true }
@@ -95,7 +98,8 @@ dv_handles_alloc :: fn(s: ^Sema, h: ^const tir.HandlerValue) -> bool {
 }
 
 /// Whether function `c` is one of the core library's allocation functions (§21.2).
-dv_allocates :: fn(s: ^Sema, c: u32) -> bool => (core_name(s, c) or "") in ("new", "make", "make_fill", "make_aligned", "dupe")
+dv_allocates :: fn(s: ^Sema, c: u32) -> bool =>
+    (core_name(s, c) or "") in ("new", "make", "make_fill", "make_aligned", "dupe")
 
 /// The name of function `c`, or of the generic one it is an instance of, if it is one of the
 /// core library's.
@@ -123,7 +127,8 @@ dv_points_at :: fn(w: ^DvWalk, a: []const DvAnchor) -> ?DvAnchor {
 /// Whether a call given an argument of type `t` may replace the pointers stored in what the
 /// argument points to.
 dv_may_replace :: fn(s: ^Sema, t: Ty) -> bool => match s.tys.kind(t) {
-    .Ptr(is_const, inner) => .ManyPtr(is_const, inner) => .Slice(is_const, inner) => not is_const and s.holds_pointer(inner),
+    .Ptr(is_const, inner) => .ManyPtr(is_const, inner) => .Slice(is_const, inner) =>
+        not is_const and s.holds_pointer(inner),
     .Rawptr => true,
     .Optional(inner) => dv_may_replace(s, inner),
     _ => false,
@@ -151,10 +156,20 @@ dv_arg :: fn(w: ^DvWalk, x: ^Expr, st: ^DvState) -> DvLoc needs Alloc {
     match b.kind {
         .AddrOf(p) => .AddrOfTemp(p) => .StaticTemp(p) => {
             loc := w.dv_locate(p, st);
-            if .Local(l) = p.kind { return DvLoc(anchors: dv_whole(dv_local(l)), root: loc.root, path: loc.path, inside: loc.inside, direct: loc.direct) }
+            if .Local(l) = p.kind {
+                return DvLoc(
+                    anchors: dv_whole(dv_local(l)),
+                    root: loc.root,
+                    path: loc.path,
+                    inside: loc.inside,
+                    direct: loc.direct,
+                )
+            }
             return loc
         }
-        .Local(_) => .Field(_) => .Index(_) => if not dv_ptrish(w.s, b.ty) { return w.dv_locate(b, st) }
+        .Local(_) => .Field(_) => .Index(_) => if not dv_ptrish(w.s, b.ty) {
+            return w.dv_locate(b, st)
+        }
         _ => {}
     }
     a := w.dv_value(x, st);
@@ -170,7 +185,14 @@ dv_all_inert :: fn(es: []Expr) -> bool {
 
 /// A call of function `c` that is not a `free`: its contract ties its result and kills
 /// what it invalidates, after the arguments are evaluated (§15.7).
-dv_call :: fn(w: ^DvWalk, e: ^Expr, c: u32, args: []Expr, st0: DvState, out: ?^List(DvLeaf)) -> DvState needs Alloc {
+dv_call :: fn(
+    w: ^DvWalk,
+    e: ^Expr,
+    c: u32,
+    args: []Expr,
+    st0: DvState,
+    out: ?^List(DvLeaf),
+) -> DvState needs Alloc {
     st := st0;
     k := dv_contract(w.s, c);
     inferred: ?^const DvSummary = null;
@@ -250,9 +272,23 @@ dv_call :: fn(w: ^DvWalk, e: ^Expr, c: u32, args: []Expr, st0: DvState, out: ?^L
     st = w.dv_forget(st, forget);
     if killed.len > 0 {
         i := first_inval or 0;
-        st = w.dv_kill(st, killed, DvKill(span: e.span, freed: false, local: 0, call: (name: k.sig.name, param: if inferred is null => dv_inval_text(k.sig, dv_param_name(k.sig, i)) else dv_param_name(k.sig, i)), inferred: inferred is not null))
+        st = w.dv_kill(st, killed, DvKill(
+            span: e.span,
+            freed: false,
+            local: 0,
+            call: (
+                name: k.sig.name,
+                param: if inferred is null => dv_inval_text(k.sig, dv_param_name(k.sig, i))
+                    else dv_param_name(k.sig, i),
+            ),
+            inferred: inferred is not null,
+        ))
     }
-    if st.live and w.regions.len > 0 and i? = w.regions[w.regions.len - 1] and dv_allocates(w.s, c) {
+    if st.live
+        and w.regions.len > 0
+        and i? = w.regions[w.regions.len - 1]
+        and dv_allocates(w.s, c)
+    {
         result = dv_union(result, st.facts[i].anchors)
     }
     dv_leaf(out, e, result);
@@ -260,4 +296,5 @@ dv_call :: fn(w: ^DvWalk, e: ^Expr, c: u32, args: []Expr, st0: DvState, out: ?^L
 }
 
 /// Whether function `c` is `free`, `free_aligned` or `destroy` of the core library.
-dv_frees :: fn(s: ^Sema, c: u32) -> bool => (core_name(s, c) or "") in ("free", "free_aligned", "destroy")
+dv_frees :: fn(s: ^Sema, c: u32) -> bool =>
+    (core_name(s, c) or "") in ("free", "free_aligned", "destroy")

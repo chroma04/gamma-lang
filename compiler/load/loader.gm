@@ -81,9 +81,7 @@ pub Dep :: struct {
 
 /// Where every package of a dependency graph finds its dependencies (the package
 /// manager's answer): the package directory (canonical) and its dependencies by name.
-pub Resolution :: struct {
-    pub packages: List(ResolvedPackage),
-}
+pub Resolution :: struct { pub packages: List(ResolvedPackage) }
 
 pub ResolvedPackage :: struct {
     pub dir: string,
@@ -166,7 +164,13 @@ pub Parsed :: struct {
     pub tree: ast.File,
 }
 
-pub loader :: fn(sm: ^source.SourceMap, diags: ^diag.Diagnostics, ids: ^ast.NodeId, std_root: string, recover: bool) -> Loader needs Alloc + Fs {
+pub loader :: fn(
+    sm: ^source.SourceMap,
+    diags: ^diag.Diagnostics,
+    ids: ^ast.NodeId,
+    std_root: string,
+    recover: bool,
+) -> Loader needs Alloc + Fs {
     l := Loader(
         sm: sm,
         diags: diags,
@@ -266,7 +270,8 @@ pub canonical_path :: fn(p: string) -> string needs Alloc + Fs {
 
 /// Whether directory `name` is left out when looking for modules below a directory: hidden
 /// directories, build output (`target`) and `node_modules`.
-pub skipped_dir :: fn(name: string) -> bool => name.starts_with(".") or name is "target" or name is "node_modules"
+pub skipped_dir :: fn(name: string) -> bool =>
+    name.starts_with(".") or name is "target" or name is "node_modules"
 
 /// The nearest directory at or above `start` (a file or a directory) that holds a
 /// `gamma.toml`: the root of its package.
@@ -317,7 +322,10 @@ pub overlay_text :: fn(overlays: []const Overlay, path: string) -> ?string needs
 
 /// The `.gm` files of directory `dir`, counting the buffers (`overlays`) that stand in a
 /// file of that directory, or `null` if it cannot be read and holds no buffer.
-pub module_files_with :: fn(dir: string, overlays: []const Overlay) -> ?List(string) needs Alloc + Fs {
+pub module_files_with :: fn(
+    dir: string,
+    overlays: []const Overlay,
+) -> ?List(string) needs Alloc + Fs {
     paths := module_files(dir);
     if overlays.len is 0 { return paths }
     key := canonical_path(dir);
@@ -325,7 +333,9 @@ pub module_files_with :: fn(dir: string, overlays: []const Overlay) -> ?List(str
     n := out.len;
     for o in overlays {
         name := file_name(o.path) or continue;
-        if (parent(o.path) or "") is not key or not name.ends_with(".gm") or name.len <= 3 { continue }
+        if (parent(o.path) or "") is not key or not name.ends_with(".gm") or name.len <= 3 {
+            continue
+        }
         present := false;
         for p in out[0..n] {
             if canonical_path(p) is o.path { present = true }
@@ -349,7 +359,8 @@ load_file :: fn(l: ^Loader, path: string) -> ?ast.File needs Alloc + Fs {
 /// Adds a source file named `name` to the source map and parses it.
 parse_text :: fn(l: ^Loader, name, text: string) -> ast.File needs Alloc {
     id := l.sm.add(name, text);
-    lexed := if l.recover => syntax.lex_recovering(id, text, l.diags) else syntax.lex(id, text, l.diags);
+    lexed :=
+        if l.recover => syntax.lex_recovering(id, text, l.diags) else syntax.lex(id, text, l.diags);
     tree := parse.parse_file(id, &lexed, l.ids, l.diags);
     if keep? = l.parsed { keep.push(Parsed(file: id, tokens: lexed.tokens.items, tree: tree)) }
     tree
@@ -362,7 +373,9 @@ parse_text :: fn(l: ^Loader, name, text: string) -> ast.File needs Alloc {
 /// Loads the root module: a single `.gm` file, or every `.gm` file directly inside a
 /// directory (§3.1).
 pub load_root :: fn(l: ^Loader, root: string) -> ?usize needs Alloc + Fs {
-    if is_dir(root) or (not is_file(root) and module_files_with(root, l.overlays.items) is not null) {
+    if is_dir(root)
+        or (not is_file(root) and module_files_with(root, l.overlays.items) is not null)
+    {
         m := l.load_dir_module(root, source.DUMMY, null, null) or return null;
         if l.diags.has_errors() and not l.keep_going { return null }
         l.root_package = l.modules[m].package;
@@ -388,7 +401,13 @@ pub load_root :: fn(l: ^Loader, root: string) -> ?usize needs Alloc + Fs {
 /// The module of directory `dir`, loading it the first time. `parent` is the package of
 /// the module that imports it by a relative path. The module is named `name`, or else
 /// after its directory.
-load_dir_module :: fn(l: ^Loader, dir: string, at: source.Span, parent_package: ?usize, name: ?string) -> ?usize needs Alloc + Fs {
+load_dir_module :: fn(
+    l: ^Loader,
+    dir: string,
+    at: source.Span,
+    parent_package: ?usize,
+    name: ?string,
+) -> ?usize needs Alloc + Fs {
     key := canonicalize(dir) or dir;
     for d in l.by_dir {
         if d.key is key { return d.module }
@@ -464,7 +483,11 @@ pub load_package_modules :: fn(l: ^Loader, root: usize) needs Alloc + Fs {
 
 /// Creates a module from parsed files and collects its top-level names. Its top-level
 /// `when`s wait for `collect_whens`.
-pub(package) add_module :: fn(l: ^Loader, name: string, files: []const ast.File) -> usize needs Alloc {
+pub(package) add_module :: fn(
+    l: ^Loader,
+    name: string,
+    files: []const ast.File,
+) -> usize needs Alloc {
     id := l.modules.len;
     l.modules.push(Module(
         name: name,
@@ -505,11 +528,7 @@ collect_whens :: fn(l: ^Loader, id: usize) needs Alloc {
             null => {}
         }
         for it in branch {
-            if it.kind is .When(_) {
-                queue.push(it)
-            } else {
-                l.collect_item(id, it)
-            }
+            if it.kind is .When(_) { queue.push(it) } else { l.collect_item(id, it) }
         }
     }
 }
@@ -520,7 +539,10 @@ collect_item :: fn(l: ^Loader, module: usize, item: ast.Item) needs Alloc {
         return
     };
     if b.names.len is not 1 {
-        l.diags.report(b.span, "destructuring is not allowed at top level; bind each name separately");
+        l.diags.report(
+            b.span,
+            "destructuring is not allowed at top level; bind each name separately",
+        );
         return
     }
     name := b.names[0];
@@ -529,7 +551,10 @@ collect_item :: fn(l: ^Loader, module: usize, item: ast.Item) needs Alloc {
         return
     }
     if is_reserved_type_name(name.name) {
-        l.diags.report(name.span, str.format("`{}` is a reserved type name and cannot be redeclared", name.name));
+        l.diags.report(name.span, str.format(
+            "`{}` is a reserved type name and cannot be redeclared",
+            name.name,
+        ));
         return
     }
     if prev? = l.lookup(module, name.name) {
@@ -554,7 +579,8 @@ add_named :: fn(l: ^Loader, module: usize, name: string, decl: usize) needs Allo
 
 /// The declaration of `name` in module `module`'s scope: the first one, if several have
 /// the name.
-pub lookup :: fn(l: ^const Loader, module: usize, name: string) -> ?usize => l.modules[module].index.get(name)
+pub lookup :: fn(l: ^const Loader, module: usize, name: string) -> ?usize =>
+    l.modules[module].index.get(name)
 
 /// Whether `item` is an import identical to declaration `prev`: the same path, the same
 /// visibility, and no attributes or type annotation.
@@ -577,7 +603,9 @@ import_path :: fn(item: ^const ast.Item) -> ?string {
 /// Integer type names (`u1` to `u128`, `i1` to `i128`) and the other builtin type names
 /// that cannot be declared (§B.3).
 pub is_reserved_type_name :: fn(name: string) -> bool {
-    if name in ("usize", "isize", "f16", "f32", "f64", "bool", "never", "type", "rawptr", "cont") { return true }
+    if name in ("usize", "isize", "f16", "f32", "f64", "bool", "never", "type", "rawptr", "cont") {
+        return true
+    }
     if name.len < 2 or name[0] not in ('u', 'i') or name[1] is '0' or name.len > 4 { return false }
     bits: u32 = 0;
     for c in name[1..] {
@@ -602,9 +630,17 @@ pub resolve_import :: fn(l: ^Loader, id: usize) needs Alloc + Fs {
     l.decls[id].state = state
 }
 
-import_decl :: fn(l: ^Loader, module: usize, d: ^const Decl, b: ^const ast.Binding) -> DeclState needs Alloc + Fs {
+import_decl :: fn(
+    l: ^Loader,
+    module: usize,
+    d: ^const Decl,
+    b: ^const ast.Binding,
+) -> DeclState needs Alloc + Fs {
     if b.kind is .Var {
-        e := diag.error(b.span, "top-level bindings are immutable; use `::` (mutable storage needs `#global`)");
+        e := diag.error(
+            b.span,
+            "top-level bindings are immutable; use `::` (mutable storage needs `#global`)",
+        );
         // `x := v` becomes `x :: v`.
         between := source.Span(file: b.span.file, lo: d.name.span.hi, hi: b.init.span.lo);
         text := l.sm.file(between.file).text[between.lo..between.hi];
@@ -622,7 +658,12 @@ import_decl :: fn(l: ^Loader, module: usize, d: ^const Decl, b: ^const ast.Bindi
 }
 
 /// `import "path"` written in `module`: the imported module (§3.2).
-import_module :: fn(l: ^Loader, module: usize, path: string, at: source.Span) -> ?usize needs Alloc + Fs {
+import_module :: fn(
+    l: ^Loader,
+    module: usize,
+    path: string,
+    at: source.Span,
+) -> ?usize needs Alloc + Fs {
     from_dir := l.modules[module].dir;
     package := l.modules[module].package;
     relative := path.starts_with("./") or path.starts_with("../");
@@ -645,8 +686,7 @@ import_module :: fn(l: ^Loader, module: usize, path: string, at: source.Span) ->
         if rest.len > 0 and bad_rest(rest) {
             l.diags.report(at, str.format(
                 "the import path `{}` leaves the directory of `{}`: after the first segment it may not contain empty, `..` or absolute components (§3.2)",
-                path,
-                first,
+                path, first,
             ));
             return null
         }
@@ -724,8 +764,18 @@ read_manifest :: fn(l: ^Loader, root: string) -> List(Dep) needs Alloc + Fs {
     for dep in manifest.deps {
         match dep.source {
             .Path(p) => { deps.push(Dep(name: dep.name, dir: join(root, p), native: dep.native)) }
-            .Git(_) => { l.diags.report(source.DUMMY, str.format("{}:{}: dependency `{}` is a git dependency; run `gamma fetch`", path, dep.line, dep.name)) }
-            .Url(_) => { l.diags.report(source.DUMMY, str.format("{}:{}: dependency `{}` is a url dependency; run `gamma fetch`", path, dep.line, dep.name)) }
+            .Git(_) => {
+                l.diags.report(source.DUMMY, str.format(
+                    "{}:{}: dependency `{}` is a git dependency; run `gamma fetch`",
+                    path, dep.line, dep.name,
+                ))
+            }
+            .Url(_) => {
+                l.diags.report(source.DUMMY, str.format(
+                    "{}:{}: dependency `{}` is a url dependency; run `gamma fetch`",
+                    path, dep.line, dep.name,
+                ))
+            }
         }
     }
     deps
@@ -775,7 +825,10 @@ dump :: fn(l: ^const Loader) -> string needs Alloc {
     out := list(u8);
     for mi, m in enumerate(l.modules.items) {
         if m.is_prelude { continue }
-        out.write("module {}\n  dir {}\n  package {}\n", m.name, l.show(m.dir), l.show(l.packages[m.package].root));
+        out.write(
+            "module {}\n  dir {}\n  package {}\n",
+            m.name, l.show(m.dir), l.show(l.packages[m.package].root),
+        );
         if m.is_std { out.extend("  std\n") }
         for i in l.imports_of(mi) {
             d := &l.decls[i];
@@ -810,7 +863,12 @@ show :: fn(l: ^const Loader, p: string) -> string needs Alloc {
 
 /// Adds a declaration that no top-level item of the module makes (a member of a
 /// `foreign` block), named `name` in `module`'s scope.
-pub(package) add_member :: fn(l: ^Loader, module: usize, name: ast.Ident, item: ast.Item) -> usize needs Alloc {
+pub(package) add_member :: fn(
+    l: ^Loader,
+    module: usize,
+    name: ast.Ident,
+    item: ast.Item,
+) -> usize needs Alloc {
     l.decls.push(Decl(name: name, module: module, item: item, state: .Unresolved));
     id := l.decls.len - 1;
     l.add_named(module, name.name, id);

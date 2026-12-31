@@ -26,7 +26,10 @@ test "escape" {
     a := arena.new();
     defer a.deinit();
     with a.allocator() {
-        expect_eq(escape("a < b && c > \"d\" 'e'"), "a &lt; b &amp;&amp; c &gt; &quot;d&quot; &#39;e&#39;")
+        expect_eq(
+            escape("a < b && c > \"d\" 'e'"),
+            "a &lt; b &amp;&amp; c &gt; &quot;d&quot; &#39;e&#39;",
+        )
     }
 }
 
@@ -38,7 +41,10 @@ test "fences, links and headings" {
         expect_eq(fence("a ``` b"), "````");
         expect_eq(fence("`` ` ``"), "```");
         expect_eq(url_path("my dir/a#b)"), "my%20dir/a%23b%29");
-        expect_eq(demote_headings("# A\ntext\n```\n# not\n```\n    # code\n## B", 3), "#### A\ntext\n```\n# not\n```\n    # code\n##### B");
+        expect_eq(
+            demote_headings("# A\ntext\n```\n# not\n```\n    # code\n## B", 3),
+            "#### A\ntext\n```\n# not\n```\n    # code\n##### B",
+        );
         expect_eq(demote_headings("###### deep", 3), "###### deep")
     }
 }
@@ -63,9 +69,15 @@ test "inline markdown" {
     with a.allocator() {
         expect_eq(inline("`` a`b `` and ``` x``y ```"), "<code>a`b</code> and <code>x``y</code>");
         expect_eq(inline("`` ` ``"), "<code>`</code>");
-        expect_eq(inline("***both*** and **s** and *e*"), "<em><strong>both</strong></em> and <strong>s</strong> and <em>e</em>");
+        expect_eq(
+            inline("***both*** and **s** and *e*"),
+            "<em><strong>both</strong></em> and <strong>s</strong> and <em>e</em>",
+        );
         expect_eq(inline("a * b * c"), "a * b * c");
-        expect_eq(inline("[x](https://a.test/?q=1&r=2)"), "<a href=\"https://a.test/?q=1&amp;r=2\">x</a>");
+        expect_eq(
+            inline("[x](https://a.test/?q=1&r=2)"),
+            "<a href=\"https://a.test/?q=1&amp;r=2\">x</a>",
+        );
         expect_eq(inline("[x](rel/path#frag)"), "<a href=\"rel/path#frag\">x</a>");
         expect_eq(inline("<b>&</b>"), "&lt;b&gt;&amp;&lt;/b&gt;")
     }
@@ -75,7 +87,10 @@ test "links with an unsafe scheme are shown as text" {
     a := arena.new();
     defer a.deinit();
     with a.allocator() {
-        for url in ("javascript:alert(1)", "JaVaScRiPt:alert(1)", "data:text/html;base64,AA==", "file:///etc/passwd", "vbscript:x") {
+        for url in (
+            "javascript:alert(1)", "JaVaScRiPt:alert(1)", "data:text/html;base64,AA==",
+            "file:///etc/passwd", "vbscript:x",
+        ) {
             html := inline(str.format("[x]({})", url));
             expect(not str.contains(html, "<a "));
             expect(str.contains(html, "[x]("))
@@ -89,10 +104,16 @@ test "blocks" {
     a := arena.new();
     defer a.deinit();
     with a.allocator() {
-        expect_eq(render("# Title\n\nsome *text*\nmore"), "<h4>Title</h4>\n<p>some <em>text</em> more</p>\n");
+        expect_eq(
+            render("# Title\n\nsome *text*\nmore"),
+            "<h4>Title</h4>\n<p>some <em>text</em> more</p>\n",
+        );
         expect_eq(render("- a\n- b `c`\n"), "<ul>\n<li>a</li>\n<li>b <code>c</code></li>\n</ul>\n");
         expect_eq(render("1. one\n2. two\n"), "<ol>\n<li>one</li>\n<li>two</li>\n</ol>\n");
-        expect_eq(render("    code <x>\n    more\n\ntext"), "<pre><code>code &lt;x&gt;\nmore</code></pre>\n<p>text</p>\n");
+        expect_eq(
+            render("    code <x>\n    more\n\ntext"),
+            "<pre><code>code &lt;x&gt;\nmore</code></pre>\n<p>text</p>\n",
+        );
         expect_eq(render("```\n<script>\n```"), "<pre><code>&lt;script&gt;</code></pre>\n");
         expect_eq(render("> quoted\n> text"), "<blockquote>\n<p>quoted text</p>\n</blockquote>\n");
         expect_eq(
@@ -218,7 +239,10 @@ test "signatures and members" {
     with a.allocator() {
         m := read_text(SHAPES);
         point := find_decl(&m, "Point")?;
-        expect_eq(point.sig, "Point :: struct {\n    pub x, y: i32,\n    // private fields omitted\n}");
+        expect_eq(
+            point.sig,
+            "Point :: struct {\n    pub x, y: i32,\n    // private fields omitted\n}",
+        );
         expect_eq(point.member_label, "Fields");
         expect_eq(point.members.len, 1);
         expect_eq(point.members[0].name, "x, y");
@@ -230,7 +254,10 @@ test "signatures and members" {
         expect_eq(find_decl(&m, "twice")?.sig, "twice :: fn(x: i32) -> i32");
         expect_eq(find_decl(&m, "MAX")?.sig, "MAX :: i32(10)");
         expect_eq(find_decl(&m, "LONG")?.sig, "LONG :: ...");
-        expect_eq(find_decl(&m, "linux_only")?.sig, "// when @target.os is .Linux\nlinux_only :: fn()");
+        expect_eq(
+            find_decl(&m, "linux_only")?.sig,
+            "// when @target.os is .Linux\nlinux_only :: fn()",
+        );
         expect(find_decl(&m, "MAX")?.kind is .Const);
         expect(find_decl(&m, "Names")?.kind is .TypeAlias);
         expect(find_decl(&m, "Point")?.location is "m.gm:8")
@@ -289,7 +316,9 @@ test "the summary is the first sentence" {
     a := arena.new();
     defer a.deinit();
     with a.allocator() {
-        m := read_text("//! Reads files. And\n//! more.\n//!\n//! Another paragraph.\npub f :: fn() {}\n");
+        m := read_text(
+            "//! Reads files. And\n//! more.\n//!\n//! Another paragraph.\npub f :: fn() {}\n",
+        );
         expect_eq(summary(&m), "Reads files.");
         m2 := read_text("//! No full\n//! stop\n\npub f :: fn() {}\n");
         expect_eq(summary(&m2), "No full stop")
@@ -307,7 +336,9 @@ test "Markdown output" {
         m := read_text("//! Text.\n\n/// After the fence.\npub X :: \"```\"\n");
         md := markdown_module(&m, "../index.md");
         expect(str.contains(md, "````gamma\nX :: \"```\"\n````\n"));
-        expect(md.starts_with("# Module `m`\n\n[All modules](../index.md)\n\nText.\n\n## Constants\n\n### `X`\n"));
+        expect(md.starts_with(
+            "# Module `m`\n\n[All modules](../index.md)\n\nText.\n\n## Constants\n\n### `X`\n",
+        ));
         expect(md.ends_with("After the fence.\n"))
     }
 }
@@ -317,9 +348,15 @@ test "brief output" {
     defer a.deinit();
     with a.allocator() {
         m := read_text("//! Text. More.\n\n/// Doubles. Long story.\npub twice :: fn(x: i32) -> i32 => x * 2\n\npub Raw :: struct {\n    pub x: i32\n}\n");
-        expect_eq(brief_module(&m), "//! m: Text.\nRaw :: struct {\n    pub x: i32,\n}\n/// Doubles.\ntwice :: fn(x: i32) -> i32\n");
+        expect_eq(
+            brief_module(&m),
+            "//! m: Text.\nRaw :: struct {\n    pub x: i32,\n}\n/// Doubles.\ntwice :: fn(x: i32) -> i32\n",
+        );
         bare := read_text("pub f :: fn() {}\n");
-        expect_eq(brief_modules([_]Module(bare, bare)[..]), "//! m\nf :: fn()\n\n//! m\nf :: fn()\n")
+        expect_eq(
+            brief_modules([_]Module(bare, bare)[..]),
+            "//! m\nf :: fn()\n\n//! m\nf :: fn()\n",
+        )
     }
 }
 

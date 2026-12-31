@@ -10,7 +10,7 @@
 //!     s := stats.summarize(xs[..]);
 //!     expect_eq(s.count, 5);
 //!     expect_eq(s.mean(), 3.0);
-//!     expect_eq(s.variance(), 2.5);                // the sample variance, n - 1
+//!     expect_eq(s.variance(), 2.5); // the sample variance, n - 1
 //!     xs[..].sort();
 //!     expect_eq(stats.median(xs[..]), 3.0);
 //!     expect_eq(stats.quantile(xs[..], 0.25), 2.0)
@@ -132,11 +132,7 @@ pub sum :: fn(xs: []const f64) -> f64 {
     c := 0.0;
     for x in xs {
         t := total + x;
-        if math.abs(total) >= math.abs(x) {
-            c += (total - t) + x
-        } else {
-            c += (x - t) + total
-        }
+        if math.abs(total) >= math.abs(x) { c += (total - t) + x } else { c += (x - t) + total }
         total = t
     }
     total + c
@@ -165,7 +161,11 @@ pub median :: fn(sorted: []const f64) -> ?f64 => quantile(sorted, 0.5)
 /// goes to bin `(x - lo) / (hi - lo) · counts.len`, rounded down. `counts` is cleared
 /// first. Values outside the range, and NaNs, are not binned; their numbers are returned.
 /// `lo` must be below `hi`, and `counts` not empty.
-pub histogram :: fn(xs: []const f64, lo, hi: f64, counts: []u64) -> struct { below: u64, above: u64 } {
+pub histogram :: fn(
+    xs: []const f64,
+    lo, hi: f64,
+    counts: []u64,
+) -> struct { below: u64, above: u64 } {
     assert(lo < hi and counts.len > 0, "stats.histogram: empty range or no bins");
     counts.fill(0);
     below: u64 = 0;
@@ -239,10 +239,24 @@ pub fit_line :: fn(xs, ys: []const f64) -> ?Line {
 pub normal_cdf :: fn(x: f64) -> f64 => 0.5 * math.erfc(-x / math.sqrt2)
 
 // Coefficients of Acklam's rational approximations to the normal quantile.
-QA :: [6]f64(-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00)
-QB :: [5]f64(-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02, 6.680131188771972e+01, -1.328068155288572e+01)
-QC :: [6]f64(-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00, -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00)
-QD :: [4]f64(7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00, 3.754408661907416e+00)
+QA :: [6]f64(
+    -3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02,
+    -3.066479806614716e+01, 2.506628277459239e+00,
+)
+
+QB :: [5]f64(
+    -5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02, 6.680131188771972e+01,
+    -1.328068155288572e+01,
+)
+
+QC :: [6]f64(
+    -7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00, -2.549732539343734e+00,
+    4.374664141464968e+00, 2.938163982698783e+00,
+)
+
+QD :: [4]f64(
+    7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00, 3.754408661907416e+00,
+)
 
 /// The quantile function of the standard normal distribution, the inverse of
 /// `normal_cdf`: the `x` with `normal_cdf(x) = p`, for `p` strictly between 0 and 1
@@ -255,14 +269,15 @@ pub normal_quantile :: fn(p: f64) -> f64 {
     x := 0.0;
     if p < low or p > 1 - low {
         q := (-2 * math.log(if p < low => p else 1 - p)).sqrt();
-        x = ((((((QC[0] * q + QC[1]) * q + QC[2]) * q + QC[3]) * q + QC[4]) * q + QC[5]) /
-            ((((QD[0] * q + QD[1]) * q + QD[2]) * q + QD[3]) * q + 1));
+        x = ((((((QC[0] * q + QC[1]) * q + QC[2]) * q + QC[3]) * q + QC[4]) * q + QC[5])
+            / ((((QD[0] * q + QD[1]) * q + QD[2]) * q + QD[3]) * q + 1));
         if p > low { x = -x }
     } else {
         q := p - 0.5;
         r := q * q;
-        x = ((((((QA[0] * r + QA[1]) * r + QA[2]) * r + QA[3]) * r + QA[4]) * r + QA[5]) * q /
-            (((((QB[0] * r + QB[1]) * r + QB[2]) * r + QB[3]) * r + QB[4]) * r + 1))
+        x = ((((((QA[0] * r + QA[1]) * r + QA[2]) * r + QA[3]) * r + QA[4]) * r + QA[5])
+            * q
+            / (((((QB[0] * r + QB[1]) * r + QB[2]) * r + QB[3]) * r + QB[4]) * r + 1))
     }
     // normal_cdf(x) - p; in the upper tail from the complements, which keep their digits.
     e := if p > 0.5 => (1 - p) - 0.5 * math.erfc(x / math.sqrt2) else normal_cdf(x) - p;

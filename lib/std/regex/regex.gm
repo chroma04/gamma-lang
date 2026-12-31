@@ -89,14 +89,7 @@ MAX_REPEAT: u32 : 1000
 NONE :: @max_value(usize)
 
 // A zero-width assertion.
-Assertion :: enum {
-    LineStart,
-    LineEnd,
-    TextStart,
-    TextEnd,
-    WordBoundary,
-    NotWordBoundary,
-}
+Assertion :: enum { LineStart, LineEnd, TextStart, TextEnd, WordBoundary, NotWordBoundary }
 
 // A range of Unicode scalar values, both ends included.
 Range :: struct {
@@ -182,7 +175,9 @@ pub Regex :: struct {
 
 // --- Matching ------------------------------------------------------------------------
 
-clear :: fn(q: ^Queue) { q.len = 0 }
+clear :: fn(q: ^Queue) {
+    q.len = 0
+}
 
 contains :: fn(q: ^const Queue, pc: u32) -> bool {
     i := usize(q.sparse[pc]);

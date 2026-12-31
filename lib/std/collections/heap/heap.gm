@@ -4,7 +4,7 @@
 //! hp :: import "std/collections/heap"
 //!
 //! test "a heap" {
-//!     h := hp.heap(u32);                   // smallest first
+//!     h := hp.heap(u32); // smallest first
 //!     defer h.deinit();
 //!     h.push(5);
 //!     h.push(2);
@@ -47,7 +47,11 @@ pub heap_from :: fn(T: type, xs: []const T) -> Heap(T) needs Alloc where Ord(T) 
 }
 
 /// Like `heap_from`, ordered by `less` as for `heap_by`.
-pub heap_from_by :: fn(T: type, less: ^fn(a, b: ^const T) -> bool, xs: []const T) -> Heap(T) needs Alloc {
+pub heap_from_by :: fn(
+    T: type,
+    less: ^fn(a, b: ^const T) -> bool,
+    xs: []const T,
+) -> Heap(T) needs Alloc {
     h := heap_by(less);
     fill(&h, xs);
     h

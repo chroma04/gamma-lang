@@ -8,7 +8,10 @@ kit :: import "../kit"
 str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
-    out.push(kit.Test(name: "long_functions_run_as_in_the_interpreter", run: run_as_in_the_interpreter));
+    out.push(kit.Test(
+        name: "long_functions_run_as_in_the_interpreter",
+        run: run_as_in_the_interpreter,
+    ));
     out.push(kit.Test(name: "long_functions_are_split_into_helpers", run: split_into_helpers))
 }
 
@@ -178,7 +181,12 @@ Result :: struct {
 }
 
 /// Runs `gamma` with `args` and `env` (`NAME=value`) on the program at `path`.
-gamma :: fn(t: ^kit.T, args: []const string, env: []const string, path: string) -> kit.Fail!Result needs kit.Run {
+gamma :: fn(
+    t: ^kit.T,
+    args: []const string,
+    env: []const string,
+    path: string,
+) -> kit.Fail!Result needs kit.Run {
     c := t.gamma(args);
     c.arg(path);
     for e in env {
@@ -186,7 +194,11 @@ gamma :: fn(t: ^kit.T, args: []const string, env: []const string, path: string) 
         c.set(sp.before, sp.after)
     }
     out := try t.run(c);
-    try t.check(not str.contains(out.err, "C compiler"), "the C compiler failed:\n{}", out.err[0..out.err.len.min(800)]);
+    try t.check(
+        not str.contains(out.err, "C compiler"),
+        "the C compiler failed:\n{}",
+        out.err[0..out.err.len.min(800)],
+    );
     Result(code: out.code(), out: out.out)
 }
 
@@ -204,7 +216,12 @@ run_as_in_the_interpreter :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     interp := try gamma(t, [_]string("run"), empty_slice(string), path);
     try t.check(interp.code is 0, "the interpreter ended with {}", interp.code);
     for line in ("iteration 2\n", "loops done 5\n", "errdefer 2\n", "errdefer 3\n", "fail: one\n") {
-        try t.check(str.contains(interp.out, line), "missing {} in:\n{}", kit.quote(line), interp.out)
+        try t.check(
+            str.contains(interp.out, line),
+            "missing {} in:\n{}",
+            kit.quote(line),
+            interp.out,
+        )
     }
     // Debug builds keep every local in the frame anyway; the others move them there.
     for mode in ("--mode=debug", "--mode=checked", "--mode=fast") {

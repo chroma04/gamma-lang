@@ -1,0 +1,749 @@
+// Declarations, statements, blocks and the constructs that hold them.
+
+syntax :: import "../syntax"
+
+/// A whole file.
+file :: fn(p: ^Fmt) needs Alloc {
+    p.look();
+    p.own_comments();
+    p.line_start_state();
+    p.declarations(p.infos.len);
+    // Comments at the end of the file.
+    p.end_comments(0);
+    for c in p.comments {
+        p.push(Op(kind: .Hard, blank: c.blank));
+        p.push(Op(kind: .Own, text: c.text));
+        if is_directive(c.text) { p.stray(c.lo) }
+    }
+    p.comments.clear();
+    for d in p.directives {
+        if not d.used { p.stray(d.lo) }
+    }
+}
+
+/// The declarations before the token `end`.
+declarations :: fn(p: ^Fmt, end: usize) needs Alloc {
+    p.lists += 1;
+    id := p.lists;
+    first := true;
+    while p.cur < end {
+        if not first { p.break_line(.Edge, id, 0, true) }
+        if first { p.push(Op(kind: .Edge, arg: id)) }
+        first = false;
+        before := p.cur;
+        _ = p.item(fn() -> Shape needs Alloc => p.declaration());
+        if p.cur is before { p.tok() }
+    }
+    p.push(Op(kind: .EdgeEnd, arg: id))
+}
+
+declaration :: fn(p: ^Fmt) -> Shape needs Alloc {
+    // `#global` declares what follows it; other attributes go on lines of their own.
+    while .Attribute(name) = p.kind() {
+        p.attribute();
+        if name is "global" { continue }
+        p.break_line(.Hard, 0, 0, false)
+    }
+    p.visibility();
+    p.top = p.cur;
+    match p.kind() {
+        .Keyword(.When) => {
+            p.when_declarations();
+            .Braces
+        }
+        .Ident("handler") where p.kind(1) is .Ident(_) or p.kind(1) is .Punct(.LParen) =>
+            p.handler(),
+        .Ident(_) where p.kind(1) is .Str(_) => {
+            p.tok();
+            p.tok();
+            p.block();
+            p.force(p.last_block);
+            .Body
+        }
+        .Intrinsic(_) => p.expr(),
+        _ => p.binding(),
+    }
+}
+
+/// `pub` or `pub(package)`.
+visibility :: fn(p: ^Fmt) needs Alloc {
+    if not p.at_kw(.Pub) { return }
+    p.tok();
+    if p.at(.LParen) { p.brackets_as_is() }
+}
+
+/// A bracketed group without line breaks.
+brackets_as_is :: fn(p: ^Fmt) needs Alloc {
+    end := usize(p.mate[p.cur]);
+    while p.cur <= end { p.tok() }
+}
+
+when_declarations :: fn(p: ^Fmt) needs Alloc {
+    p.tok();
+    _ = p.head();
+    while true {
+        end := usize(p.mate[p.cur]);
+        p.tok();
+        if p.cur < end or p.commented() {
+            g := p.open();
+            p.force(g);
+            p.indent(g);
+            if p.cur < end {
+                p.line(g);
+                p.declarations(end)
+            }
+            p.close_line(g);
+            p.close(g)
+        }
+        p.tok();
+        if not p.at_kw(.Else) { break }
+        p.tok();
+        if p.at_kw(.When) {
+            p.tok();
+            _ = p.head()
+        }
+    }
+}
+
+// ----- bindings -----
+
+/// `P :: e`, `P := e`, `P: T = e`, `P: T : e`, `P = e else d`, `p op= e` or an expression.
+binding :: fn(p: ^Fmt) -> Shape needs Alloc {
+    begin := p.cur;
+    shape := p.expr();
+    match p.kind() {
+        .Punct(.ColonColon) => {
+            p.tok();
+            p.declared = p.cur;
+            if p.top is begin { p.top_value = p.cur }
+            shape = p.value()
+        }
+        .Punct(.Colon) => {
+            p.tight(true, false);
+            p.tok();
+            shape = p.prefix();
+            if p.at(.Assign) or p.at(.Colon) {
+                p.tight(false, false);
+                p.tok();
+                shape = p.value()
+            }
+        }
+        _ => {
+            if not p.at_assignment() { return shape }
+            refutable := p.at(.Assign) and p.tests(begin);
+            p.tok();
+            shape = p.value();
+            // Otherwise the `else` belongs to an `if` around the assignment.
+            if refutable and p.at_kw(.Else) {
+                p.tok();
+                shape = p.elem()
+            }
+        }
+    }
+    // The braces are those of a value, not of a statement.
+    if shape in (.Braces, .Body) => .Other else shape
+}
+
+at_assignment :: fn(p: ^const Fmt) -> bool {
+    .Punct(x) = p.kind() else return false;
+    text := syntax.punct_text(x);
+    text.ends_with("=") and x not in (.Le, .Ge, .DotDotEq)
+}
+
+/// Whether the tokens from `begin` on are a pattern that can fail and not a place (A.7
+/// rule 1).
+tests :: fn(p: ^const Fmt, begin: usize) -> bool {
+    for i in begin..p.cur {
+        after := if i > begin => p.toks[i - 1].kind else TokenKind.Punct(.LParen);
+        match p.toks[i].kind {
+            .Punct(.LParen) => if after is .Ident(_) { return true }
+            .Punct(.Dot) => if after in (.Punct(.LParen), .Punct(.Comma), .Punct(.Colon)) {
+                return true
+            }
+            .Punct(.Question) => .Punct(.Bang) => .Punct(.Minus) => .Punct(.DotDot) =>
+                .Punct(.DotDotEq) => return true,
+            .Str(_) => .Float(_) => .Keyword(.Null) => .Keyword(.True) => .Keyword(.False) =>
+                return true,
+            .Int(_) => if after is not .Punct(.Dot) { return true }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// The value after `::`, `:=` or `=`: on the same line if its first line fits there.
+value :: fn(p: ^Fmt) -> Shape needs Alloc {
+    g := p.open();
+    p.indent(g);
+    p.line(g);
+    p.own_line = p.cur;
+    line_string := not p.at_eof() and is_line_string(p.infos[p.cur].text);
+    shape := p.expr();
+    p.dedent(g);
+    p.close(g);
+    if line_string { p.force(g) }
+    p.policy(g, match shape {
+        .Choice => .Break,
+        .Atom => .IfHelps,
+        _ => .Hug,
+    });
+    shape
+}
+
+/// The body after `=>`: on the next line if it does not fit after the `=>` but does there.
+arrow_body :: fn(p: ^Fmt, sequence: bool) -> Shape needs Alloc {
+    g := p.open();
+    p.indent(g);
+    p.line(g);
+    p.own_line = p.cur;
+    line_string := not p.at_eof() and is_line_string(p.infos[p.cur].text);
+    if p.kind() in (.Keyword(.Struct), .Keyword(.Enum), .Keyword(.Union)) { p.declared = p.cur }
+    shape := if sequence => p.sequence() else p.elem();
+    p.dedent(g);
+    p.close(g);
+    if line_string { p.force(g) }
+    p.policy(g, match shape {
+        .Choice => .Sequence => .Chain => .Break,
+        .Braces => .Body => .Hug,
+        _ => .IfHelps,
+    });
+    shape
+}
+
+// ----- statements -----
+
+/// An element of a sequence: a binding, an assignment, `defer`, `when`, a loop or an
+/// expression.
+elem :: fn(p: ^Fmt) -> Shape needs Alloc {
+    begin := p.cur;
+    if block_like(p.toks, p.cur) {
+        if p.kind() in (.Keyword(.Defer), .Keyword(.Errdefer)) {
+            p.tok();
+            p.block();
+            return .Body
+        }
+        return p.primary()
+    }
+    if p.kind() in (.Keyword(.Defer), .Keyword(.Errdefer)) {
+        p.tok();
+        return p.elem()
+    }
+    while p.kind() is .Attribute(_) and p.declares_after_attribute() { p.attribute() }
+    if p.own_line is begin { p.own_line = p.cur }
+    p.binding()
+}
+
+/// Whether the attribute here is one of a binding, not of a type or a value.
+declares_after_attribute :: fn(p: ^const Fmt) -> bool {
+    i := p.cur;
+    while kind_at(p.toks, i) is .Attribute(_) {
+        i += 1;
+        if kind_at(p.toks, i) is .Punct(.LParen) { i = usize(p.mate[i]) + 1 }
+    }
+    kind_at(p.toks, i) is .Ident(_)
+        and kind_at(p.toks, i + 1) in (.Punct(.ColonColon), .Punct(.ColonEq), .Punct(.Colon))
+}
+
+/// `{ … }` with statements, in a group of its own.
+block :: fn(p: ^Fmt) needs Alloc {
+    g := p.open(true);
+    p.block_in(g);
+    p.close(g);
+    p.last_block = g
+}
+
+/// A block whose line breaks are those of the group `g`: one statement is on the line of the
+/// braces if it fits and has no braces of statements itself.
+block_in :: fn(p: ^Fmt, g: u32) needs Alloc {
+    old := (p.no_brace, p.no_and, p.in_head);
+    p.no_brace = false;
+    p.no_and = false;
+    p.in_head = false;
+    defer {
+        p.no_brace = old.0;
+        p.no_and = old.1;
+        p.in_head = old.2
+    }
+    end := usize(p.mate[p.cur]);
+    p.tok();
+    if p.cur is end and not p.commented() {
+        p.tok();
+        return
+    }
+    p.indent(g);
+    count := 0;
+    while p.cur < end {
+        p.line(g, true);
+        begin := p.cur;
+        p.own_line = p.cur;
+        _ = p.item(fn() -> Shape needs Alloc => p.elem());
+        if p.cur is begin { p.tok() }
+        count += 1;
+        ended := p.prev is "}" and block_like(p.toks, begin);
+        loops := p.toks[begin].kind in (.Keyword(.For), .Keyword(.While), .Keyword(.With));
+        if ended or loops or count > 1 { p.force(g) }
+        _ = p.drop(.Semi);
+        if p.cur < end and not ended { p.sep(";") }
+    }
+    p.close_line(g);
+    p.tok()
+}
+
+/// `{ arm … }`: every arm on its own line.
+arms :: fn(p: ^Fmt) needs Alloc {
+    _ = p.bracketed(ListStyle(members: true, forced: true), fn() -> Shape needs Alloc => p.arm())
+}
+
+/// `p1 => p2 where c => body`.
+arm :: fn(p: ^Fmt) -> Shape needs Alloc {
+    g := p.open();
+    first := true;
+    while true {
+        _ = p.pattern();
+        if first { p.indent(g) }
+        first = false;
+        if p.at_word("where") {
+            p.tok();
+            _ = p.expr();
+            p.tok();
+            break
+        }
+        p.tok();
+        if not p.pattern_ahead(0) { break }
+        i := p.ops.len;
+        p.line(g);
+        if p.ops.len is i + 1 { p.ops[i].kind = .Fill }
+    }
+    p.dedent(g);
+    p.close(g);
+    p.clause_body()
+}
+
+/// The body of an arm or a clause after its `=>`.
+clause_body :: fn(p: ^Fmt) -> Shape needs Alloc {
+    begin := p.cur;
+    shape := p.arrow_body(true);
+    p.arm_body = begin;
+    shape
+}
+
+pattern :: fn(p: ^Fmt) -> Shape needs Alloc {
+    shape := p.prefix();
+    if p.at(.DotDot) or p.at(.DotDotEq) {
+        p.tight(true, true);
+        p.tok();
+        _ = p.prefix()
+    }
+    shape
+}
+
+// ----- control flow -----
+
+/// The condition of `if` or `while`. Returns the operation it begins at, for `body_line`.
+condition :: fn(p: ^Fmt) -> usize needs Alloc {
+    old := (p.no_brace, p.no_and, p.in_head);
+    p.no_brace = true;
+    p.no_and = true;
+    p.in_head = true;
+    m := p.mark();
+    p.condition_part();
+    if p.at_kw(.And) {
+        g := p.open_at(m);
+        p.groups[g].head = true;
+        p.indent(g);
+        while p.at_kw(.And) {
+            p.line(g);
+            p.tok();
+            p.condition_part()
+        }
+        p.dedent(g);
+        p.close(g)
+    }
+    p.no_brace = old.0;
+    p.no_and = old.1;
+    p.in_head = old.2;
+    m.op
+}
+
+/// `pattern = e` or `e`.
+condition_part :: fn(p: ^Fmt) needs Alloc {
+    _ = p.expr();
+    if p.at(.Assign) {
+        p.tok();
+        _ = p.expr()
+    }
+}
+
+/// The line break or space between a head that begins at the operation `head` and its `{`:
+/// when the operators of the head are on several lines, the `{` has its own.
+body_line :: fn(p: ^Fmt, head: usize) needs Alloc {
+    if head is not NONE and not p.commented() {
+        p.push(Op(kind: .LineIf, arg: head.to(u32), space: true));
+        p.line_start_state()
+    }
+}
+
+if_expr :: fn(p: ^Fmt) -> Shape needs Alloc {
+    own := p.own_line is p.cur;
+    g := p.open();
+    if not own { p.indent(g) }
+    branches := 1;
+    braces := false;
+    p.tok();
+    while true {
+        c := p.condition();
+        braces = p.branch(g, c) or braces;
+        if not p.at_kw(.Else) { break }
+        branches += 1;
+        if p.prev is not "}" { p.line(g) }
+        p.tok();
+        if p.at_kw(.If) {
+            p.tok();
+            continue
+        }
+        if p.kind() in (.Ident(_), .Underscore) and p.kind(1) is .Punct(.FatArrow) {
+            p.tok();
+            braces = p.branch(g, NONE) or braces;
+            break
+        }
+        if p.at(.LBrace) {
+            p.block_in(g);
+            braces = true
+        } else {
+            _ = p.elem()
+        }
+        break
+    }
+    if not own { p.dedent(g) }
+    if braces { p.groups[g].strict = true }
+    if braces and branches > 2 { p.force(g) }
+    p.close(g);
+    if braces => .Braces else .Choice
+}
+
+/// `{ … }` or `=> e` after a condition. Returns whether it has braces.
+branch :: fn(p: ^Fmt, g: u32, head: usize) -> bool needs Alloc {
+    if p.at(.LBrace) {
+        p.body_line(head);
+        p.block_in(g);
+        return true
+    }
+    p.tok();
+    if p.at(.LBrace) {
+        p.block_in(g);
+        return true
+    }
+    _ = p.arrow_body(false);
+    false
+}
+
+/// `for`, `while` or `with`, after its label.
+loop_expr :: fn(p: ^Fmt) -> Shape needs Alloc {
+    c := NONE;
+    k := p.kind();
+    p.tok();
+    match k {
+        .Keyword(.While) => { c = p.condition() }
+        .Keyword(.For) => {
+            _ = p.pattern();
+            while p.at(.Comma) {
+                p.tok();
+                _ = p.pattern()
+            }
+            p.tok();
+            _ = p.head()
+        }
+        _ => { c = p.handlers() }
+    }
+    if p.at(.LBrace) {
+        p.body_line(c);
+        p.block();
+        return .Body
+    }
+    p.tok();
+    if p.at(.LBrace) {
+        p.block();
+        return .Body
+    }
+    shape := p.arrow_body(false);
+    if shape in (.Braces, .Body) => .Braces else .Other
+}
+
+/// The handlers of `with`: `E: h, h2 on s`. Returns the operation they begin at.
+handlers :: fn(p: ^Fmt) -> usize needs Alloc {
+    begin := p.ops.len;
+    g := p.open();
+    p.groups[g].head = true;
+    p.indent(g);
+    while true {
+        _ = p.head();
+        if p.at(.Colon) {
+            p.tight(true, false);
+            p.tok();
+            _ = p.head()
+        }
+        if not p.drop(.Comma) { break }
+        p.sep(",");
+        p.line(g)
+    }
+    if p.at_word("on") {
+        p.tok();
+        _ = p.head()
+    }
+    p.dedent(g);
+    p.close(g);
+    begin
+}
+
+/// `when c { … } else when d { … } else { … }`.
+when_expr :: fn(p: ^Fmt) needs Alloc {
+    g := p.open(true);
+    branches := 1;
+    p.tok();
+    _ = p.head();
+    p.block_in(g);
+    while p.at_kw(.Else) {
+        branches += 1;
+        p.tok();
+        if p.at_kw(.When) {
+            p.tok();
+            _ = p.head()
+        }
+        p.block_in(g)
+    }
+    if branches > 2 { p.force(g) }
+    p.close(g)
+}
+
+// ----- functions -----
+
+/// A function literal or a function type.
+function :: fn(p: ^Fmt) -> Shape needs Alloc {
+    declared := p.top_value is p.cur;
+    p.tok();
+    p.parameters();
+    // The parameters break rather than the return type.
+    groups := p.groups.len;
+    if p.at(.Arrow) {
+        p.tok();
+        // A `{` or `=>` after a function type begins the body of this function.
+        old := p.no_brace;
+        p.no_brace = true;
+        _ = p.prefix();
+        p.no_brace = old
+    }
+    p.effects();
+    for i in groups..p.groups.len { p.groups[i].policy = .Hug }
+    p.constraints();
+    if p.at(.LBrace) and not p.no_brace {
+        p.block();
+        // The statements of a function of the module are not on its line, even one.
+        if declared { p.force(p.last_block) }
+        return .Body
+    }
+    if not p.at(.FatArrow) or p.no_brace { return .Atom }
+    p.tok();
+    if p.at(.LBrace) {
+        p.block();
+        // The statements of a function of the module are not on its line, even one.
+        if declared { p.force(p.last_block) }
+        return .Body
+    }
+    match p.arrow_body(false) {
+        .Braces => .Body => .Braces,
+        _ => .Other,
+    }
+}
+
+/// `(a, b: T, const N: usize, c: U = d)`, the parameters of a function or a type.
+parameters :: fn(p: ^Fmt) needs Alloc {
+    if p.at(.LParen) {
+        p.tight(true, true);
+        _ = p.bracketed(ListStyle(), fn() -> Shape needs Alloc => p.parameter())
+    }
+}
+
+parameter :: fn(p: ^Fmt) -> Shape needs Alloc {
+    if p.at_word("const") and p.kind(1) in (.Ident(_), .Underscore) { p.tok() }
+    if p.names() {
+        if p.at(.DotDot) {
+            p.tight(false, true);
+            p.tok()
+        }
+    }
+    _ = p.prefix();
+    if p.at(.Assign) {
+        p.tok();
+        _ = p.expr()
+    }
+    .Other
+}
+
+/// The names and the `:` of a group `a, b: T`, if one is here.
+names :: fn(p: ^Fmt) -> bool needs Alloc {
+    n: usize = 0;
+    while p.kind(n) in (.Ident(_), .Underscore) and p.kind(n + 1) is .Punct(.Comma) { n += 2 }
+    if p.kind(n) not in (.Ident(_), .Underscore) or p.kind(n + 1) is not .Punct(.Colon) {
+        return false
+    }
+    for _ in 0..n + 1 { p.tok() }
+    p.tight(true, false);
+    p.tok();
+    true
+}
+
+/// `needs E1 + E2`.
+effects :: fn(p: ^Fmt) needs Alloc {
+    if not p.at_word("needs") { return }
+    p.tok();
+    if p.at_kw(.Not) {
+        p.tok();
+        return
+    }
+    old := p.no_brace;
+    p.no_brace = true;
+    defer p.no_brace = old;
+    while true {
+        _ = p.postfix(false);
+        if not p.at(.Plus) { break }
+        p.tok()
+    }
+}
+
+/// `where Ord(T), Eq(K)`.
+constraints :: fn(p: ^Fmt) needs Alloc {
+    if not p.at_word("where") { return }
+    p.tok();
+    while true {
+        p.tok();
+        if p.at(.LParen) { p.brackets_as_is() }
+        if not (p.at(.Comma) and p.kind(1) is .Ident(_) and p.kind(2) is .Punct(.LParen)) { break }
+        p.tok()
+    }
+}
+
+// ----- types -----
+
+/// `struct`, `union`, `enum` or `effect`. A declaration of one has its members on lines of
+/// their own, unless it is a single member or only the names of an enum.
+type_literal :: fn(p: ^Fmt) -> Shape needs Alloc {
+    declared := p.declared is p.cur;
+    k := p.kind();
+    p.tok();
+    if p.at(.LParen) {
+        p.parameters()
+    } else if not p.at(.LBrace) and not p.at_word("where") {
+        _ = p.head()
+    }
+    // `enum(T: type) u8`
+    if p.kind() is not .Punct(.LBrace) and not p.at_word("where") { _ = p.head() }
+    p.constraints();
+    o := ListStyle(members: true, most: if declared => 2 else NONE);
+    if k is .Keyword(.Enum) {
+        if p.only_names() {
+            o.most = NONE;
+            o.fill = true
+        }
+        _ = p.bracketed(o, fn() -> Shape needs Alloc => p.variant())
+    } else {
+        _ = p.bracketed(o, fn() -> Shape needs Alloc => p.field())
+    }
+    .Braces
+}
+
+/// Whether the enum body here has names alone.
+only_names :: fn(p: ^const Fmt) -> bool {
+    for i in p.cur + 1..usize(p.mate[p.cur]) {
+        if p.toks[i].kind not in (.Ident(_), .Punct(.Comma)) { return false }
+    }
+    true
+}
+
+/// A field of a struct or union, an operation of an effect, or a `when` with some.
+field :: fn(p: ^Fmt) -> Shape needs Alloc {
+    if p.at_kw(.When) { return p.when_members(fn() -> Shape needs Alloc => p.field()) }
+    while p.kind() is .Attribute(_) { p.attribute() }
+    p.visibility();
+    if p.at_kw(.Using) { p.tok() }
+    _ = p.names();
+    if p.at_kw(.Esc) or p.at_kw(.Ctl) { _ = p.function() } else { _ = p.prefix() }
+    if p.at(.Assign) {
+        p.tok();
+        return p.value()
+    }
+    .Other
+}
+
+/// `V`, `V(T)`, `V = c`, `..E` or a `when` with some.
+variant :: fn(p: ^Fmt) -> Shape needs Alloc {
+    if p.at_kw(.When) { return p.when_members(fn() -> Shape needs Alloc => p.variant()) }
+    if p.at(.DotDot) { return p.prefix() }
+    p.tok();
+    if p.at(.Assign) or p.at(.LParen) {
+        p.parameters();
+        if p.at(.Assign) {
+            p.tok();
+            _ = p.expr()
+        }
+        return .Other
+    }
+    .Atom
+}
+
+when_members :: fn(p: ^Fmt, member: fn() -> Shape needs Alloc) -> Shape needs Alloc {
+    p.tok();
+    _ = p.head();
+    o := ListStyle(members: true, forced: true);
+    _ = p.bracketed(o, member);
+    if p.at_kw(.Else) {
+        p.tok();
+        _ = p.bracketed(o, member)
+    }
+    .Braces
+}
+
+/// `handler E { clauses }` or `handler E for T needs F { clauses }`.
+handler :: fn(p: ^Fmt) -> Shape needs Alloc {
+    p.tok();
+    p.parameters();
+    _ = p.head();
+    if p.at_kw(.For) {
+        p.tok();
+        _ = p.head()
+    }
+    p.effects();
+    o := ListStyle(members: true, most: 2);
+    p.last_block = p.bracketed(o, fn() -> Shape needs Alloc => {
+        p.tok();
+        p.parameters();
+        p.tok();
+        p.clause_body()
+    });
+    .Body
+}
+
+/// `foreign "lib" { members }`.
+foreign :: fn(p: ^Fmt) -> Shape needs Alloc {
+    p.tok();
+    p.tok();
+    end := usize(p.mate[p.cur]);
+    p.tok();
+    if p.cur < end or p.commented() {
+        g := p.open();
+        p.force(g);
+        p.indent(g);
+        while p.cur < end {
+            p.line(g, true);
+            before := p.cur;
+            _ = p.item(fn() -> Shape needs Alloc => {
+                while p.kind() is .Attribute(_) { p.attribute() }
+                p.binding()
+            });
+            if p.cur is before { p.tok() }
+        }
+        p.close_line(g);
+        p.close(g)
+    }
+    p.tok();
+    .Braces
+}

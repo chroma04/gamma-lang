@@ -6,7 +6,12 @@ tir :: import "../tir"
 
 /// Runs the program rooted at module `root` (from the file or directory `input`) in the
 /// interpreter; returns its exit status (134 after a trap, as for an aborted process).
-pub run_interp :: fn(s: ^sema.Sema, root: usize, input: string, opts: Options) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
+pub run_interp :: fn(
+    s: ^sema.Sema,
+    root: usize,
+    input: string,
+    opts: Options,
+) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     d := s.l.lookup(root, "main") or {
         eprint("gamma: the program has no `main` function\n");
         return 1
@@ -30,7 +35,12 @@ pub run_interp :: fn(s: ^sema.Sema, root: usize, input: string, opts: Options) -
 /// such as the entry of a test) in the interpreter, with `input` as the program's name;
 /// returns its exit status as `run_interp` does. A function that reaches foreign code or
 /// assembly is refused (`gamma test` runs such tests natively).
-pub run_interp_entry :: fn(s: ^sema.Sema, entry: u32, input: string, opts: Options) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
+pub run_interp_entry :: fn(
+    s: ^sema.Sema,
+    entry: u32,
+    input: string,
+    opts: Options,
+) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     roots := [1]u32(entry);
     if not check.prepare_codegen(s, roots[..]) { return 1 }
     p := sema.prog(s);
@@ -44,7 +54,19 @@ pub run_interp_entry :: fn(s: ^sema.Sema, entry: u32, input: string, opts: Optio
 
 /// Runs `entry` of `p` in the interpreter in `opts.mode`, with the program arguments `args`
 /// and the choices of `opts.seed`.
-interpret :: fn(p: ^sema.Prog, entry: u32, opts: Options, args: []const string) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys => match interp.run_entry(p, entry, opts.mode, args, null, opts.seed) {
+interpret :: fn(
+    p: ^sema.Prog,
+    entry: u32,
+    opts: Options,
+    args: []const string,
+) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys => match interp.run_entry(
+    p,
+    entry,
+    opts.mode,
+    args,
+    null,
+    opts.seed,
+) {
     .Exit(code) => code,
     .Trap(t) => {
         eprint("trap: {}", interp.trap_report(p, t));
@@ -81,7 +103,9 @@ scan_native :: fn(sc: ^NativeScan, e: ^tir.Expr) needs Alloc {
     match e.kind {
         .Call(.Fn(f), _) => .FnRef(f) => .Closure(f) => sc.work.push(f),
         .Builtin(.Asm(_), _) => { sc.found = true }
-        .Global(_, decl) => if i? = p.global_index(decl) and p.s.globals[i].link_name is not null { sc.found = true }
+        .Global(_, decl) => if i? = p.global_index(decl) and p.s.globals[i].link_name is not null {
+            sc.found = true
+        }
         .HandlerRef(h) => for c in p.handler_lit(h).clauses { sc.work.push(c) }
         .With(w) => for hv in w.handlers {
             if .Decl(decls, _) = hv {

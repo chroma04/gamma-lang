@@ -9,7 +9,12 @@ Packed :: enum {
 
 /// A rest parameter's arguments as one tuple argument (§11.3): `null` if `params` has no
 /// rest parameter. `slot[i]` says whether positional arguments may bind parameter `i`.
-pack_rest_args :: fn(params: []const sema.ParamInfo, slot: []const bool, args: []const ast.Arg, span: source.Span) -> ?Packed needs Alloc {
+pack_rest_args :: fn(
+    params: []const sema.ParamInfo,
+    slot: []const bool,
+    args: []const ast.Arg,
+    span: source.Span,
+) -> ?Packed needs Alloc {
     r: ?usize = null;
     for i, p in enumerate(params) {
         if p.rest {
@@ -29,7 +34,13 @@ pack_rest_args :: fn(params: []const sema.ParamInfo, slot: []const bool, args: [
         match a.kind {
             .Named(n, _) => {
                 if n.name is params[ri].name {
-                    return .Error(span: a.span, message: str.format("the rest parameter `{}` takes the remaining positional arguments; it cannot be named", n.name))
+                    return .Error(
+                        span: a.span,
+                        message: str.format(
+                            "the rest parameter `{}` takes the remaining positional arguments; it cannot be named",
+                            n.name,
+                        ),
+                    )
                 }
                 out.push(a)
             }
@@ -40,7 +51,12 @@ pack_rest_args :: fn(params: []const sema.ParamInfo, slot: []const bool, args: [
                 rest.push(k)
             }
             .Spread(_) => {
-                if seen < before { return .Error(span: a.span, message: "a function with a rest parameter takes a spread only as its whole rest arguments") }
+                if seen < before {
+                    return .Error(
+                        span: a.span,
+                        message: "a function with a rest parameter takes a spread only as its whole rest arguments",
+                    )
+                }
                 rest.push(k)
             }
         }
@@ -48,13 +64,19 @@ pack_rest_args :: fn(params: []const sema.ParamInfo, slot: []const bool, args: [
     packed := ast.Arg(kind: .Positional(synthetic(.Underscore, span)), span: span);
     if rest.len is 1 and .Spread(e) = args[rest[0]].kind {
         inner := new(e);
-        packed = ast.Arg(kind: .Positional(synthetic(.Elements(inner), e.span)), span: args[rest[0]].span)
+        packed = ast.Arg(
+            kind: .Positional(synthetic(.Elements(inner), e.span)),
+            span: args[rest[0]].span,
+        )
     } else {
         elems := list(ast.TupleElem);
         for k in rest {
             match args[k].kind {
                 .Positional(e) => elems.push(ast.TupleElem(name: null, value: e)),
-                _ => return .Error(span: args[k].span, message: "a spread passes the rest arguments only on its own: `f(a, ..t)`"),
+                _ => return .Error(
+                    span: args[k].span,
+                    message: "a spread passes the rest arguments only on its own: `f(a, ..t)`",
+                ),
             }
         }
         sp := span;
@@ -84,7 +106,8 @@ pack_rest_args :: fn(params: []const sema.ParamInfo, slot: []const bool, args: [
 }
 
 /// A syntax node made by the checker.
-synthetic :: fn(kind: ast.ExprKind, span: source.Span) -> ast.Expr => ast.Expr(id: 0xFFFF_FFFF, kind: kind, span: span)
+synthetic :: fn(kind: ast.ExprKind, span: source.Span) -> ast.Expr =>
+    ast.Expr(id: 0xFFFF_FFFF, kind: kind, span: span)
 
 /// A part of a spread: an element or field, with its name if it has one.
 SpreadPart :: struct {
@@ -95,7 +118,11 @@ SpreadPart :: struct {
 /// The parts of a spread `..e` (§11.4), evaluated once into a temporary by `stmts`: an
 /// tuple's elements (without names), or the fields of a struct, named or anonymous (with
 /// names). `null` (after reporting) if `e` cannot be spread.
-spread_parts :: fn(cx: ^FnCx, e: ^const ast.Expr, stmts: ^List(tir.Stmt)) -> ?[]SpreadPart needs Load {
+spread_parts :: fn(
+    cx: ^FnCx,
+    e: ^const ast.Expr,
+    stmts: ^List(tir.Stmt),
+) -> ?[]SpreadPart needs Load {
     tys := &cx.s.tys;
     v := cx.expr(e, null);
     vt := cx.infer.resolve(cx.s, v.ty);
@@ -111,7 +138,12 @@ spread_parts :: fn(cx: ^FnCx, e: ^const ast.Expr, stmts: ^List(tir.Stmt)) -> ?[]
             a := cx.spread_array(vt, e.span) or return null;
             base := cx.bind_temp(v, stmts);
             parts := list(SpreadPart);
-            for i in 0..a.len { parts.push(SpreadPart(name: null, value: array_element(cx.s, base, a.elem, i, e.span))) }
+            for i in 0..a.len {
+                parts.push(SpreadPart(
+                    name: null,
+                    value: array_element(cx.s, base, a.elem, i, e.span),
+                ))
+            }
             return parts.items
         }
         _ => {
@@ -126,7 +158,10 @@ spread_parts :: fn(cx: ^FnCx, e: ^const ast.Expr, stmts: ^List(tir.Stmt)) -> ?[]
                 elems = ts.items;
                 names = ns.items
             } else {
-                cx.error(e.span, str.format("a spread needs a tuple, an array or a struct with visible fields, not `{}`", cx.show(vt)));
+                cx.error(e.span, str.format(
+                    "a spread needs a tuple, an array or a struct with visible fields, not `{}`",
+                    cx.show(vt),
+                ));
                 return null
             }
         }
@@ -144,20 +179,36 @@ spread_parts :: fn(cx: ^FnCx, e: ^const ast.Expr, stmts: ^List(tir.Stmt)) -> ?[]
 /// The length and element type of an array that a spread may expand (§11.4): `[N]T` or
 /// a vector, whose length is known where it is written. `null` (after reporting) for an
 /// enum-indexed array or an array whose length depends on a compile-time parameter.
-spread_array :: fn(cx: ^FnCx, vt: Ty, span: source.Span) -> ?struct { len: u64, elem: Ty } needs Alloc => match cx.s.tys.kind(vt) {
+spread_array :: fn(
+    cx: ^FnCx,
+    vt: Ty,
+    span: source.Span,
+) -> ?struct { len: u64, elem: Ty } needs Alloc => match cx.s.tys.kind(vt) {
     .Array(_, _, .Enum(_)) => {
-        cx.error(span, str.format("`{}` cannot be spread: its elements are named by its variants, not positions (§5.6.1)", cx.show(vt)));
+        cx.error(span, str.format(
+            "`{}` cannot be spread: its elements are named by its variants, not positions (§5.6.1)",
+            cx.show(vt),
+        ));
         null
     }
     .Array(len, elem, _) => (len: len, elem: elem),
     _ => {
-        cx.error(span, str.format("`{}` cannot be spread: its length depends on a compile-time parameter (§11.4)", cx.show(vt)));
+        cx.error(span, str.format(
+            "`{}` cannot be spread: its length depends on a compile-time parameter (§11.4)",
+            cx.show(vt),
+        ));
         null
     }
 }
 
 /// Element `i` of the array `base` (a constant index, so never checked).
-array_element :: fn(s: ^Sema, base: ^Expr, elem: Ty, i: u64, span: source.Span) -> ^Expr needs Alloc {
+array_element :: fn(
+    s: ^Sema,
+    base: ^Expr,
+    elem: Ty,
+    i: u64,
+    span: source.Span,
+) -> ^Expr needs Alloc {
     index := tir.mk(s.tys.usize_ty(), .Int(bigint.from_u64(i)), span);
     tir.mk(elem, .Index(base, index, false), span)
 }
@@ -195,7 +246,11 @@ elements_tuple :: fn(cx: ^FnCx, v: ^Expr, span: source.Span) -> ?^Expr needs Loa
 /// before one, to keep the written evaluation order) is evaluated into a local first by
 /// `stmts`, and the spread is replaced by arguments naming that local's elements. `null`
 /// (after reporting) if a spread cannot be expanded.
-spread_generic_args :: fn(cx: ^FnCx, args: []const ast.Arg, stmts: ^List(tir.Stmt)) -> ?[]ast.Arg needs Load {
+spread_generic_args :: fn(
+    cx: ^FnCx,
+    args: []const ast.Arg,
+    stmts: ^List(tir.Stmt),
+) -> ?[]ast.Arg needs Load {
     tys := &cx.s.tys;
     last_spread: usize = 0;
     for k, a in enumerate(args) {
@@ -265,7 +320,10 @@ spread_generic_args :: fn(cx: ^FnCx, args: []const ast.Arg, stmts: ^List(tir.Stm
                 if f? = fs and cx.hidden_field(vt) is null {
                     for x in f { parts.push(x.name) }
                 } else {
-                    cx.error(e.span, str.format("a spread needs a tuple, an array or a struct with visible fields, not `{}`", cx.show(vt)));
+                    cx.error(e.span, str.format(
+                        "a spread needs a tuple, an array or a struct with visible fields, not `{}`",
+                        cx.show(vt),
+                    ));
                     return null
                 }
             }
@@ -273,9 +331,15 @@ spread_generic_args :: fn(cx: ^FnCx, args: []const ast.Arg, stmts: ^List(tir.Stm
         for i, p in enumerate(parts.items) {
             if n? = p {
                 id := ast.Ident(name: n, span: e.span);
-                written.push(ast.Arg(kind: .Named(id, synthetic(.Field(new(base), id), e.span)), span: e.span))
+                written.push(ast.Arg(
+                    kind: .Named(id, synthetic(.Field(new(base), id), e.span)),
+                    span: e.span,
+                ))
             } else {
-                written.push(ast.Arg(kind: .Positional(synthetic(.TupleField(new(base), i.to(u32), e.span), e.span)), span: e.span))
+                written.push(ast.Arg(
+                    kind: .Positional(synthetic(.TupleField(new(base), i.to(u32), e.span), e.span)),
+                    span: e.span,
+                ))
             }
         }
     }

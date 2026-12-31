@@ -38,7 +38,13 @@ lc_exit :: fn(c: ^LirC, kind: lir.Exit, v: ?lir.Value) -> Unsup!() needs sema.Lo
             .Label(levels, lbl) => {
                 if x? = v and fg.is_with_label(levels, lbl) {
                     vt := lir.value_type(c.f, x);
-                    if not fg.g.ty.is_never(vt) { fg.linef("{} = {};", fg.frame_field(levels, str.format("w{}", lbl)), c.lc_val(x)) }
+                    if not fg.g.ty.is_never(vt) {
+                        fg.linef(
+                            "{} = {};",
+                            fg.frame_field(levels, str.format("w{}", lbl)),
+                            c.lc_val(x),
+                        )
+                    }
                 }
                 (fr, _) := fg.frame_up(levels);
                 fg.start_exit(.Break, fr, str.format("{}", lbl), "0")
@@ -68,9 +74,13 @@ lc_exit :: fn(c: ^LirC, kind: lir.Exit, v: ?lir.Value) -> Unsup!() needs sema.Lo
             if x? = v {
                 vt := lir.value_type(c.f, x);
                 xv := c.lc_val(x);
-                if fg.g.ty.kind(ret) is .Result(_) and not fg.g.ty.is_never(vt) { is_err = fg.res_is_err(ret, fg.addr_of(vt, xv)) }
+                if fg.g.ty.kind(ret) is .Result(_) and not fg.g.ty.is_never(vt) {
+                    is_err = fg.res_is_err(ret, fg.addr_of(vt, xv))
+                }
                 flag := fg.tmp(fg.g.ty.bool_ty(), is_err);
-                if not fg.g.ty.is_never(vt) { fg.linef("{} = {};", fg.frame_field(levels, "ret"), xv) }
+                if not fg.g.ty.is_never(vt) {
+                    fg.linef("{} = {};", fg.frame_field(levels, "ret"), xv)
+                }
                 is_err = flag
             }
             (fr, _) := fg.frame_up(levels);
@@ -127,7 +137,15 @@ lc_br :: fn(c: ^LirC, l: u32) needs sema.Load {
 /// `With(l, tl, install, on, body)` with a stack `on` (see `fiber.gm`): the body runs on a fiber
 /// in a C function of its own (`lc_outline_body`), and the clauses of its `ctl` operations
 /// run in the driver loop here.
-lc_with_on :: fn(c: ^LirC, i: ^const lir.Inst, l: u32, tl: u32, install: []const lir.Inst, on: lir.Value, body: []const lir.Inst) -> Unsup!() needs sema.Load {
+lc_with_on :: fn(
+    c: ^LirC,
+    i: ^const lir.Inst,
+    l: u32,
+    tl: u32,
+    install: []const lir.Inst,
+    on: lir.Value,
+    body: []const lir.Inst,
+) -> Unsup!() needs sema.Load {
     fg := c.fg;
     span := i.span;
     result: ?u32 = null;
@@ -153,10 +171,16 @@ lc_with_on :: fn(c: ^LirC, i: ^const lir.Inst, l: u32, tl: u32, install: []const
     if fg.g.opts.safe {
         sp := fg.safe_slice_ptr(sty, st);
         sl := fg.safe_slice_len(sty, st);
-        fg.linef("gm_fiber *{} = gm_fiber_new(&{}, {}, {}, {}, 0, {});", fb, w, sp, sl, body_fn, loc)
+        fg.linef(
+            "gm_fiber *{} = gm_fiber_new(&{}, {}, {}, {}, 0, {});",
+            fb, w, sp, sl, body_fn, loc,
+        )
     } else {
         sa := fg.addr_of(sty, st);
-        fg.linef("gm_fiber *{} = gm_fiber_new(&{}, (uint8_t *){}, {}, {}, 0, {});", fb, w, slice_ptr(sa), fg.slice_len(sa), body_fn, loc)
+        fg.linef(
+            "gm_fiber *{} = gm_fiber_new(&{}, (uint8_t *){}, {}, {}, 0, {});",
+            fb, w, slice_ptr(sa), fg.slice_len(sa), body_fn, loc,
+        )
     }
     fg.linef("{}->frame = &F; {}->env = env; {}->inst = inst; {}->cx = {};", fb, fb, fb, fb, cx);
     // The clauses of its `ctl` operations run here, as if called by the `with`.
@@ -166,9 +190,15 @@ lc_with_on :: fn(c: ^LirC, i: ^const lir.Inst, l: u32, tl: u32, install: []const
     fg.indent += 1;
     fg.linef("if ({}.event == GM_EV_PERFORM) {{", w);
     fg.linef("    gm_with_clause(&{});", w);
-    fg.linef("    if (gm_unw.kind == GM_RESUME) {{ gm_unw.kind = GM_NONE; gm_with_go(&{}, {}.next); continue; }}", w, w);
+    fg.linef(
+        "    if (gm_unw.kind == GM_RESUME) {{ gm_unw.kind = GM_NONE; gm_with_go(&{}, {}.next); continue; }}",
+        w, w,
+    );
     // A clause's exit crosses the `with` unless it is a `break` to the `with` (§14.4).
-    fg.linef("    gm_with_end(&{}, !(gm_unw.kind == GM_BREAK && gm_unw.frame == &F.h && gm_unw.label == {}), {});", w, tl, loc);
+    fg.linef(
+        "    gm_with_end(&{}, !(gm_unw.kind == GM_BREAK && gm_unw.frame == &F.h && gm_unw.label == {}), {});",
+        w, tl, loc,
+    );
     fg.linef("}} else if ({}.event_fiber == {} && !gm_unw.kind) {{", w, fb);
     fg.linef("    gm_with_end(&{}, false, {});", w, loc);
     fg.linef("    goto {};", c.labels[l]);
@@ -176,7 +206,10 @@ lc_with_on :: fn(c: ^LirC, i: ^const lir.Inst, l: u32, tl: u32, install: []const
     fg.linef("    if (!gm_unw.kind) gm_trap(\"a fiber's function returned\", {});", loc);
     fg.linef("    gm_with_end(&{}, true, {});", w, loc);
     fg.line("}");
-    fg.linef("if (!gm_unw.kind) gm_trap(\"internal error: a `ctl` clause finished normally\", {});", loc);
+    fg.linef(
+        "if (!gm_unw.kind) gm_trap(\"internal error: a `ctl` clause finished normally\", {});",
+        loc,
+    );
     rung := fg.with_scope(tl, end);
     rung.inst = i;
     fg.scopes.push(rung);
@@ -191,7 +224,13 @@ lc_with_on :: fn(c: ^LirC, i: ^const lir.Inst, l: u32, tl: u32, install: []const
     fg.label(end);
     if x? = result {
         if fg.g.opts.safe and fg.safe_addr[x] {
-            sp := SafePlace.Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", fg.local_lv(x), fg.safe_local_cap(x)), whole(""));
+            sp := SafePlace.Mem(
+                str.format(
+                    "((gm_sptr){{(uintptr_t){}, {}}})",
+                    fg.local_lv(x), fg.safe_local_cap(x),
+                ),
+                whole(""),
+            );
             fg.safe_store(sp, c.lc_local_ty(x), str.format("F.w{}", tl), span)
         } else {
             fg.linef("{} = F.w{};", fg.local_lv(x), tl)
@@ -203,7 +242,13 @@ lc_with_on :: fn(c: ^LirC, i: ^const lir.Inst, l: u32, tl: u32, install: []const
 /// Moves `body`, the body of the `with … on` `l` (TIR's `tl`), into a C function that runs on
 /// its fiber; the enclosing frame is `F` there too. A branch out of
 /// it exits through the ladder (`lc_br`); one to its end finishes the fiber.
-lc_outline_body :: fn(c: ^LirC, i: ^const lir.Inst, l: u32, tl: u32, body: []const lir.Inst) -> Unsup!string needs sema.Load {
+lc_outline_body :: fn(
+    c: ^LirC,
+    i: ^const lir.Inst,
+    l: u32,
+    tl: u32,
+    body: []const lir.Inst,
+) -> Unsup!string needs sema.Load {
     fg := c.fg;
     // A `with` in a deferred statement is emitted once per way out of its block.
     name := str.format("gm_wb{}_{}_{}", fg.tag, tl, fg.fresh());
@@ -223,7 +268,10 @@ lc_outline_body :: fn(c: ^LirC, i: ^const lir.Inst, l: u32, tl: u32, body: []con
         // driver's chain ends with: its record stands in for that one.
         if fg.g.opts.debug {
             fname := if n? = fg.g.prog.backtrace_name(fg.fid) => c_string(n) else "NULL";
-            fg.linef("gm_bt B = {{ gm_bt_top ? gm_bt_top->prev : NULL, {}, NULL, 0, 0 }}; gm_bt_top = &B;", fname)
+            fg.linef(
+                "gm_bt B = {{ gm_bt_top ? gm_bt_top->prev : NULL, {}, NULL, 0, 0 }}; gm_bt_top = &B;",
+                fname,
+            )
         }
         fg.out.extend("#define F (*gm_Fp)\n");
         c.open.push(OpenBlock(label: l, depth: fg.scopes.len, level: c.outline_level));
@@ -268,7 +316,7 @@ lit_install :: fn(install: []const lir.Inst) -> bool {
     for x in install {
         match x.op {
             .Install(.Lit(_)) => return true,
-            .Install(.Decl(decls, _)) => if decls.len is 1 { return true },
+            .Install(.Decl(decls, _)) => if decls.len is 1 { return true }
             _ => {}
         }
     }

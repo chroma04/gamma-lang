@@ -396,10 +396,9 @@ dump_expr :: fn(e: ^const Expr) -> Sx needs Alloc {
         .Unwrap(x) => node1("unwrap", dump_expr(x)),
         .Bang(lhs, rhs) => node2("bang", dump_expr(lhs), dump_expr(rhs)),
         .Deref(x) => node1("deref", dump_expr(x)),
-        .Call(callee, args, trailing_comma) => {
+        .Call(callee, args) => {
             v.push(dump_expr(callee));
             for a in args { v.push(dump_arg(&a)) }
-            if trailing_comma { v.push(.Atom("trailing-comma")) }
             node("call", v)
         }
         .Index(base, index) => node2("index", dump_expr(base), dump_expr(index)),
@@ -411,7 +410,8 @@ dump_expr :: fn(e: ^const Expr) -> Sx needs Alloc {
             node("slice", v)
         }
         .Field(base, n) => node2("field", dump_expr(base), ident_sx(n)),
-        .TupleField(base, index, _) => node2("tuple-field", dump_expr(base), .Atom(str.format("{}", index))),
+        .TupleField(base, index, _) =>
+            node2("tuple-field", dump_expr(base), .Atom(str.format("{}", index))),
         .OptionalType(x) => node1("optional-type", dump_expr(x)),
         .PtrType(is_const, inner) => const_type("ptr-type", is_const, inner),
         .SliceType(is_const, inner) => const_type("slice-type", is_const, inner),

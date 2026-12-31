@@ -36,7 +36,8 @@ Map :: struct {
     roads: List(List(Road)),
 }
 
-new_map :: fn() -> Map needs Alloc => Map(names: list(string), index: hm.hash_map(string, u32), roads: list(List(Road)))
+new_map :: fn() -> Map needs Alloc =>
+    Map(names: list(string), index: hm.hash_map(string, u32), roads: list(List(Road)))
 
 deinit :: fn(m: ^Map) {
     for i in 0..m.roads.len { m.roads[i].deinit() }
@@ -194,7 +195,7 @@ test "shortest routes" {
         free(p.dist);
         free(p.prev)
     }
-    expect_eq(p.dist[m.index.get("e")?], 20);                // a -> c -> f -> e
+    expect_eq(p.dist[m.index.get("e")?], 20); // a -> c -> f -> e
     expect_eq(p.dist[m.index.get("f")?], 11);
     places := list(u32);
     defer places.deinit();

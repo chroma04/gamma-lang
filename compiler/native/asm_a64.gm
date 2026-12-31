@@ -4,8 +4,10 @@
 /// The number of the stack pointer, and in most other places of the register that is zero.
 SP: u8 : 31
 ZR: u8 : 31
+
 /// The scratch registers.
 X16: u8 : 16
+
 X17: u8 : 17
 V30: u8 : 62
 V31: u8 : 63
@@ -14,6 +16,7 @@ LR: u8 : 30
 
 // Integer instructions `op d, n, m`, in their 64-bit forms.
 A_ADD: u32 : 0x8b00_0000
+
 A_ADDS: u32 : 0xab00_0000
 A_SUB: u32 : 0xcb00_0000
 A_SUBS: u32 : 0xeb00_0000
@@ -31,29 +34,42 @@ A_UDIV: u32 : 0x9ac0_0800
 A_SDIV: u32 : 0x9ac0_0c00
 A_SMULH: u32 : 0x9b40_7c00
 A_UMULH: u32 : 0x9bc0_7c00
+
 /// `d = a + n * m` and `d = a - n * m`, with `a` in bits 10 to 14.
 A_MADD: u32 : 0x9b00_0000
+
 A_MSUB: u32 : 0x9b00_8000
+
 /// The bit that is set in the 64-bit form.
 WIDE: u32 : 0x8000_0000
+
 // `op d, n`.
 A_CLZ: u32 : 0xdac0_1000
+
 A_RBIT: u32 : 0xdac0_0000
 A_REV: u32 : 0xdac0_0c00
+
 // `op d, n, #imm12`.
 A_ADD_IMM: u32 : 0x9100_0000
+
 A_SUB_IMM: u32 : 0xd100_0000
 A_ADDS_IMM: u32 : 0xb100_0000
 A_SUBS_IMM: u32 : 0xf100_0000
+
 // `op d, n, #bits`.
 A_AND_IMM: u32 : 0x9200_0000
+
 A_ORR_IMM: u32 : 0xb200_0000
 A_EOR_IMM: u32 : 0xd200_0000
+
 // Fields of bits: shifts by a constant and extensions.
 A_UBFM: u32 : 0xd340_0000
+
 A_SBFM: u32 : 0x9340_0000
+
 // Floating-point instructions, for 32 bits; `DOUBLE` makes them those for 64.
 A_FADD: u32 : 0x1e20_2800
+
 A_FSUB: u32 : 0x1e20_3800
 A_FMUL: u32 : 0x1e20_0800
 A_FDIV: u32 : 0x1e20_1800
@@ -65,8 +81,10 @@ A_FCMP: u32 : 0x1e20_2000
 A_SCVTF: u32 : 0x9e22_0000
 A_FCVTZS: u32 : 0x9e38_0000
 DOUBLE: u32 : 0x40_0000
+
 // Vector instructions on 16 bytes: `LANE` is one step in the size of lanes.
 V_ADD: u32 : 0x4e20_8400
+
 V_SUB: u32 : 0x6e20_8400
 V_MUL: u32 : 0x4e20_9c00
 V_AND: u32 : 0x4e20_1c00
@@ -98,8 +116,10 @@ V_SQXTN: u32 : 0x0e21_4800
 V_SQXTN2: u32 : 0x4e21_4800
 V_SQXTUN: u32 : 0x2e21_2800
 V_SQXTUN2: u32 : 0x6e21_2800
+
 /// The differences of lanes, without a sign, and the sums of pairs of neighbours in lanes twice the size.
 V_UABD: u32 : 0x6e20_7400
+
 V_UADDLP: u32 : 0x6e20_2800
 V_USHL: u32 : 0x6e20_4400
 V_SSHL: u32 : 0x4e20_4400
@@ -111,6 +131,7 @@ LANE: u32 : 0x40_0000
 
 // The conditions; the opposite of each differs in the low bit.
 C_EQ: u8 : 0
+
 C_NE: u8 : 1
 C_CS: u8 : 2
 C_CC: u8 : 3
@@ -153,7 +174,8 @@ w32 :: fn(a: ^Asm, x: u32) needs Alloc => put_int(&a.out, u64(x), 4)
 num :: fn(r: u8) -> u32 => u32(r & 31)
 
 /// `op d, n, m`.
-rrr :: fn(a: ^Asm, op: u32, d, n, m: u8) needs Alloc => a.w32(op | num(m) << 16 | num(n) << 5 | num(d))
+rrr :: fn(a: ^Asm, op: u32, d, n, m: u8) needs Alloc =>
+    a.w32(op | num(m) << 16 | num(n) << 5 | num(d))
 
 /// `op d, n`.
 rr :: fn(a: ^Asm, op: u32, d, n: u8) needs Alloc => a.w32(op | num(n) << 5 | num(d))
@@ -163,7 +185,8 @@ rrr_lsl :: fn(a: ^Asm, op: u32, d, n, m: u8, s: u32) needs Alloc => a.rrr(op | s
 
 /// `op d, n, m, extend`, where `d` and `n` may be the stack pointer (`op` is one of `A_ADD` and
 /// its like): `how` is 0 to 7 for `uxtb`, `uxth`, `uxtw`, `uxtx`, `sxtb`, `sxth`, `sxtw`, `sxtx`.
-rrr_ext :: fn(a: ^Asm, op: u32, d, n, m: u8, how: u32) needs Alloc => a.rrr(op | 0x20_0000 | how << 13, d, n, m)
+rrr_ext :: fn(a: ^Asm, op: u32, d, n, m: u8, how: u32) needs Alloc =>
+    a.rrr(op | 0x20_0000 | how << 13, d, n, m)
 
 /// Whether `add` and its like have a form with the constant `v` or its negation.
 fits_add :: fn(v: i64) -> bool {
@@ -174,7 +197,9 @@ fits_add :: fn(v: i64) -> bool {
 /// `d = n + v`, or with the flags for it if `flags`; `fits_add(v)`. With `d` 31 and `flags`, only
 /// the flags.
 add_imm :: fn(a: ^Asm, d, n: u8, v: i64, flags: bool = false, w: bool = true) needs Alloc {
-    op := if v < 0 => (if flags => A_SUBS_IMM else A_SUB_IMM) else (if flags => A_ADDS_IMM else A_ADD_IMM);
+    op :=
+        if v < 0 => (if flags => A_SUBS_IMM else A_SUB_IMM)
+        else (if flags => A_ADDS_IMM else A_ADD_IMM);
     x := (if v < 0 => (0 -% v).bits(u64) else v.bits(u64)).to(u32);
     field := if x < 0x1000 => x << 10 else 0x40_0000 | (x >> 12) << 10;
     a.w32((if w => op else op & ~WIDE) | field | num(n) << 5 | num(d))
@@ -222,11 +247,15 @@ mov_imm :: fn(a: ^Asm, d: u8, v: i64) needs Alloc {
         if h is 0 { zeros += 1 }
         if h is 0xffff { ones += 1 }
     }
-    if zeros < 3 and ones < 3 and f? = bitmask(x) { return a.w32(A_ORR_IMM | f << 10 | num(ZR) << 5 | num(d)) }
+    if zeros < 3 and ones < 3 and f? = bitmask(x) {
+        return a.w32(A_ORR_IMM | f << 10 | num(ZR) << 5 | num(d))
+    }
     // `movz` or `movn` for the first part, `movk` for the others.
     flip := ones > zeros;
     skip: u64 = if flip => 0xffff else 0;
-    if x is (if flip => ~u64(0) else 0) { return a.w32((if flip => u32(0x9280_0000) else 0xd280_0000) | num(d)) }
+    if x is (if flip => ~u64(0) else 0) {
+        return a.w32((if flip => u32(0x9280_0000) else 0xd280_0000) | num(d))
+    }
     first := true;
     for k in 0..4 {
         h := (x >> u64(16 * k)) & 0xffff;
@@ -251,7 +280,8 @@ mov_a64 :: fn(a: ^Asm, d, s: u8) needs Alloc {
 }
 
 /// Shifts by a constant: `d = n << s`, `n >> s`.
-lsl_imm :: fn(a: ^Asm, d, n: u8, s: u32) needs Alloc => a.rr(A_UBFM | ((64 - s) & 63) << 16 | (63 - s) << 10, d, n)
+lsl_imm :: fn(a: ^Asm, d, n: u8, s: u32) needs Alloc =>
+    a.rr(A_UBFM | ((64 - s) & 63) << 16 | (63 - s) << 10, d, n)
 
 lsr_imm :: fn(a: ^Asm, d, n: u8, s: u32) needs Alloc => a.rr(A_UBFM | s << 16 | 63 << 10, d, n)
 
@@ -286,7 +316,9 @@ csel :: fn(a: ^Asm, d, n, m, code: u8) needs Alloc => a.rrr(0x9a80_0000 | u32(co
 cset :: fn(a: ^Asm, d, code: u8) needs Alloc => a.rrr(0x9a80_0400 | u32(code ~ 1) << 12, d, ZR, ZR)
 
 /// Whether a load or store of `size` bytes has room for `disp`.
-fits_mem :: fn(disp: i64, size: u64) -> bool => (disp >= -256 and disp < 256) or (disp >= 0 and disp.bits(u64) % size is 0 and disp.bits(u64) / size < 4096)
+fits_mem :: fn(disp: i64, size: u64) -> bool =>
+    (disp >= -256 and disp < 256)
+        or (disp >= 0 and disp.bits(u64) % size is 0 and disp.bits(u64) / size < 4096)
 
 /// The load (`to` is written) or store of a value of type `t`, extended to 64 bits, at `m`, which
 /// has a form that the instruction has.
@@ -310,12 +342,16 @@ mem_a64 :: fn(a: ^Asm, load: bool, t: Mt, to: u8, m: ^const Mem) needs Alloc {
     regs := num(m.base) << 5 | num(to);
     if m.index is not NOREG {
         insist(m.disp is 0 and (m.scale is 1 or u64(m.scale) is size));
-        return a.w32(0x3820_6800 | bits | num(m.index) << 16 | (if m.scale is 1 => 0 else 0x1000) | regs)
+        return a.w32(
+            0x3820_6800 | bits | num(m.index) << 16 | (if m.scale is 1 => 0 else 0x1000) | regs,
+        )
     }
     insist(fits_mem(m.disp, size.max(1)));
     d := m.disp.bits(u64);
     n := size.max(1);
-    if m.disp >= 0 and d % n is 0 and d / n < 4096 => a.w32(0x3900_0000 | bits | (d / n).to(u32) << 10 | regs) else a.w32(0x3800_0000 | bits | (d & 0x1ff).to(u32) << 12 | regs)
+    if m.disp >= 0 and d % n is 0 and d / n < 4096 =>
+        a.w32(0x3900_0000 | bits | (d / n).to(u32) << 10 | regs)
+    else a.w32(0x3800_0000 | bits | (d & 0x1ff).to(u32) << 12 | regs)
 }
 
 /// The load or store of the pair `x`, `y` `disp` from the stack pointer, a multiple of 8 below 512.
@@ -327,7 +363,14 @@ pair_a64 :: fn(a: ^Asm, load: bool, x, y: u8, disp: i64, how: u8 = 0) needs Allo
         1 => 0x0180_0000,
         _ => 0x0080_0000,
     });
-    a.w32(op | (if load => 0x40_0000 else 0) | ((disp / 8).bits(u64) & 0x7f).to(u32) << 15 | num(y) << 10 | num(SP) << 5 | num(x))
+    a.w32(
+        op
+            | (if load => 0x40_0000 else 0)
+            | ((disp / 8).bits(u64) & 0x7f).to(u32) << 15
+            | num(y) << 10
+            | num(SP) << 5
+            | num(x),
+    )
 }
 
 /// Instruction `op` with a place to fill in: for `kind` of symbol `sym` plus `addend`.
@@ -368,8 +411,13 @@ bl :: fn(a: ^Asm, s: u32) needs Alloc => a.with_fix(0x9400_0000, .Branch, s, 0)
 blr :: fn(a: ^Asm, r: u8) needs Alloc => a.w32(0xd63f_0000 | num(r) << 5)
 
 /// Moves lane `j` of `n` to lane `i` of `d`; the lanes have 4 bytes, or 8 if `double`.
-ins_lane :: fn(a: ^Asm, double: bool, d: u8, i: u32, n: u8, j: u32) needs Alloc =>
-    a.rr(0x6e00_0400 | (if double => i << 4 | 8 else i << 3 | 4) << 16 | (if double => j << 3 else j << 2) << 11, d, n)
+ins_lane :: fn(a: ^Asm, double: bool, d: u8, i: u32, n: u8, j: u32) needs Alloc => a.rr(
+    0x6e00_0400
+        | (if double => i << 4 | 8 else i << 3 | 4) << 16
+        | (if double => j << 3 else j << 2) << 11,
+    d,
+    n,
+)
 
 /// The 8 bits that stand for the float `bits`, of 64 bits or 32, in `fmov`.
 fmov_imm :: fn(bits: u64, double: bool) -> ?u32 {
@@ -378,7 +426,9 @@ fmov_imm :: fn(bits: u64, double: bool) -> ?u32 {
     low: u64 = if double => 48 else 19;
     e: u64 = if double => (bits >> 54) & 0x1ff else (bits >> 25) & 0x3f;
     first: u64 = if double => 0x100 else 0x20;
-    if bits & ((u64(1) << low) - 1) is not 0 or (e is not first and e is not first - 1) { return null }
+    if bits & ((u64(1) << low) - 1) is not 0 or (e is not first and e is not first - 1) {
+        return null
+    }
     sign := bits >> (if double => u64(63) else 31);
     (sign << 7 | ((bits >> low) & 0x7f)).to(u32)
 }

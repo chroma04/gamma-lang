@@ -19,7 +19,7 @@
 //!     http.serve(l, hello)
 //! }
 //!
-//! main :: fn() {}                                 // `run` is checked, not run
+//! main :: fn() {} // `run` is checked, not run
 //! ```
 //!
 //! And a client:
@@ -33,7 +33,7 @@
 //!     print("{} {}, {} bytes\n", reply.status, reply.reason, reply.body.len)
 //! }
 //!
-//! main :: fn() {}                                 // `fetch` is checked, not run
+//! main :: fn() {} // `fetch` is checked, not run
 //! ```
 //!
 //! The library speaks HTTP/1.1 without TLS: `https` URLs are an error (TLS is cryptography,
@@ -58,9 +58,7 @@ pub Header :: struct {
 }
 
 /// The header fields of a message, in the order they arrived.
-pub Headers :: struct {
-    pub items: []const Header,
-}
+pub Headers :: struct { pub items: []const Header }
 
 /// The value of the first field named `name` (in any case), if there is one.
 pub find :: fn(h: Headers, name: string) -> ?string {
@@ -126,9 +124,9 @@ want :: fn(c: ^Conn, n: usize) -> Error!bool needs Net + Alloc {
 // The parsed start line and header fields, which point into `raw`.
 Head :: struct {
     raw: List(u8),
-    start: string,                               // the request or status line
+    start: string, // the request or status line
     fields: List(Header),
-    leftover: usize,                             // where the body starts in `raw`
+    leftover: usize, // where the body starts in `raw`
 }
 
 deinit_head :: fn(h: ^Head) {
@@ -141,7 +139,11 @@ is_token :: fn(c: u8) -> bool => ascii.is_alnum(c) or c in "!#$%&'*+-.^_`|~"
 // Reads the head of a message: the start line and the header fields, up to the empty line.
 // `pending` holds bytes already read from `s`. A peer that closes before sending anything
 // gives `.Io(.UnexpectedEof)`.
-read_head :: fn(s: net.Socket, limit: usize, pending: []const u8 = empty_slice(u8)) -> Error!Head needs Alloc + Net {
+read_head :: fn(
+    s: net.Socket,
+    limit: usize,
+    pending: []const u8 = empty_slice(u8),
+) -> Error!Head needs Alloc + Net {
     c := Conn(s: s, buf: list(u8), pos: 0);
     errdefer c.buf.deinit();
     c.buf.extend(pending);
@@ -160,7 +162,7 @@ read_head :: fn(s: net.Socket, limit: usize, pending: []const u8 = empty_slice(u
                     end = scan + 3;
                     break outer
                 }
-                if scan + 2 >= items.len { break }  // wait for the bytes after this line break
+                if scan + 2 >= items.len { break } // wait for the bytes after this line break
             }
             scan += 1
         }
@@ -180,16 +182,22 @@ read_head :: fn(s: net.Socket, limit: usize, pending: []const u8 = empty_slice(u
             continue
         }
         if line.len is 0 { break }
-        if line[0] is ' ' or line[0] is '\t' { return !.BadMessage("obsolete line folding in a header field") }
+        if line[0] is ' ' or line[0] is '\t' {
+            return !.BadMessage("obsolete line folding in a header field")
+        }
         colon := line.index_of(':') or return !.BadMessage("a header field without a colon");
         name := line[0..colon];
         if name.len is 0 { return !.BadMessage("a header field with an empty name") }
         for ch in name {
-            if not is_token(ch) { return !.BadMessage("a header field name with a space or separator") }
+            if not is_token(ch) {
+                return !.BadMessage("a header field name with a space or separator")
+            }
         }
         value := line[colon + 1..];
         while value.len > 0 and (value[0] is ' ' or value[0] is '\t') { value = value[1..] }
-        while value.len > 0 and (value[value.len - 1] is ' ' or value[value.len - 1] is '\t') { value = value[0..value.len - 1] }
+        while value.len > 0 and (value[value.len - 1] is ' ' or value[value.len - 1] is '\t') {
+            value = value[0..value.len - 1]
+        }
         h.fields.push(Header(name: name, value: value))
     }
     h
@@ -242,7 +250,12 @@ chunk_line :: fn(c: ^Conn) -> Error!string needs Net + Alloc {
 }
 
 // Reads a body framed as `how` into `body`. `c` holds what was read after the head.
-read_body :: fn(c: ^Conn, how: Framing, limit: usize, body: ^List(u8)) -> Error!() needs Net + Alloc {
+read_body :: fn(
+    c: ^Conn,
+    how: Framing,
+    limit: usize,
+    body: ^List(u8),
+) -> Error!() needs Net + Alloc {
     match how {
         .None => {}
         .Length(n) => {
@@ -259,13 +272,16 @@ read_body :: fn(c: ^Conn, how: Framing, limit: usize, body: ^List(u8)) -> Error!
             while true {
                 line := try chunk_line(c);
                 size_text := line[0..(line.index_of(';') or line.len)];
-                size := str.parse_radix(usize, str.trim(size_text), 16) or return !.BadMessage("a malformed chunk size");
+                size := str.parse_radix(usize, str.trim(size_text), 16)
+                    or return !.BadMessage("a malformed chunk size");
                 if size is 0 { break }
                 if size > limit or body.len > limit - size { return !.TooLarge }
                 if not try want(c, size + 1) { return !.Io(.UnexpectedEof) }
                 body.extend(c.buf[c.pos..c.pos + size]);
                 c.pos += size;
-                if (try chunk_line(c)).len > 0 { return !.BadMessage("chunk data longer than its size") }
+                if (try chunk_line(c)).len > 0 {
+                    return !.BadMessage("chunk data longer than its size")
+                }
             }
             // Trailer fields, which are ignored, up to an empty line.
             while (try chunk_line(c)).len > 0 {}
@@ -274,7 +290,13 @@ read_body :: fn(c: ^Conn, how: Framing, limit: usize, body: ^List(u8)) -> Error!
 }
 
 // The body of the message whose head is `h`, read from `s`.
-body_of :: fn(s: net.Socket, h: ^Head, how: Framing, limit: usize, body: ^List(u8)) -> Error!() needs Alloc + Net {
+body_of :: fn(
+    s: net.Socket,
+    h: ^Head,
+    how: Framing,
+    limit: usize,
+    body: ^List(u8),
+) -> Error!() needs Alloc + Net {
     c := Conn(s: s, buf: list(u8), pos: 0);
     defer c.buf.deinit();
     c.buf.extend(h.raw[h.leftover..]);

@@ -6,7 +6,9 @@ if_expr :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) needs Alloc {
         for part in br.cond.parts {
             if .Expr(x) = part {
                 if .Bool(v) = x.kind {
-                    msg := if v => "this condition is always true" else "this condition is always false: the branch never runs";
+                    msg :=
+                        if v => "this condition is always true"
+                        else "this condition is always false: the branch never runs";
                     d := lint_diag(x.span, "constant-condition", msg);
                     d.add_note("for a condition known at compile time, `when` leaves the other branch unchecked");
                     w.push(d)
@@ -78,9 +80,15 @@ needless_bool :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) -> bool 
     if w.has_comment(br.block.span) or w.has_comment(els_block.span) { return false }
     t := w.text(c.span);
     value := if negate => w.negation(c) else t;
-    msg := if negate => "this `if` gives the negation of its condition" else "this `if` gives the value of its condition";
+    msg :=
+        if negate => "this `if` gives the negation of its condition"
+        else "this `if` gives the value of its condition";
     d := lint_diag(e.span, "needless-bool", msg);
-    d.add_fix(str.format("replace the `if` with `{}{}`", prefix, value), e.span, str.format("{}{}", prefix, value));
+    d.add_fix(
+        str.format("replace the `if` with `{}{}`", prefix, value),
+        e.span,
+        str.format("{}{}", prefix, value),
+    );
     w.push(d);
     true
 }
@@ -95,7 +103,9 @@ negation :: fn(w: ^const Walk, c: ^const ast.Expr) -> string needs Alloc {
             .NotIn => .In,
             _ => null,
         };
-        if f? = flipped { return str.format("{} {} {}", w.text(lhs.span), ast.binop_text(f), w.text(rhs.span)) }
+        if f? = flipped {
+            return str.format("{} {} {}", w.text(lhs.span), ast.binop_text(f), w.text(rhs.span))
+        }
     }
     str.format("not {}", paren_unless_simple(c, w.text(c.span), true))
 }
@@ -104,7 +114,11 @@ empty_branches :: fn(w: ^Walk, i: ^const ast.IfExpr) needs Alloc {
     if i.branches.len is 1 and i.else_ is null {
         then := &i.branches[0].block;
         if then.stmts.len is 0 and not w.has_comment(then.span) {
-            w.push(lint_diag(then.span, "empty-branch", "this `if` has an empty body and no `else`"))
+            w.push(lint_diag(
+                then.span,
+                "empty-branch",
+                "this `if` has an empty body and no `else`",
+            ))
         }
     }
     if els? = i.else_ {
@@ -127,7 +141,11 @@ collapsible_else :: fn(w: ^Walk, i: ^const ast.IfExpr) needs Alloc {
     if b.stmts.len is not 1 { return }
     .Expr(inner) = b.stmts[0].kind else return;
     if inner.kind is not .If(_) { return }
-    d := lint_diag(b.span, "collapsible-else-if", "this `else` holds only an `if`: write `else if`");
+    d := lint_diag(
+        b.span,
+        "collapsible-else-if",
+        "this `else` holds only an `if`: write `else if`",
+    );
     file := b.span.file;
     before := w.text(source.Span(file: file, lo: b.span.lo, hi: inner.span.lo));
     after := w.text(source.Span(file: file, lo: inner.span.hi, hi: b.span.hi));
@@ -179,7 +197,10 @@ paren_at :: fn(w: ^Walk, what: string, e: ^const ast.Expr, head: bool) needs All
     t := w.text(e.span);
     if '\n' in t or (head and ('{' in t or inner.kind is .If(_))) { return }
     file := e.span.file;
-    d := lint_diag(e.span, "unnecessary-parens", str.format("unnecessary parentheses around {}", what));
+    d := lint_diag(e.span, "unnecessary-parens", str.format(
+        "unnecessary parentheses around {}",
+        what,
+    ));
     edits := [2]diag.Edit(
         diag.Edit(span: source.Span(file: file, lo: e.span.lo, hi: inner.span.lo), text: ""),
         diag.Edit(span: source.Span(file: file, lo: inner.span.hi, hi: e.span.hi), text: ""),

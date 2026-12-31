@@ -15,14 +15,16 @@ count_lines :: fn() -> IoError!usize needs In {
     n
 }
 
-report :: fn(n: usize) needs Out { print("{} lines\n", n) }
+report :: fn(n: usize) needs Out {
+    print("{} lines\n", n)
+}
 
 main :: fn() -> IoError!() needs Alloc + Out {
     src := io.StringIn(data: "a\nb\n");
-    n := with &src { try count_lines() };  // `In` reads a string
+    n := with &src { try count_lines() }; // `In` reads a string
     text := list(u8);
     defer text.deinit();
-    lo := io.ListOut(list: &text);         // `print` appends to a list
+    lo := io.ListOut(list: &text); // `print` appends to a list
     with Out + Err: &lo { report(n) }
     print("{}", text.items)
 }
@@ -77,14 +79,16 @@ output is larger than the buffer), so most output is not written until `flush`. 
 fs :: import "std/fs"
 io :: import "std/io"
 
-report :: fn() needs Out { print("written through a buffer\n") }
+report :: fn() needs Out {
+    print("written through a buffer\n")
+}
 
 main :: fn() -> IoError!() needs Fs {
     f := try Fs.open("/dev/null", fs.OpenOptions(write: true));
     defer Fs.close(f);
     out := io.file_out(f);
     with Out + Err: &out { report() }
-    try out.flush()                     // before the file is closed
+    try out.flush() // before the file is closed
 }
 ```
 

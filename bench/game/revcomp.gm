@@ -161,7 +161,13 @@ squeeze :: fn(body: []u8) -> []u8 {
 
 /// Writes the header and reverse complement of the sequence `body` (lines with their line
 /// feeds), which is overwritten.
-reverse_complement :: fn(header: []const u8, body: []u8, parts: []Part, swaps: []Swap, threads: []?thread.Thread) needs Out + Alloc + Sys {
+reverse_complement :: fn(
+    header: []const u8,
+    body: []u8,
+    parts: []Part,
+    swaps: []Swap,
+    threads: []?thread.Thread,
+) needs Out + Alloc + Sys {
     k := threads.len;
     if n? = uniform(body, LINE) {
         // Lines of LINE bases: the output's line feeds are where the input's are, so the

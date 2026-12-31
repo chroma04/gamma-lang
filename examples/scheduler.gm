@@ -32,7 +32,8 @@ Job :: struct {
 
 /// The job to run first: the most urgent, then the earliest to arrive, then the first
 /// listed.
-sooner :: fn(a, b: ^const Job) -> bool => (a.priority, a.arrives, a.order) < (b.priority, b.arrives, b.order)
+sooner :: fn(a, b: ^const Job) -> bool =>
+    (a.priority, a.arrives, a.order) < (b.priority, b.arrives, b.order)
 
 /// When a job ran.
 Run :: struct {
@@ -83,7 +84,13 @@ parse_jobs :: fn(text: string, out: ^List(Job)) -> usize!() needs Alloc {
         arrives := str.parse_int(u64, fields[1]) or return !number;
         takes := str.parse_int(u64, fields[2]) or return !number;
         priority := str.parse_int(u32, fields[3]) or return !number;
-        out.push(Job(name: fields[0], arrives: arrives, takes: takes, priority: priority, order: out.len.to(u32)))
+        out.push(Job(
+            name: fields[0],
+            arrives: arrives,
+            takes: takes,
+            priority: priority,
+            order: out.len.to(u32),
+        ))
     }
 }
 
@@ -101,7 +108,10 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
     jobs := list(Job);
     defer jobs.deinit();
     parse_jobs(text, &jobs) or line => {
-        eprint("scheduler: {}:{}: expected a name, an arrival time, a duration and a priority\n", args[1], line);
+        eprint(
+            "scheduler: {}:{}: expected a name, an arrival time, a duration and a priority\n",
+            args[1], line,
+        );
         return 2
     };
     runs := list(Run);
@@ -112,11 +122,12 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
     for r in runs {
         wait := r.start - r.job.arrives;
         waited += wait;
-        print("{:>6} {:>6}  {:<10}  {:>8}  {:>6}\n", r.start, r.end, r.job.name, r.job.priority, wait)
+        print(
+            "{:>6} {:>6}  {:<10}  {:>8}  {:>6}\n",
+            r.start, r.end, r.job.name, r.job.priority, wait,
+        )
     }
-    if runs.len > 0 {
-        print("average wait {:.2}\n", waited.to(f64) / runs.len.to(f64))
-    }
+    if runs.len > 0 { print("average wait {:.2}\n", waited.to(f64) / runs.len.to(f64)) }
     0
 }
 
@@ -130,13 +141,16 @@ test "the most urgent ready job runs first" {
     defer runs.deinit();
     simulate(jobs[..], &runs);
     expect_eq(runs.len, 3);
-    expect_eq(runs[0].job.name, "long");               // nothing else had arrived
+    expect_eq(runs[0].job.name, "long"); // nothing else had arrived
     expect_eq(runs[1].job.name, "urgent");
     expect_eq((runs[1].start, runs[2].start), (5, 6))
 }
 
 test "the worker waits for the next arrival" {
-    jobs := [_]Job(Job(name: "a", arrives: 10, takes: 2, priority: 1, order: 0), Job(name: "b", arrives: 3, takes: 1, priority: 1, order: 1));
+    jobs := [_]Job(
+        Job(name: "a", arrives: 10, takes: 2, priority: 1, order: 0),
+        Job(name: "b", arrives: 3, takes: 1, priority: 1, order: 1),
+    );
     runs := list(Run);
     defer runs.deinit();
     simulate(jobs[..], &runs);

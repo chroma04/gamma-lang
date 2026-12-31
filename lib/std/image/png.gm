@@ -115,7 +115,10 @@ pub write_png :: fn(img: ^const Image, out: ^List(u8), level: u8 = 6) needs Allo
 }
 
 // The starting column and row and the steps of the seven passes of Adam7 interlacing.
-ADAM7 :: [7][4]usize([_]usize(0, 0, 8, 8), [_]usize(4, 0, 8, 8), [_]usize(0, 4, 4, 8), [_]usize(2, 0, 4, 4), [_]usize(0, 2, 2, 4), [_]usize(1, 0, 2, 2), [_]usize(0, 1, 1, 2))
+ADAM7 :: [7][4]usize(
+    [_]usize(0, 0, 8, 8), [_]usize(4, 0, 8, 8), [_]usize(0, 4, 4, 8), [_]usize(2, 0, 4, 4),
+    [_]usize(0, 2, 2, 4), [_]usize(1, 0, 2, 2), [_]usize(0, 1, 1, 2),
+)
 
 // What IHDR, PLTE and tRNS say about the pixels.
 PngInfo :: struct {
@@ -132,7 +135,8 @@ PngInfo :: struct {
 }
 
 // The bytes of a row of `w` pixels.
-row_bytes :: fn(info: ^const PngInfo, w: usize) -> usize => (w * info.channels * usize(info.depth) + 7) / 8
+row_bytes :: fn(info: ^const PngInfo, w: usize) -> usize =>
+    (w * info.channels * usize(info.depth) + 7) / 8
 
 // Sample `i` (counting channels) of a row of samples of `depth` bits.
 sample :: fn(row: []const u8, i: usize, depth: u32) -> u16 {
@@ -161,24 +165,46 @@ pixel :: fn(info: ^const PngInfo, row: []const u8, x: usize) -> Color {
             g := to8(s0, d);
             Color(r: g, g: g, b: g)
         }
-        2 => Color(r: to8(s0, d), g: to8(sample(row, x * n + 1, d), d), b: to8(sample(row, x * n + 2, d), d)),
+        2 => Color(
+            r: to8(s0, d),
+            g: to8(sample(row, x * n + 1, d), d),
+            b: to8(sample(row, x * n + 2, d), d),
+        ),
         3 => if usize(s0) < info.palette_len { info.palette[s0] } else { BLACK }
         4 => {
             g := to8(s0, d);
             Color(r: g, g: g, b: g, a: to8(sample(row, x * n + 1, d), d))
         }
-        _ => Color(r: to8(s0, d), g: to8(sample(row, x * n + 1, d), d), b: to8(sample(row, x * n + 2, d), d), a: to8(sample(row, x * n + 3, d), d)),
+        _ => Color(
+            r: to8(s0, d),
+            g: to8(sample(row, x * n + 1, d), d),
+            b: to8(sample(row, x * n + 2, d), d),
+            a: to8(sample(row, x * n + 3, d), d),
+        ),
     };
     if k? = info.key {
         if info.color is 0 and s0 is k[0] { c.a = 0 }
-        if info.color is 2 and s0 is k[0] and sample(row, x * n + 1, d) is k[1] and sample(row, x * n + 2, d) is k[2] { c.a = 0 }
+        if info.color is 2
+            and s0 is k[0]
+            and sample(row, x * n + 1, d) is k[1]
+            and sample(row, x * n + 2, d) is k[2]
+        {
+            c.a = 0
+        }
     }
     c
 }
 
 // Undoes the filters of the `h` rows of `stride` bytes in `data` (each after its filter
 // byte), placing the pixels of pass (x0, y0, dx, dy) into `img`. Returns the bytes used.
-unfilter :: fn(info: ^const PngInfo, data: []u8, w, h: usize, pass: [4]usize, img: ^Image, at: usize) -> Error!usize {
+unfilter :: fn(
+    info: ^const PngInfo,
+    data: []u8,
+    w, h: usize,
+    pass: [4]usize,
+    img: ^Image,
+    at: usize,
+) -> Error!usize {
     stride := row_bytes(info, w);
     bpp := ((info.channels * usize(info.depth)) / 8).max(1);
     for y in 0..h {
@@ -201,9 +227,7 @@ unfilter :: fn(info: ^const PngInfo, data: []u8, w, h: usize, pass: [4]usize, im
             row[i] = row[i] +% pred
         }
         py := pass[1] + y * pass[3];
-        for x in 0..w {
-            img.pixels[py * img.width + pass[0] + x * pass[2]] = pixel(info, row, x)
-        }
+        for x in 0..w { img.pixels[py * img.width + pass[0] + x * pass[2]] = pixel(info, row, x) }
     }
     h * (stride + 1)
 }
@@ -211,7 +235,17 @@ unfilter :: fn(info: ^const PngInfo, data: []u8, w, h: usize, pass: [4]usize, im
 /// Decodes a PNG file.
 pub read_png :: fn(data: []const u8) -> Error!Image needs Alloc {
     if not data.starts_with(PNG_SIGNATURE[..]) { return !.UnknownFormat }
-    info := PngInfo(width: 0, height: 0, depth: 0, color: 0, channels: 0, interlaced: false, palette: [256]Color(..BLACK), palette_len: 0, key: null);
+    info := PngInfo(
+        width: 0,
+        height: 0,
+        depth: 0,
+        color: 0,
+        channels: 0,
+        interlaced: false,
+        palette: [256]Color(..BLACK),
+        palette_len: 0,
+        key: null,
+    );
     idat := list(u8);
     defer idat.deinit();
     pos: usize = 8;
@@ -224,7 +258,9 @@ pub read_png :: fn(data: []const u8) -> Error!Image needs Alloc {
         kind := data[pos + 4..pos + 8];
         if len > data.len - pos - 12 { return !.Malformed(pos) }
         body := data[pos + 8..pos + 8 + len];
-        if crc32.checksum(data[pos + 4..pos + 8 + len]) is not be32(data, pos + 8 + len) { return !.Malformed(pos) }
+        if crc32.checksum(data[pos + 4..pos + 8 + len]) is not be32(data, pos + 8 + len) {
+            return !.Malformed(pos)
+        }
         if not seen_header and kind is not "IHDR" { return !.Malformed(pos) }
         if seen_idat and kind is not "IDAT" { idat_done = true }
         if kind is "IHDR" {
@@ -248,13 +284,21 @@ pub read_png :: fn(data: []const u8) -> Error!Image needs Alloc {
                 3 => info.depth in [_]u32(1, 2, 4, 8)[..],
                 _ => info.depth is 8 or info.depth is 16,
             };
-            if not ok_depth or info.width is 0 or info.height is 0 or body[10] is not 0 or body[11] is not 0 or body[12] > 1 {
+            if not ok_depth
+                or info.width is 0
+                or info.height is 0
+                or body[10] is not 0
+                or body[11] is not 0
+                or body[12] > 1
+            {
                 return !.Malformed(pos)
             }
         } else if kind is "PLTE" {
             if len % 3 is not 0 or len > 768 or len is 0 { return !.Malformed(pos) }
             info.palette_len = len / 3;
-            for i in 0..info.palette_len { info.palette[i] = Color(r: body[3 * i], g: body[3 * i + 1], b: body[3 * i + 2]) }
+            for i in 0..info.palette_len {
+                info.palette[i] = Color(r: body[3 * i], g: body[3 * i + 1], b: body[3 * i + 2])
+            }
         } else if kind is "tRNS" {
             if info.color is 3 {
                 if len > info.palette_len { return !.Malformed(pos) }
@@ -263,7 +307,11 @@ pub read_png :: fn(data: []const u8) -> Error!Image needs Alloc {
                 v := (u16(body[0]) << 8) | u16(body[1]);
                 info.key = [_]u16(v, 0, 0)
             } else if info.color is 2 and len is 6 {
-                info.key = [_]u16((u16(body[0]) << 8) | u16(body[1]), (u16(body[2]) << 8) | u16(body[3]), (u16(body[4]) << 8) | u16(body[5]))
+                info.key = [_]u16(
+                    (u16(body[0]) << 8) | u16(body[1]),
+                    (u16(body[2]) << 8) | u16(body[3]),
+                    (u16(body[4]) << 8) | u16(body[5]),
+                )
             } else {
                 return !.Malformed(pos)
             }

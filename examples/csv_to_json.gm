@@ -101,7 +101,10 @@ test "convert" {
     out := list(u8);
     defer out.deinit();
     ok(convert("name,n,x\r\n\"a, b\",1,\n\"q\"\"\",2.5,yes\n", &out, 0));
-    expect_eq(string(out.items), "[{\"name\":\"a, b\",\"n\":1,\"x\":null},{\"name\":\"q\\\"\",\"n\":2.5,\"x\":\"yes\"}]\n");
+    expect_eq(
+        string(out.items),
+        "[{\"name\":\"a, b\",\"n\":1,\"x\":null},{\"name\":\"q\\\"\",\"n\":2.5,\"x\":\"yes\"}]\n",
+    );
     out.clear();
     expect(convert("a,b\n1\n", &out, 0) is !.Ragged(2));
     expect(convert("a\n\"open\n", &out, 0) is !.Csv(_))

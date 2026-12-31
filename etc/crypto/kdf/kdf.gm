@@ -19,14 +19,28 @@ hmac :: import "../hmac"
 /// Fills `out` with a key derived from `password` and `salt` by PBKDF2 with `iterations`
 /// rounds (use a random salt of 16 bytes or more, and as many rounds as you can afford:
 /// hundreds of thousands for SHA-256). 0 iterations count as 1.
-pub pbkdf2 :: fn(S: type, const N: usize, const B: usize, h: hmac.Hash(S, N, B), password: []const u8, salt: []const u8, iterations: u32, out: []u8) {
+pub pbkdf2 :: fn(
+    S: type,
+    const N: usize,
+    const B: usize,
+    h: hmac.Hash(S, N, B),
+    password: []const u8,
+    salt: []const u8,
+    iterations: u32,
+    out: []u8,
+) {
     keyed := hmac.init(h, password);
     block: u32 = 1;
     done: usize = 0;
     while done < out.len {
         m := keyed;
         m.update(salt);
-        be := [4]u8((block >> 24).wrap(u8), (block >> 16).wrap(u8), (block >> 8).wrap(u8), block.wrap(u8));
+        be := [4]u8(
+            (block >> 24).wrap(u8),
+            (block >> 16).wrap(u8),
+            (block >> 8).wrap(u8),
+            block.wrap(u8),
+        );
         m.update(be[..]);
         u := m.final();
         t := u;
@@ -50,11 +64,25 @@ pub Error :: enum {
 }
 
 /// HKDF-Extract: a pseudorandom key from input keying material and an optional salt.
-pub extract :: fn(S: type, const N: usize, const B: usize, h: hmac.Hash(S, N, B), salt: []const u8, ikm: []const u8) -> [N]u8 =>
-    hmac.mac(h, salt, ikm)
+pub extract :: fn(
+    S: type,
+    const N: usize,
+    const B: usize,
+    h: hmac.Hash(S, N, B),
+    salt: []const u8,
+    ikm: []const u8,
+) -> [N]u8 => hmac.mac(h, salt, ikm)
 
 /// HKDF-Expand: fills `out` from the pseudorandom key `prk` and the context `info`.
-pub expand :: fn(S: type, const N: usize, const B: usize, h: hmac.Hash(S, N, B), prk: []const u8, info: []const u8, out: []u8) -> Error!() {
+pub expand :: fn(
+    S: type,
+    const N: usize,
+    const B: usize,
+    h: hmac.Hash(S, N, B),
+    prk: []const u8,
+    info: []const u8,
+    out: []u8,
+) -> Error!() {
     if out.len > 255 * N { return !.TooLong }
     keyed := hmac.init(h, prk);
     prev: [N]u8 = [N]u8(..0);
@@ -77,7 +105,16 @@ pub expand :: fn(S: type, const N: usize, const B: usize, h: hmac.Hash(S, N, B),
 }
 
 /// HKDF: extract, then expand into `out`.
-pub hkdf :: fn(S: type, const N: usize, const B: usize, h: hmac.Hash(S, N, B), ikm: []const u8, salt: []const u8, info: []const u8, out: []u8) -> Error!() {
+pub hkdf :: fn(
+    S: type,
+    const N: usize,
+    const B: usize,
+    h: hmac.Hash(S, N, B),
+    ikm: []const u8,
+    salt: []const u8,
+    info: []const u8,
+    out: []u8,
+) -> Error!() {
     prk := extract(h, salt, ikm);
     expand(h, prk[..], info, out)
 }

@@ -30,7 +30,8 @@ EFFORT :: [10]Effort(
     Effort(good: 8, lazy: 16, nice: 128, chain: 128),
     Effort(good: 8, lazy: 32, nice: 128, chain: 256),
     Effort(good: 32, lazy: 128, nice: 258, chain: 1024),
-    Effort(good: 32, lazy: 258, nice: 258, chain: 4096))
+    Effort(good: 32, lazy: 258, nice: 258, chain: 4096),
+)
 
 // One output symbol: a literal byte (`len` 0, `val` the byte) or a match (`len` 3..258
 // bytes, `val` the distance).
@@ -56,6 +57,7 @@ len_sym_table :: fn() -> [259]u8 {
 // The distance symbol of distances 1..256 (index d - 1), and of longer ones (index
 // (d - 1) >> 7).
 DIST_SYM_LO :: dist_sym_table(0)
+
 DIST_SYM_HI :: dist_sym_table(7)
 
 dist_sym_table :: fn(shift: u32) -> [256]u8 {
@@ -186,7 +188,9 @@ lz77 :: fn(d: ^Deflater, level: u8) needs Alloc {
     prev_dist: usize = 0;
     pending := false;
     while i < n {
-        m := if prev_len < d.effort.lazy => longest(d, i, prev_len) else (len: usize(0), dist: usize(0));
+        m :=
+            if prev_len < d.effort.lazy => longest(d, i, prev_len)
+            else (len: usize(0), dist: usize(0));
         insert(d, i);
         if prev_len >= 3 and m.len <= prev_len {
             // The match starting at i - 1 wins.
@@ -469,7 +473,9 @@ write_symbols :: fn(d: ^Deflater, llen: []const u8, dlen: []const u8) needs Allo
         dist := usize(s.val);
         ds := dist_sym(dist);
         put(d, u32(dcode[ds]), u32(dlen[ds]));
-        if DIST_EXTRA[ds] > 0 { put(d, (dist - usize(DIST_BASE[ds])).wrap(u32), u32(DIST_EXTRA[ds])) }
+        if DIST_EXTRA[ds] > 0 {
+            put(d, (dist - usize(DIST_BASE[ds])).wrap(u32), u32(DIST_EXTRA[ds]))
+        }
     }
     put(d, u32(lcode[256]), u32(llen[256]))
 }
@@ -496,7 +502,17 @@ stored :: fn(d: ^Deflater, bytes: []const u8, last: bool) needs Alloc {
 /// (zlib's levels; a larger one traps).
 pub deflate :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs Alloc {
     assert(level <= 9, "compress: level above 9");
-    d := Deflater(data: data, out: out, bits: 0, nbits: 0, effort: EFFORT[level], head: empty_slice(usize), prev: empty_slice(usize), syms: list(Sym), block_start: 0);
+    d := Deflater(
+        data: data,
+        out: out,
+        bits: 0,
+        nbits: 0,
+        effort: EFFORT[level],
+        head: empty_slice(usize),
+        prev: empty_slice(usize),
+        syms: list(Sym),
+        block_start: 0,
+    );
     defer d.syms.deinit();
     if level is 0 {
         stored(&d, data, true);

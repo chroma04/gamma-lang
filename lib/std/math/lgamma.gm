@@ -98,7 +98,8 @@ lgamma_big :: fn(x: f64) -> (f64, f64) {
     }
     z := 1.0 / x;
     y := z * z;
-    w := LGM_W0 + z * (LGM_W1 + y * (LGM_W2 + y * (LGM_W3 + y * (LGM_W4 + y * (LGM_W5 + y * LGM_W6)))));
+    w := LGM_W0
+        + z * (LGM_W1 + y * (LGM_W2 + y * (LGM_W3 + y * (LGM_W4 + y * (LGM_W5 + y * LGM_W6)))));
     r := dd_sub(dd_mul_d(l1, x), dd_mul_d(l1, 0.5));
     dd_add(r, (w, 0.0))
 }
@@ -111,7 +112,8 @@ lgamma_pos :: fn(x: f64) -> f64 {
             // fdlibm's rational approximation in y = x - 1, accurate relative
             // to the zero at 1
             y := x - 1.0;
-            p1 := y * (LGM_U0 + y * (LGM_U1 + y * (LGM_U2 + y * (LGM_U3 + y * (LGM_U4 + y * LGM_U5)))));
+            p1 := y
+                * (LGM_U0 + y * (LGM_U1 + y * (LGM_U2 + y * (LGM_U3 + y * (LGM_U4 + y * LGM_U5)))));
             p2 := 1.0 + y * (LGM_V1 + y * (LGM_V2 + y * (LGM_V3 + y * (LGM_V4 + y * LGM_V5))));
             return -0.5 * y + p1 / p2
         }
@@ -119,13 +121,24 @@ lgamma_pos :: fn(x: f64) -> f64 {
             y := 2.0 - x;
             z := y * y;
             p1 := LGM_A0 + z * (LGM_A2 + z * (LGM_A4 + z * (LGM_A6 + z * (LGM_A8 + z * LGM_A10))));
-            p2 := z * (LGM_A1 + z * (LGM_A3 + z * (LGM_A5 + z * (LGM_A7 + z * (LGM_A9 + z * LGM_A11)))));
+            p2 := z
+                * (LGM_A1
+                    + z * (LGM_A3 + z * (LGM_A5 + z * (LGM_A7 + z * (LGM_A9 + z * LGM_A11)))));
             return (y * p1 + p2) - 0.5 * y
         }
         if x > 2.0 and x < 2.01 {
             y := x - 2.0;
-            p := y * (LGM_S0 + y * (LGM_S1 + y * (LGM_S2 + y * (LGM_S3 + y * (LGM_S4 + y * (LGM_S5 + y * LGM_S6))))));
-            q := 1.0 + y * (LGM_R1 + y * (LGM_R2 + y * (LGM_R3 + y * (LGM_R4 + y * (LGM_R5 + y * LGM_R6)))));
+            p := y
+                * (LGM_S0
+                    + y
+                        * (LGM_S1
+                            + y
+                                * (LGM_S2
+                                    + y * (LGM_S3 + y * (LGM_S4 + y * (LGM_S5 + y * LGM_S6))))));
+            q := 1.0
+                + y
+                    * (LGM_R1
+                        + y * (LGM_R2 + y * (LGM_R3 + y * (LGM_R4 + y * (LGM_R5 + y * LGM_R6)))));
             return 0.5 * y + p / q
         }
         return lgamma_mid(x)
@@ -163,11 +176,7 @@ lgamma_r :: fn(x: f64) -> (f64, i8) {
     // x <= -184, where lgamma is large: the reflection formula
     // gamma(x) * gamma(1-x) = pi / sin(pi*x) with fdlibm's reduction.
     t := sin_pi(ax);
-    if t > 0.0 {
-        sg = -1
-    } else {
-        t = -t
-    }
+    if t > 0.0 { sg = -1 } else { t = -t }
     (dd_sub((log(pi / (t * ax)), 0.0), lgamma_big(ax)).0, sg)
 }
 

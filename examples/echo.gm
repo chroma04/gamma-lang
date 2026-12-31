@@ -65,7 +65,7 @@ ask :: fn(sock: net.Socket, line: string, reply: []u8) -> IoError!string needs N
 }
 
 main :: fn() -> IoError!() needs Out + Net + Sys {
-    listener := try Net.listen("127.0.0.1", 0);       // port 0: the OS picks a free port
+    listener := try Net.listen("127.0.0.1", 0); // port 0: the OS picks a free port
     defer Net.close_listener(listener);
     port := try listener.local_port();
 
@@ -78,7 +78,7 @@ main :: fn() -> IoError!() needs Out + Net + Sys {
         print("> {}", line);
         print("< {}", try ask(sock, line, reply[..]))
     }
-    try sock.shutdown(.Write);                         // "no more requests": the server's loop ends
+    try sock.shutdown(.Write); // "no more requests": the server's loop ends
     t.join();
     Net.close(sock);
 

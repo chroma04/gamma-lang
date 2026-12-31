@@ -13,8 +13,8 @@
 //!                 print("you said {}\n", text);
 //!                 ed.add_history(text)
 //!             }
-//!             .Interrupt => {}                            // Ctrl-C: a fresh prompt
-//!             .Eof => return,                             // Ctrl-D
+//!             .Interrupt => {} // Ctrl-C: a fresh prompt
+//!             .Eof => return,  // Ctrl-D
 //!         }
 //!     }
 //! }
@@ -74,8 +74,16 @@ pub Editor :: struct {
 
 /// A new editor with an empty history.
 pub new :: fn() -> Editor needs Alloc => Editor(
-    buf: list(u8), pos: 0, entries: list([]u8), browse: 0, saved: list(u8),
-    cands: Completions(text: list(u8), ends: list(usize)), cand_index: null, cand_orig: list(u8), cand_orig_pos: 0)
+    buf: list(u8),
+    pos: 0,
+    entries: list([]u8),
+    browse: 0,
+    saved: list(u8),
+    cands: Completions(text: list(u8), ends: list(usize)),
+    cand_index: null,
+    cand_orig: list(u8),
+    cand_orig_pos: 0,
+)
 
 /// Releases the editor and its history.
 #invalidates(ed)
@@ -95,7 +103,7 @@ pub add_history :: fn(ed: ^Editor, line: string) needs Alloc {
     if last? = ed.entries.last() {
         if last[..] is line { return }
     }
-    ed.entries.reserve(1);                      // so that the copy cannot be lost
+    ed.entries.reserve(1); // so that the copy cannot be lost
     ed.entries.push(dupe(line));
     while ed.entries.len > ed.history_max.max(1) { free(ed.entries.remove(0)) }
 }
@@ -146,7 +154,7 @@ clear_cands :: fn(c: ^Completions) {
 
 /// A key, decoded from the bytes a terminal sends.
 pub Key :: enum {
-    Char(u8),              // a byte of text (UTF-8 sequences arrive byte by byte)
+    Char(u8), // a byte of text (UTF-8 sequences arrive byte by byte)
     Enter,
     Backspace,
     Delete,
@@ -237,9 +245,9 @@ pub decode :: fn(bytes: []const u8) -> ?(Key, usize) {
         'F' => .End,
         '~' => {
             if params is "3" => .Delete
-                else if params is "1" or params is "7" => .Home
-                else if params is "4" or params is "8" => .End
-                else .Ignore
+            else if params is "1" or params is "7" => .Home
+            else if params is "4" or params is "8" => .End
+            else .Ignore
         }
         _ => .Ignore,
     };
@@ -264,7 +272,8 @@ next_char :: fn(s: []const u8, pos: usize) -> usize {
     p
 }
 
-is_word :: fn(b: u8) -> bool => b in 'a'..='z' or b in 'A'..='Z' or b in '0'..='9' or b is '_' or b >= 0x80
+is_word :: fn(b: u8) -> bool =>
+    b in 'a'..='z' or b in 'A'..='Z' or b in '0'..='9' or b is '_' or b >= 0x80
 
 word_left :: fn(s: []const u8, pos: usize) -> usize {
     p := pos;
@@ -299,11 +308,7 @@ delete_range :: fn(ed: ^Editor, from: usize, to: usize) needs Alloc {
     n := to - from;
     for i in from..ed.buf.len - n { ed.buf[i] = ed.buf[i + n] }
     ed.buf.truncate(ed.buf.len - n);
-    if ed.pos > to {
-        ed.pos -= n
-    } else if ed.pos > from {
-        ed.pos = from
-    }
+    if ed.pos > to { ed.pos -= n } else if ed.pos > from { ed.pos = from }
 }
 
 replace_line :: fn(ed: ^Editor, text: []const u8) needs Alloc {
@@ -331,7 +336,11 @@ show_history :: fn(ed: ^Editor, to: usize) needs Alloc {
 
 /// Applies a key to the line. `complete` fills the candidates for Tab; pressing Tab again
 /// cycles through them, and any other key keeps the one shown.
-pub feed :: fn(ed: ^Editor, key: Key, complete: fn(line: string, out: ^Completions) needs Alloc) -> Outcome needs Alloc {
+pub feed :: fn(
+    ed: ^Editor,
+    key: Key,
+    complete: fn(line: string, out: ^Completions) needs Alloc,
+) -> Outcome needs Alloc {
     if key is not .Tab { ed.cand_index = null }
     match key {
         .Char(b) => {
@@ -422,7 +431,10 @@ pub feed :: fn(ed: ^Editor, key: Key, complete: fn(line: string, out: ^Completio
     }
 }
 
-tab :: fn(ed: ^Editor, complete: fn(line: string, out: ^Completions) needs Alloc) -> Outcome needs Alloc {
+tab :: fn(
+    ed: ^Editor,
+    complete: fn(line: string, out: ^Completions) needs Alloc,
+) -> Outcome needs Alloc {
     if i? = ed.cand_index {
         // Cycle: the candidates, then the original line.
         next := i + 1;
@@ -457,11 +469,16 @@ tab :: fn(ed: ^Editor, complete: fn(line: string, out: ^Completions) needs Alloc
 no_completion :: fn(text: string, out: ^Completions) needs Alloc {}
 
 /// Reads a line with `prompt` (see the module documentation for the keys).
-pub read_line :: fn(ed: ^Editor, prompt: string) -> IoError!Input needs Alloc + Sys => ed.read_line_with(prompt, no_completion)
+pub read_line :: fn(ed: ^Editor, prompt: string) -> IoError!Input needs Alloc + Sys =>
+    ed.read_line_with(prompt, no_completion)
 
 /// Reads a line with `prompt`, calling `complete` when Tab is pressed: it gets the line and
 /// adds the whole lines it could become to its `Completions`.
-pub read_line_with :: fn(ed: ^Editor, prompt: string, complete: fn(line: string, out: ^Completions) needs Alloc) -> IoError!Input needs Alloc + Sys {
+pub read_line_with :: fn(
+    ed: ^Editor,
+    prompt: string,
+    complete: fn(line: string, out: ^Completions) needs Alloc,
+) -> IoError!Input needs Alloc + Sys {
     ed.reset();
     if not posix.isatty(posix.STDIN) { return ed.read_plain(prompt) }
     saved := try posix.raw_mode(posix.STDIN);
@@ -479,7 +496,7 @@ pub read_line_with :: fn(ed: ^Editor, prompt: string, complete: fn(line: string,
         while have > 0 {
             got := decode(pending[0..have]) or {
                 if have < pending.len { break }
-                (Key.Ignore, have)                       // an overlong sequence: drop it
+                (Key.Ignore, have) // an overlong sequence: drop it
             };
             for i in got.1..have { pending[i - got.1] = pending[i] }
             have -= got.1;

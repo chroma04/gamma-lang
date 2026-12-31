@@ -11,11 +11,15 @@ vm_ret :: fn(m: ^Machine, r: ^CallRec, word: bool, v: u64) -> Flow!^CallRec need
     if fr? = r.fr {
         if word { m.wr_word(r.dst, v) }
         res: Flow!() = ();
-        if fr.defers.len is not 0 or r.cx is not r.base_cx { res = m.vm_return(Act(fr: fr, cx: r.cx), r.base_cx, r.dst) }
+        if fr.defers.len is not 0 or r.cx is not r.base_cx {
+            res = m.vm_return(Act(fr: fr, cx: r.cx), r.base_cx, r.dst)
+        }
         m.end_frame(fr);
         m.vm_pop(r);
         res or g => {
-            if .Trap(t) = g and m.mode is .Debug { t.trace.push(TraceCall(fn_id: r.f, span: p.code.ins[p.pc].call_span())) }
+            if .Trap(t) = g and m.mode is .Debug {
+                t.trace.push(TraceCall(fn_id: r.f, span: p.code.ins[p.pc].call_span()))
+            }
             return m.vm_raise(p, g)
         };
         if r.ret_reg is not NO_REG { p.regs[r.ret_reg] = m.rd_word(r.dst) }
@@ -65,7 +69,9 @@ vm_raise :: fn(m: ^Machine, start: ^CallRec, flow: Flow) -> Flow!^CallRec needs 
             m.end_frame(fr)
         }
         if not returned {
-            if .Trap(t) = f and m.mode is .Debug { t.trace.push(TraceCall(fn_id: r.f, span: p.code.ins[p.pc].call_span())) }
+            if .Trap(t) = f and m.mode is .Debug {
+                t.trace.push(TraceCall(fn_id: r.f, span: p.code.ins[p.pc].call_span()))
+            }
         }
         m.vm_pop(r);
         if returned {
@@ -121,7 +127,9 @@ vm_push :: fn(m: ^Machine, cur: ^CallRec, pc: usize, site: u32) -> ?^CallRec nee
             }
         } else if s.state is 3 {
             cx := cur.cx;
-            if s.cx is not cx or s.gen is not m.ctxs.ptr[us(cx)].gen { m.vm_perform_site(cur.code, pc, s, cx) }
+            if s.cx is not cx or s.gen is not m.ctxs.ptr[us(cx)].gen {
+                m.vm_perform_site(cur.code, pc, s, cx)
+            }
             if s.callee is not null {
                 if n? = m.vm_push_site(cur, pc, s, s.callee_cx) { return n }
             }
@@ -137,7 +145,11 @@ vm_site :: fn(m: ^Machine, code: ^const Code, pc: usize, s: ^CallSite) needs All
         .Call(x) => {
             info := m.fn_info(x.f);
             callee := info.vm or return;
-            if callee.env_reg is not NO_REG or not m.site_fill(s, x.f, info, callee, 0, x.args, x.dst, x.node) { return }
+            if callee.env_reg is not NO_REG
+                or not m.site_fill(s, x.f, info, callee, 0, x.args, x.dst, x.node)
+            {
+                return
+            }
             s.state = 1
         }
         .Perform(_) => {
@@ -163,7 +175,13 @@ vm_site :: fn(m: ^Machine, code: ^const Code, pc: usize, s: ^CallSite) needs All
 /// call (`s.callee` not `null`) if the clause of the handler runs without a frame. The
 /// clause is most often the same as before, in a new context. A perform whose handler is
 /// of another kind is made the general way from then on (`vm_push_rec`).
-vm_perform_site :: fn(m: ^Machine, code: ^const Code, pc: usize, s: ^CallSite, cx: u32) needs Alloc {
+vm_perform_site :: fn(
+    m: ^Machine,
+    code: ^const Code,
+    pc: usize,
+    s: ^CallSite,
+    cx: u32,
+) needs Alloc {
     s.cx = cx;
     s.gen = m.ctxs[us(cx)].gen;
     .Perform(x) = code.ins.ptr[pc] else return;
@@ -183,7 +201,12 @@ vm_perform_site :: fn(m: ^Machine, code: ^const Code, pc: usize, s: ^CallSite, c
             // needs no comparing.
             .Decl(decls, value, outer) => for d in decls {
                 info := m.p.handler_decl(d);
-                if decls.len > 1 and (info.effect_.eff is not node.effect_.eff or types.cmp_ref(&info.effect_, &node.effect_) is not 0) { continue }
+                if decls.len > 1
+                    and (info.effect_.eff is not node.effect_.eff
+                        or types.cmp_ref(&info.effect_, &node.effect_) is not 0)
+                {
+                    continue
+                }
                 f = info.clauses[us(p.op)];
                 s.env = null;
                 s.callee_cx = outer;
@@ -196,7 +219,20 @@ vm_perform_site :: fn(m: ^Machine, code: ^const Code, pc: usize, s: ^CallSite, c
     if f is not NO_REG {
         if s.callee is not null and s.f is f { return }
         info := m.fn_info(f);
-        if callee? = info.vm and m.site_fill(s, f, info, callee, if s.self_ is null => 0 else 1, x.args, x.dst, x.node) { return }
+        if callee? = info.vm
+            and m.site_fill(
+                s,
+                f,
+                info,
+                callee,
+                if s.self_ is null => 0 else 1,
+                x.args,
+                x.dst,
+                x.node,
+            )
+        {
+            return
+        }
     }
     s.callee = null;
     s.state = 2
@@ -258,8 +294,23 @@ vm_value_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^CallSite) -> bool
 /// `args` after `first` (0 or 1) for the handler value, whose result goes to `dst`: false
 /// if the call is not the common one (its body needs a frame or one too big, or the result
 /// is too big for the record).
-site_fill :: fn(m: ^Machine, s: ^CallSite, f: u32, info: ^FnInfo, callee: ^Code, first: usize, args: []Arg, dst: Dest, n: ^Node) -> bool needs Alloc {
-    if not callee.frameless or args.len + first is not info.params.len or info.cost > sema.MAX_FRAME { return false }
+site_fill :: fn(
+    m: ^Machine,
+    s: ^CallSite,
+    f: u32,
+    info: ^FnInfo,
+    callee: ^Code,
+    first: usize,
+    args: []Arg,
+    dst: Dest,
+    n: ^Node,
+) -> bool needs Alloc {
+    if not callee.frameless
+        or args.len + first is not info.params.len
+        or info.cost > sema.MAX_FRAME
+    {
+        return false
+    }
     match dst {
         .Reg(rr) => {
             s.out_kind = 0;
@@ -311,7 +362,13 @@ site_fill :: fn(m: ^Machine, s: ^CallSite, f: u32, info: ^FnInfo, callee: ^Code,
 /// `null` if it cannot be made now (on a fiber, with other threads, too deep, or without
 /// room in the scratch chunk).
 #inline
-vm_push_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^const CallSite, cx: u32) -> ?^CallRec {
+vm_push_site :: fn(
+    m: ^Machine,
+    cur: ^CallRec,
+    pc: usize,
+    s: ^const CallSite,
+    cx: u32,
+) -> ?^CallRec {
     if m.depth >= MAX_DEPTH { return null }
     callee := s.callee or return null;
     sc := &m.scratch;
@@ -351,7 +408,10 @@ vm_push_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^const CallSite, cx
     n.buf = [8]u8(..0);
     n.mark = Mark(cur: sc.cur, top: sc.top);
     n.cost = cost;
-    n.dst = if s.out_kind is 0 => n.buf[0..s.out_size] else if s.out_kind is 1 => fat(regs, usize(s.out_at))[0..s.out_size] else cur.dst;
+    n.dst =
+        if s.out_kind is 0 => n.buf[0..s.out_size]
+        else if s.out_kind is 1 => fat(regs, usize(s.out_at))[0..s.out_size]
+        else cur.dst;
     sc.top = top +% head +% s.frame_size;
     vm_consts(callee, frame);
     if e? = s.env and callee.env_reg is not NO_REG { frame[callee.env_reg] = u64(e.addr()) }
@@ -377,11 +437,39 @@ vm_push_rec :: fn(m: ^Machine, cur: ^CallRec, pc: usize) -> ?^CallRec needs Allo
             installing: ?struct { frame: ^Frame, label: u32 } = null;
             if fr? = node.with_fr { installing = (frame: fr, label: node.with_label) }
             match node.installed {
-                .Lit(h, env, lcx) => return m.vm_push_fn(cur, pc, m.p.handler_lit(h).clauses[us(p.op)], env, lcx, installing, true, null, x.args, x.dst, x.node),
+                .Lit(h, env, lcx) => return m.vm_push_fn(
+                    cur,
+                    pc,
+                    m.p.handler_lit(h).clauses[us(p.op)],
+                    env,
+                    lcx,
+                    installing,
+                    true,
+                    null,
+                    x.args,
+                    x.dst,
+                    x.node,
+                ),
                 .Decl(decls, value, outer) => for d in decls {
                     info := m.p.handler_decl(d);
-                    if info.effect_.eff is not node.effect_.eff or types.cmp_ref(&info.effect_, &node.effect_) is not 0 { continue }
-                    return m.vm_push_fn(cur, pc, info.clauses[us(p.op)], null, outer, installing, false, value, x.args, x.dst, x.node)
+                    if info.effect_.eff is not node.effect_.eff
+                        or types.cmp_ref(&info.effect_, &node.effect_) is not 0
+                    {
+                        continue
+                    }
+                    return m.vm_push_fn(
+                        cur,
+                        pc,
+                        info.clauses[us(p.op)],
+                        null,
+                        outer,
+                        installing,
+                        false,
+                        value,
+                        x.args,
+                        x.dst,
+                        x.node,
+                    )
                 }
                 .Native(_) => {}
             }
@@ -394,7 +482,19 @@ vm_push_rec :: fn(m: ^Machine, cur: ^CallRec, pc: usize) -> ?^CallRec needs Allo
             if .Fn(sig) = m.kind(x.callee.ty) {
                 if sig.effects.effects.len is not 0 { return null }
                 f := m.fn_from_addr(m.word(cv, 0)) or return null;
-                return m.vm_push_fn(cur, pc, f, m.frame_of(m.word(cv, 1)), m.word(cv, 2).to(u32), null, false, null, x.args, x.dst, x.node)
+                return m.vm_push_fn(
+                    cur,
+                    pc,
+                    f,
+                    m.frame_of(m.word(cv, 1)),
+                    m.word(cv, 2).to(u32),
+                    null,
+                    false,
+                    null,
+                    x.args,
+                    x.dst,
+                    x.node,
+                )
             }
             f := m.fn_from_addr(m.ptr_of(cv)) or return null;
             m.vm_push_fn(cur, pc, f, null, cx, null, false, null, x.args, x.dst, x.node)
@@ -407,11 +507,29 @@ vm_push_rec :: fn(m: ^Machine, cur: ^CallRec, pc: usize) -> ?^CallRec needs Allo
 /// `with` `installing` if any), with the arguments `args` after the handler value `self_`
 /// for a clause of a handler declaration; its result (the value of `n`) goes to `to`. A
 /// body that needs a frame gets it here, as `enter` gives it.
-vm_push_fn :: fn(m: ^Machine, cur: ^CallRec, pc: usize, f: u32, env: ?^Frame, callee_cx: u32, installing: ?struct { frame: ^Frame, label: u32 }, is_clause_lit: bool, self_: ?[]u8, args: []Arg, to: Dest, n: ^Node) -> ?^CallRec needs Alloc {
+vm_push_fn :: fn(
+    m: ^Machine,
+    cur: ^CallRec,
+    pc: usize,
+    f: u32,
+    env: ?^Frame,
+    callee_cx: u32,
+    installing: ?struct { frame: ^Frame, label: u32 },
+    is_clause_lit: bool,
+    self_: ?[]u8,
+    args: []Arg,
+    to: Dest,
+    n: ^Node,
+) -> ?^CallRec needs Alloc {
     info := m.fn_info(f);
     callee := info.vm or return null;
     first: usize = if self_ is null => 0 else 1;
-    if args.len + first is not info.params.len or info.cost > sema.MAX_FRAME or m.depth >= MAX_DEPTH { return null }
+    if args.len + first is not info.params.len
+        or info.cost > sema.MAX_FRAME
+        or m.depth >= MAX_DEPTH
+    {
+        return null
+    }
     cost := m.vm_enter_fast(info.cost) or return null;
     regs := cur.regs;
     mk := m.mark();
@@ -487,7 +605,13 @@ vm_drop_locals :: fn(m: ^Machine, code: ^const Code, regs: [^]u64) needs Alloc {
 
 /// The address of local `l` of a body without a frame, whose address is taken: its
 /// memory is made on first use, with what the local holds in the storage.
-vm_hidden_addr :: fn(m: ^Machine, code: ^const Code, regs: [^]u64, l: u32, span: source.Span) -> Flow!u64 needs Alloc {
+vm_hidden_addr :: fn(
+    m: ^Machine,
+    code: ^const Code,
+    regs: [^]u64,
+    l: u32,
+    span: source.Span,
+) -> Flow!u64 needs Alloc {
     h := usize(code.hidden[l]);
     if regs[h] is not 0 { return regs[h] }
     i := usize(l);

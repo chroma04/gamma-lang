@@ -190,7 +190,12 @@ is_name_char :: fn(c: rune) -> bool => match c {
 
 // Whether XML allows the character `c` in a document.
 is_char :: fn(c: rune) -> bool =>
-    c in 0x20..=0xd7ff or c is '\t' or c is '\n' or c is '\r' or c in 0xe000..=0xfffd or c in 0x10000..=0x10ffff
+    c in 0x20..=0xd7ff
+        or c is '\t'
+        or c is '\n'
+        or c is '\r'
+        or c in 0xe000..=0xfffd
+        or c in 0x10000..=0x10ffff
 
 is_space :: fn(c: u8) -> bool => c is ' ' or c is '\t' or c is '\n' or c is '\r'
 
@@ -237,7 +242,9 @@ skip_markup :: fn(p: ^Parser) -> Error!bool {
     } else if p.starts("<?") {
         p.pos += 2;
         target := try p.name();
-        if str.eq_ignore_case(target, "xml") { return !Error(offset: start, reason: .BadDeclaration) }
+        if str.eq_ignore_case(target, "xml") {
+            return !Error(offset: start, reason: .BadDeclaration)
+        }
         if not p.starts("?>") and not at_space(p) { return !p.fail(.Expected(' ')) }
         _ = try p.skip_past(0, "?>")
     } else {
@@ -281,7 +288,11 @@ doctype :: fn(p: ^Parser) -> Error!() {
         while not p.starts("]") {
             if p.pos >= p.s.len { return !p.fail(.UnexpectedEnd) }
             if try p.skip_markup() { continue }
-            if p.s[p.pos] in "\"'" { _ = try p.skip_past(1, p.s[p.pos..p.pos + 1]) } else { p.pos += 1 }
+            if p.s[p.pos] in "\"'" {
+                _ = try p.skip_past(1, p.s[p.pos..p.pos + 1])
+            } else {
+                p.pos += 1
+            }
         }
         p.pos += 1;
         skip_space(p)
@@ -311,7 +322,10 @@ declaration_at_start :: fn(p: ^Parser) -> Error!() {
         v := p.skip_past(1, p.s[p.pos..p.pos + 1]) or return !bad;
         good := match i {
             0 => v.len > 2 and v.starts_with("1.") and all(v[2..], fn(c) => c in '0'..='9'),
-            1 => v.len > 0 and is_letter(v[0]) and all(v, fn(c) => is_letter(c) or c in '0'..='9' or c in "._-"),
+            1 =>
+                v.len > 0
+                    and is_letter(v[0])
+                    and all(v, fn(c) => is_letter(c) or c in '0'..='9' or c in "._-"),
             _ => v in ("yes", "no"),
         };
         if not good { return !bad }
@@ -370,11 +384,13 @@ decode :: fn(raw: string, base: usize, kind: Kind, out: ^List(u8)) -> Error!() n
             digits := if hex => ent[2..] else ent[1..];
             if digits.len is 0 { return !Error(offset: base + i, reason: .BadReference) }
             for d in digits {
-                v: u32 = if d in '0'..='9' => u32(d - '0')
+                v: u32 =
+                    if d in '0'..='9' => u32(d - '0')
                     else if hex and d in 'a'..='f' => u32(d - 'a') + 10
                     else if hex and d in 'A'..='F' => u32(d - 'A') + 10
                     else return !Error(offset: base + i, reason: .BadReference);
-                cp = cp *? (if hex => 16 else 10) +? v or return !Error(offset: base + i, reason: .BadReference)
+                cp = cp *? (if hex => 16 else 10) +? v
+                    or return !Error(offset: base + i, reason: .BadReference)
             }
             if not is_char(cp) { return !Error(offset: base + i, reason: .BadReference) }
             text_m.append_rune(out, cp)
@@ -595,7 +611,8 @@ newline :: fn(w: ^Writer) needs Alloc {
 }
 
 /// Writes the XML declaration `<?xml version="1.0" encoding="UTF-8"?>`.
-pub declaration :: fn(w: ^Writer) needs Alloc => w.out.extend("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
+pub declaration :: fn(w: ^Writer) needs Alloc =>
+    w.out.extend("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
 
 /// Opens element `name`.
 pub start :: fn(w: ^Writer, name: string) needs Alloc {

@@ -120,7 +120,14 @@ The size of a buffer that always holds `grouped` output for an integer of type `
 ### `radix_with`
 
 ```gamma
-radix_with :: fn(T: type, x: T, base: u32, upper: bool, prefix: bool, buf: []u8) -> string where Int(T)
+radix_with :: fn(
+    T: type,
+    x: T,
+    base: u32,
+    upper: bool,
+    prefix: bool,
+    buf: []u8,
+) -> string where Int(T)
 ```
 
 Formats `x` in `base` (2 to 36), a minus sign first if `x` is negative.

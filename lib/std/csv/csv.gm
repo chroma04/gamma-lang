@@ -8,7 +8,7 @@
 //! test "read and write" {
 //!     r := csv.reader("name,qty\r\n\"Smith, J\",3\n");
 //!     defer r.deinit();
-//!     header := ok(r.header());                   // valid until deinit
+//!     header := ok(r.header()); // valid until deinit
 //!     expect_eq(header, [_]string("name", "qty")[..]);
 //!     row := ok(r.next())?;
 //!     expect_eq(row[0], "Smith, J");
@@ -82,9 +82,23 @@ pub Reader :: struct {
 /// A reader of `text` with the dialect `opts`. It captures the current allocator, which it
 /// uses for the fields of the current record.
 pub reader :: fn(text: string, opts: Options = Options()) -> Reader needs Alloc {
-    assert(opts.delimiter is not '"' and opts.delimiter is not '\r' and opts.delimiter is not '\n', "csv: bad delimiter");
+    assert(
+        opts.delimiter is not '"' and opts.delimiter is not '\r' and opts.delimiter is not '\n',
+        "csv: bad delimiter",
+    );
     start: usize = if text.starts_with("\u{FEFF}") { 3 } else { 0 };
-    Reader(text: text, opts: opts, at: start, line: 1, line_start: start, buf: list(u8), ends: list(usize), fields: list(string), head_buf: list(u8), head: list(string))
+    Reader(
+        text: text,
+        opts: opts,
+        at: start,
+        line: 1,
+        line_start: start,
+        buf: list(u8),
+        ends: list(usize),
+        fields: list(string),
+        head_buf: list(u8),
+        head: list(string),
+    )
 }
 
 /// Releases the reader's memory. Fields it returned are no longer valid.
@@ -98,7 +112,8 @@ pub deinit :: fn(r: ^Reader) {
 }
 
 // The position of the byte at `offset`, which is on the current line.
-position :: fn(r: ^const Reader, offset: usize) -> Position => Position(line: r.line, column: offset - r.line_start + 1, offset: offset)
+position :: fn(r: ^const Reader, offset: usize) -> Position =>
+    Position(line: r.line, column: offset - r.line_start + 1, offset: offset)
 
 // Moves past a line break at `r.at`, if there is one, and reports whether there was.
 line_break :: fn(r: ^Reader) -> bool {
@@ -139,7 +154,11 @@ quoted :: fn(r: ^Reader) -> Error!() needs Alloc {
             r.line_start = r.at
         }
     }
-    if r.at < t.len and t[r.at] is not r.opts.delimiter and t[r.at] is not '\n' and t[r.at] is not '\r' {
+    if r.at < t.len
+        and t[r.at] is not r.opts.delimiter
+        and t[r.at] is not '\n'
+        and t[r.at] is not '\r'
+    {
         return !.AfterQuote(position(r, r.at))
     }
     if r.at < t.len and t[r.at] is '\r' and not (r.at + 1 < t.len and t[r.at + 1] is '\n') {
@@ -165,21 +184,17 @@ unquoted :: fn(r: ^Reader) -> Error!() needs Alloc {
 #tied(r.fields)
 #invalidates(r.buf, r.ends, r.fields)
 pub next :: fn(r: ^Reader) -> Error!?[]const string needs Alloc {
-    while line_break(r) {}                      // empty lines
+    while line_break(r) {} // empty lines
     if r.at >= r.text.len { return null }
     r.buf.clear();
     r.ends.clear();
     while true {
-        if r.text[r.at] is '"' {
-            try quoted(r)
-        } else {
-            try unquoted(r)
-        }
+        if r.text[r.at] is '"' { try quoted(r) } else { try unquoted(r) }
         r.ends.push(r.buf.len);
         if r.at < r.text.len and r.text[r.at] is r.opts.delimiter {
             r.at += 1;
             if r.at < r.text.len { continue }
-            r.ends.push(r.buf.len)    // a delimiter at the very end: one more empty field
+            r.ends.push(r.buf.len) // a delimiter at the very end: one more empty field
         }
         _ = line_break(r);
         break
@@ -222,7 +237,10 @@ pub Writer :: struct {
 
 /// A writer appending to `out` with the dialect `opts`.
 pub writer :: fn(out: ^List(u8), opts: Options = Options()) -> Writer {
-    assert(opts.delimiter is not '"' and opts.delimiter is not '\r' and opts.delimiter is not '\n', "csv: bad delimiter");
+    assert(
+        opts.delimiter is not '"' and opts.delimiter is not '\r' and opts.delimiter is not '\n',
+        "csv: bad delimiter",
+    );
     Writer(out: out, opts: opts, fields: 0, start: out.len)
 }
 
@@ -236,11 +254,7 @@ needs_quotes :: fn(s: []const u8, delimiter: u8) -> bool {
 
 // What goes before a field: the delimiter after the first one.
 separate :: fn(w: ^Writer) needs Alloc {
-    if w.fields > 0 {
-        w.out.push(w.opts.delimiter)
-    } else {
-        w.start = w.out.len
-    }
+    if w.fields > 0 { w.out.push(w.opts.delimiter) } else { w.start = w.out.len }
     w.fields += 1
 }
 
@@ -275,7 +289,7 @@ pub formatted :: fn(A: type, w: ^Writer, const template: string, args: ..A) need
     old_end := w.out.len;
     for _ in 0..extra { w.out.push('"') }
     items := w.out.items;
-    to := items.len - 1;                         // the closing quote stays at the end
+    to := items.len - 1; // the closing quote stays at the end
     i := old_end;
     while i > start {
         i -= 1;

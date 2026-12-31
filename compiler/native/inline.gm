@@ -60,7 +60,13 @@ new_program :: fn(m: ^Module, fns: ^List(Fn)) -> Program needs Alloc {
         p.each_ref(&fns[k], fn(j: u32) { p.refs[j] += 1 });
         p.total += fn_size(&fns[k])
     }
-    for d in m.data { for r in d.relocs { if r.sym < p.fn_of.len.to(u32) and p.fn_of[r.sym] is not NONE { p.refs[p.fn_of[r.sym]] += 2 } } }
+    for d in m.data {
+        for r in d.relocs {
+            if r.sym < p.fn_of.len.to(u32) and p.fn_of[r.sym] is not NONE {
+                p.refs[p.fn_of[r.sym]] += 2
+            }
+        }
+    }
     p
 }
 
@@ -75,7 +81,10 @@ each_ref :: fn(E: effects, p: ^const Program, f: ^const Fn, use: fn(k: u32) need
     for b in f.order {
         for v in f.blocks[b].ins {
             i := &f.ins[v];
-            s: usize = if i.op is .Sym => usize(i.x) else if i.op is .Call and i.a is NONE => i.imm.to(usize) else NOWHERE;
+            s: usize =
+                if i.op is .Sym => usize(i.x)
+                else if i.op is .Call and i.a is NONE => i.imm.to(usize)
+                else NOWHERE;
             if s < p.fn_of.len and p.fn_of[s] is not NONE { use(p.fn_of[s]) }
         }
     }
@@ -92,7 +101,9 @@ callees_first :: fn(p: ^const Program) -> List(u32) needs Alloc {
             k := stack[stack.len - 1];
             if state[k] is 0 {
                 state[k] = 1;
-                p.each_ref(&p.fns[k], fn(j: u32) needs Alloc { if state[j] is 0 { stack.push(j) } })
+                p.each_ref(&p.fns[k], fn(j: u32) needs Alloc {
+                    if state[j] is 0 { stack.push(j) }
+                })
             } else {
                 _ = stack.pop();
                 if state[k] is 1 {
@@ -125,7 +136,9 @@ reached :: fn(p: ^Program) -> List(usize) needs Alloc {
             for r in p.m.data[d].relocs { pending.push(r.sym) }
         }
     };
-    for s in 0..p.m.syms.len { if p.m.syms[s].global { note(s) } }
+    for s in 0..p.m.syms.len {
+        if p.m.syms[s].global { note(s) }
+    }
     while true {
         while s? = pending.pop() { note(usize(s)) }
         k := work.pop() or break;
@@ -134,7 +147,11 @@ reached :: fn(p: ^Program) -> List(usize) needs Alloc {
         for b in f.order {
             for v in f.blocks[b].ins {
                 i := &f.ins[v];
-                if i.op in (.Sym, .TlsAddr, .TlsLoad, .TlsStore) { pending.push(i.x) } else if i.op is .Call and i.a is NONE { pending.push(i.imm.to(u32)) }
+                if i.op in (.Sym, .TlsAddr, .TlsLoad, .TlsStore) {
+                    pending.push(i.x)
+                } else if i.op is .Call and i.a is NONE {
+                    pending.push(i.imm.to(u32))
+                }
             }
         }
     }
@@ -145,7 +162,9 @@ reached :: fn(p: ^Program) -> List(usize) needs Alloc {
         p.m.data[d].size = 0
     }
     out := list(usize);
-    for k in 0..p.fns.len { if seen[k] { out.push(k) } }
+    for k in 0..p.fns.len {
+        if seen[k] { out.push(k) }
+    }
     out
 }
 
@@ -155,7 +174,8 @@ fn_size :: fn(f: ^const Fn) -> usize {
     for b in f.order {
         for v in f.blocks[b].ins {
             n += match f.ins[v].op {
-                .Iconst => .Fconst => .Slot => .Sym => .Param => .Phi => .Nop => .Copy => .Res2 => .Jmp => .Trap => .Unreachable => usize(0),
+                .Iconst => .Fconst => .Slot => .Sym => .Param => .Phi => .Nop => .Copy => .Res2 =>
+                    .Jmp => .Trap => .Unreachable => usize(0),
                 // A call moves its arguments, and what it destroys.
                 .Call => usize(4),
                 .MemCopy => .MemZero => usize(2),
@@ -172,7 +192,9 @@ finished :: fn(p: ^Program, k: usize, f: ^const Fn) {
     p.slots[k] = 0;
     for s in f.slots { p.slots[k] += s.size }
     p.recursive[k] = false;
-    p.each_ref(f, fn(j: u32) { if usize(j) is k { p.recursive[k] = true } })
+    p.each_ref(f, fn(j: u32) {
+        if usize(j) is k { p.recursive[k] = true }
+    })
 }
 
 /// Whether a call of `k` from code of size `size` is replaced with its body.
@@ -237,9 +259,15 @@ splice :: fn(f: ^Fn, b: u32, at: usize, c: ^const Fn) -> u32 needs Alloc {
     f.blocks[after].cold = cold;
     // What follows is the caller's again.
     line := NONE;
-    for w in f.blocks[b].ins[..at] { if f.ins[w].op is .Line { line = w } }
+    for w in f.blocks[b].ins[..at] {
+        if f.ins[w].op is .Line { line = w }
+    }
     again := if line is NONE => NONE else f.new_ins(f.ins[line]);
-    for_each_target(f, &f.ins[rest[rest.len - 1]], fn(s: u32) { for x in 0..f.blocks[s].preds.len { if f.blocks[s].preds[x] is b { f.blocks[s].preds[x] = after } } });
+    for_each_target(f, &f.ins[rest[rest.len - 1]], fn(s: u32) {
+        for x in 0..f.blocks[s].preds.len {
+            if f.blocks[s].preds[x] is b { f.blocks[s].preds[x] = after }
+        }
+    });
     // The numbers in `f` of the blocks and values of `c`.
     blocks := make_fill(c.blocks.len, NONE);
     values := make_fill(c.ins.len, NONE);
@@ -275,7 +303,11 @@ splice :: fn(f: ^Fn, b: u32, at: usize, c: ^const Fn) -> u32 needs Alloc {
                 .AddO => .SubO => .MulO => .Check => .Trap => { j.x += sites }
                 .Phi => .Call => {
                     j.x = f.pool.len.to(u32);
-                    for a in c.args_of(i) { f.pool.push(if a is NONE => NONE else values[a & ~ARG_FLAGS] | (a & ARG_FLAGS)) }
+                    for a in c.args_of(i) {
+                        f.pool.push(
+                            if a is NONE => NONE else values[a & ~ARG_FLAGS] | (a & ARG_FLAGS),
+                        )
+                    }
                 }
                 .Switch => {
                     j.x = f.pool.len.to(u32);

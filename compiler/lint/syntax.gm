@@ -49,7 +49,8 @@ pub Walk :: struct {
     stmt_at: u32 = u32.max,
 }
 
-walk :: fn(sm: ^const source.SourceMap) -> Walk needs Alloc => Walk(sm: sm, facts: file_facts(), labels: list(LabelUse), tokens: empty_slice(syntax.Token))
+walk :: fn(sm: ^const source.SourceMap) -> Walk needs Alloc =>
+    Walk(sm: sm, facts: file_facts(), labels: list(LabelUse), tokens: empty_slice(syntax.Token))
 
 /// Where a pattern is written, which decides how its unused bindings are fixed.
 PatSite :: enum {
@@ -69,7 +70,8 @@ Case :: enum {
     Any,
 }
 
-text :: fn(w: ^const Walk, span: source.Span) -> string => w.sm.file(span.file).text[span.lo..span.hi]
+text :: fn(w: ^const Walk, span: source.Span) -> string =>
+    w.sm.file(span.file).text[span.lo..span.hi]
 
 push :: fn(w: ^Walk, d: diag.Diagnostic) needs Alloc {
     w.facts.diags.push(d)
@@ -154,7 +156,12 @@ binding_stmt :: fn(w: ^Walk, b: ^const ast.Binding) needs Alloc {
             mutable: b.kind is .Var,
             typed: b.ty is not null,
             op: op,
-            keep_mutable: is_literal(b.init) or is_constant_call(b.init) or '@' in init_text or init_text.starts_with("[") or init_text.starts_with("^") or init_text.starts_with("?"),
+            keep_mutable: is_literal(b.init)
+                or is_constant_call(b.init)
+                or '@' in init_text
+                or init_text.starts_with("[")
+                or init_text.starts_with("^")
+                or init_text.starts_with("?"),
             fn_lit: b.init.kind is .Fn(_),
             uninit: b.init.kind is .Uninit,
         );
@@ -227,7 +234,10 @@ capture :: fn(w: ^Walk, name: ast.Ident, removable: bool) needs Alloc {
         k: usize = 0;
         while k < rest.len and rest[k] in (' ', '\t') { k += 1 }
         end := src.len - (rest.len - k);
-        fix = (at: source.Span(file: name.span.file, lo: name.span.lo, hi: name.span.hi + end.to(u32)), to: "")
+        fix = (
+            at: source.Span(file: name.span.file, lo: name.span.lo, hi: name.span.hi + end.to(u32)),
+            to: "",
+        )
     }
     w.facts.sites.put(name.span, Site.Pattern(fix: fix))
 }
@@ -235,6 +245,9 @@ capture :: fn(w: ^Walk, name: ast.Ident, removable: bool) needs Alloc {
 // --- statements ---
 
 block :: fn(w: ^Walk, b: ^const ast.Block) needs Alloc {
+    // The construct around the block may be a statement itself.
+    outer := w.stmt_at;
+    defer w.stmt_at = outer;
     for i in 0..b.stmts.len {
         if .Expr(x) = b.stmts[i].kind { w.stmt_at = x.span.lo }
         w.stmt(&b.stmts[i]);
@@ -265,7 +278,10 @@ unused_local_decl :: fn(w: ^Walk, s: ^const ast.Stmt, end: u32) needs Alloc {
     if name.name.starts_with("_") { return }
     what := declared_kind(b.init) or return;
     if w.mentions(name.name, s.span.hi, end) { return }
-    d := lint_diag(name.span, "unused-declaration", str.format("the local {} `{}` is never used", what, name.name));
+    d := lint_diag(name.span, "unused-declaration", str.format(
+        "the local {} `{}` is never used",
+        what, name.name,
+    ));
     d.add_note("nothing after it in its block names it");
     w.push(d)
 }
@@ -278,7 +294,8 @@ declared_kind :: fn(e: ^const ast.Expr) -> ?string {
     match inner.kind {
         .Struct(_) => .Union(_) => "type",
         .Fn(_) => if e.kind is .Fn(_) { "function" } else { null }
-        .PtrType(_, _) => .SliceType(_, _) => .ManyPtrType(_, _) => .ErrorUnionType(_, _) => .FnType(_) => .ContType(_) => "type alias",
+        .PtrType(_, _) => .SliceType(_, _) => .ManyPtrType(_, _) => .ErrorUnionType(_, _) =>
+            .FnType(_) => .ContType(_) => "type alias",
         .Ident(id) => if sema.is_builtin_type_name(id.name) { "type alias" } else { null }
         _ => null,
     }
@@ -316,7 +333,11 @@ stmt :: fn(w: ^Walk, s: ^const ast.Stmt) needs Alloc {
             for part in wl.cond.parts {
                 if .Expr(e) = part {
                     if e.kind is .Bool(false) {
-                        w.push(lint_diag(e.span, "constant-condition", "this loop never runs: its condition is `false`"))
+                        w.push(lint_diag(
+                            e.span,
+                            "constant-condition",
+                            "this loop never runs: its condition is `false`",
+                        ))
                     }
                 }
             }
@@ -404,11 +425,14 @@ use_label :: fn(w: ^Walk, label: ?ast.Ident) {
 
 expr :: fn(w: ^Walk, e: ^const ast.Expr) needs Alloc {
     match e.kind {
-        .Int(_) => .Float(_) => .Str(_) => .Bool(_) => .Null => .Uninit => .Ident(_) => .Underscore => .DotIdent(_) => .Import(_) => .Error => {}
-        .Paren(_) => .Elements(_) => .Unwrap(_) => .Deref(_) => .OptionalType(_) => .ContType(_) => .PtrType(_, _) =>
-        .SliceType(_, _) => .ManyPtrType(_, _) => .Tuple(_) => .Binary(_, _, _) => .Bang(_, _) => .ErrorUnionType(_, _) =>
-        .Call(_, _, _) => .Intrinsic(_) => .Index(_, _) => .Slice(_) => .Field(_, _) => .TupleField(_, _, _) => .ArrayType(_) =>
-        .Attributed(_, _) => .Resume(_) => ast.for_each_child(e, fn(c: ^const ast.Expr) { w.expr(c) }),
+        .Int(_) => .Float(_) => .Str(_) => .Bool(_) => .Null => .Uninit => .Ident(_) =>
+            .Underscore => .DotIdent(_) => .Import(_) => .Error => {}
+        .Paren(_) => .Elements(_) => .Unwrap(_) => .Deref(_) => .OptionalType(_) => .ContType(_) =>
+            .PtrType(_, _) => .SliceType(_, _) => .ManyPtrType(_, _) => .Tuple(_) =>
+            .Binary(_, _, _) => .Bang(_, _) => .ErrorUnionType(_, _) => .Call(_, _) =>
+            .Intrinsic(_) => .Index(_, _) => .Slice(_) => .Field(_, _) => .TupleField(_, _, _) =>
+            .ArrayType(_) => .Attributed(_, _) => .Resume(_) =>
+            ast.for_each_child(e, fn(c: ^const ast.Expr) { w.expr(c) }),
         .Unary(op, operand) => {
             if op is .Not {
                 inner := operand;
@@ -530,7 +554,7 @@ is_literal :: fn(e: ^const ast.Expr) -> bool => match e.kind {
 /// a `::` binding it would be evaluated at compile time (§17.2), which a foreign function
 /// cannot be.
 is_constant_call :: fn(e: ^const ast.Expr) -> bool => match e.kind {
-    .Call(_, args, _) => {
+    .Call(_, args) => {
         for a in args {
             match a.kind {
                 .Positional(x) => .Named(_, x) => if not is_literal(&x) { return false }
@@ -587,7 +611,11 @@ dedent :: fn(t: string, from: usize, to: usize) -> string needs Alloc {
 }
 
 /// The names written as identifiers in `spans` of the token list `tokens`.
-names_in :: fn(tokens: []const syntax.Token, spans: []const source.Span, out: ^hash_map.HashMap(string, bool)) needs Alloc {
+names_in :: fn(
+    tokens: []const syntax.Token,
+    spans: []const source.Span,
+    out: ^hash_map.HashMap(string, bool),
+) needs Alloc {
     if spans.len is 0 { return }
     for t in tokens {
         if .Ident(s) = t.kind {

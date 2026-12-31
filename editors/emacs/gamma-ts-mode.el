@@ -279,27 +279,21 @@ Used to keep the indentation of lines inside comments and strings."
           "error_union_expression"
           "error_union_type" "named_argument" "named_element"
           "defer_statement" "function_expression" "call_expression"
-          "where_clause" "effect_set" "variant" "field_declaration")
+          "where_clause" "effect_set" "variant" "field_declaration"
+          "with_expression")
       eos)
   "Node types whose continuation lines are indented one step.")
 
-(defconst gamma-ts-mode--indent-bracket-regexp
-  (rx bos (or "parenthesized_expression" "arguments" "tuple_expression"
-              "index_expression")
-      eos)
-  "Node types of `(' and `[' lists whose operands have no continuation indent.")
-
-(defun gamma-ts-mode--bracket-operand-p (_node parent &rest _)
-  "Non-nil if PARENT starts its own line directly inside a bracket list.
-`gamma fmt' indents the continuation lines of such an operand like its first."
-  (when-let* ((outer (treesit-node-parent parent)))
-    (and (string-match-p gamma-ts-mode--indent-bracket-regexp (treesit-node-type outer))
-         (string-match-p gamma-ts-mode--indent-continuation-regexp
-                         (treesit-node-type parent))
-         (save-excursion
-           (goto-char (treesit-node-start parent))
-           (skip-chars-backward " \t")
-           (bolp)))))
+(defun gamma-ts-mode--choice-branch-p (node parent &rest _)
+  "Non-nil if NODE is the `else' of a PARENT that does not start its line.
+`gamma fmt' aligns it with an `if' that does."
+  (and (equal (treesit-node-type node) "else_clause")
+       (not (equal (treesit-node-type (treesit-node-parent parent)) "else_clause"))
+       (equal (treesit-node-type parent) "arrow_if_expression")
+       (save-excursion
+         (goto-char (treesit-node-start parent))
+         (skip-chars-backward " \t")
+         (not (bolp)))))
 
 (defvar gamma-ts-mode--indent-rules
   `((gamma
@@ -309,7 +303,8 @@ Used to keep the indentation of lines inside comments and strings."
      ((parent-is "string_literal") gamma-ts-mode--line-indentation-anchor 0)
      ((parent-is ,gamma-ts-mode--indent-block-regexp)
       parent-bol gamma-ts-mode-indent-offset)
-     (gamma-ts-mode--bracket-operand-p parent-bol 0)
+     (gamma-ts-mode--choice-branch-p parent-bol gamma-ts-mode-indent-offset)
+     ((node-is "\\`block\\'") parent-bol 0)
      ((parent-is ,gamma-ts-mode--indent-continuation-regexp)
       parent-bol gamma-ts-mode-indent-offset)
      (no-node parent-bol gamma-ts-mode-indent-offset)

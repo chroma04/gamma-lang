@@ -18,7 +18,12 @@ hover_definition_references_and_symbols :: fn(t: ^kit.T) -> kit.Fail!() needs ki
     h := try l.result("textDocument/hover", at(path, 13, 20));
     value := try as_text(t, dig(h, "contents.value"));
     try t.check(str.strip_prefix(value, "```gamma\ntotal: i32\n```") is not null, "{}", value);
-    try expect_json(t, "the range of the hover", dig(h, "range.start"), "{\"line\": 13, \"character\": 18}");
+    try expect_json(
+        t,
+        "the range of the hover",
+        dig(h, "range.start"),
+        "{\"line\": 13, \"character\": 18}",
+    );
 
     // Hover on `sum` in its call: signature, effects and the doc comment.
     h = try l.result("textDocument/hover", at(path, 12, 14));
@@ -41,7 +46,12 @@ hover_definition_references_and_symbols :: fn(t: ^kit.T) -> kit.Fail!() needs ki
     try expect_json(t, "the start", dig(d, "range.start"), "{\"line\": 1, \"character\": 4}");
 
     // References to `Point`: its declaration, the parameter and the construction.
-    refs := try l.result("textDocument/references", at_with(path, 0, 1, "\"context\":{\"includeDeclaration\":true}"));
+    refs := try l.result("textDocument/references", at_with(
+        path,
+        0,
+        1,
+        "\"context\":{\"includeDeclaration\":true}",
+    ));
     try expect_len(t, "the references", refs, 3);
 
     // The outline.
@@ -50,13 +60,23 @@ hover_definition_references_and_symbols :: fn(t: ^kit.T) -> kit.Fail!() needs ki
     try expect_int(t, "the kind of Point", dig(syms, "0.kind"), 23);
     try expect_string(t, "the first member of Point", dig(syms, "0.children.0.name"), "x");
     try expect_int(t, "the kind of the member", dig(syms, "0.children.0.kind"), 8);
-    try expect_json(t, "the selection range", dig(syms, "1.selectionRange.start"), "{\"line\": 6, \"character\": 0}");
+    try expect_json(
+        t,
+        "the selection range",
+        dig(syms, "1.selectionRange.start"),
+        "{\"line\": 6, \"character\": 0}",
+    );
     try l.shutdown()
 }
 
 definition_in_an_imported_module :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch("lsp-definition_in_an_imported_module");
-    util := try put(t, dir, "util/util.gm", "/// Twice.\npub double :: fn(n: i32) -> i32 => n * 2\n");
+    util := try put(
+        t,
+        dir,
+        "util/util.gm",
+        "/// Twice.\npub double :: fn(n: i32) -> i32 => n * 2\n",
+    );
     text := "util :: import \"./util\"\n\nmain :: fn() {\n    x := util.double(2);\n    _ = x\n}\n";
     main := try put(t, dir, "main.gm", text);
     l := try start(t);
@@ -76,7 +96,8 @@ definition_in_an_imported_module :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 definition_in_the_standard_library :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch("lsp-definition_in_the_standard_library");
-    text := "str :: import \"std/str\"\n\nmain :: fn() {\n    n := str.trim(\" a \");\n    _ = n\n}\n";
+    text :=
+        "str :: import \"std/str\"\n\nmain :: fn() {\n    n := str.trim(\" a \");\n    _ = n\n}\n";
     main := try put(t, dir, "main.gm", text);
     l := try start(t);
     defer l.stop();
@@ -153,13 +174,21 @@ completion_of_names_and_members :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     typing := str.replace_alloc(text, "    count := 3;\n", "    pt.\n    count := 3;\n");
     try l.change(path, 3, typing);
     r = try l.result("textDocument/completion", at(path, 9, 7));
-    try t.expect_text("the labels while typing", "x,y,shift", names_of(elements(field(r, "items")), "label"));
+    try t.expect_text("the labels while typing", "x,y,shift", names_of(
+        elements(field(r, "items")),
+        "label",
+    ));
     try l.shutdown()
 }
 
 completion_of_module_members :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch("lsp-completion_of_module_members");
-    _ = try put(t, dir, "util/util.gm", "pub double :: fn(n: i32) -> i32 => n * 2\npub LIMIT :: 10\nhidden :: fn() {}\n");
+    _ = try put(
+        t,
+        dir,
+        "util/util.gm",
+        "pub double :: fn(n: i32) -> i32 => n * 2\npub LIMIT :: 10\nhidden :: fn() {}\n",
+    );
     text := "util :: import \"./util\"\n\nmain :: fn() {\n    util.\n}\n";
     main := try put(t, dir, "main.gm", text);
     l := try start(t);
@@ -221,7 +250,11 @@ formatting_returns_a_whole_document_edit :: fn(t: ^kit.T) -> kit.Fail!() needs k
     fmt := t.gamma([_]string("fmt", "-"));
     fmt.stdin(messy);
     expected := (try t.run_ok(fmt)).out;
-    try t.check(expected.len > 0 and expected is not messy, "the messy text is formatted as {}", kit.quote(expected));
+    try t.check(
+        expected.len > 0 and expected is not messy,
+        "the messy text is formatted as {}",
+        kit.quote(expected),
+    );
     l := try start(t);
     defer l.stop();
     _ = try l.initialize();

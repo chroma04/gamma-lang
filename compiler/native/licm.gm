@@ -31,7 +31,9 @@ add_preheader :: fn(f: ^Fn, l: ^const Loop) needs Alloc {
     n := f.new_block();
     outside := list(usize);
     inside := list(usize);
-    for k, p in enumerate(f.blocks[h].preds.items) { if l.latches.items.index_of(p) is null => outside.push(k) else inside.push(k) }
+    for k, p in enumerate(f.blocks[h].preds.items) {
+        if l.latches.items.index_of(p) is null => outside.push(k) else inside.push(k)
+    }
     old := f.blocks[h].preds;
     for k in outside { f.blocks[n].preds.push(old[k]) }
     ps := list(u32);
@@ -65,7 +67,9 @@ add_preheader :: fn(f: ^Fn, l: ^const Loop) needs Alloc {
 retarget :: fn(f: ^Fn, p: u32, from: u32, to: u32) {
     t := terminator(f, p);
     if t.op is .Switch {
-        for j in t.x..t.x + t.n { if f.pool[j] is from { f.pool[j] = to } }
+        for j in t.x..t.x + t.n {
+            if f.pool[j] is from { f.pool[j] = to }
+        }
         if t.c is from { t.c = to }
         return
     }
@@ -84,13 +88,16 @@ hoist :: fn(f: ^Fn) -> bool needs Alloc {
     if loops.len is 0 { return false }
     // The block of each value.
     home := make_fill(f.ins.len, NONE);
-    for b in f.order { for v in f.blocks[b].ins { home[v] = b } }
+    for b in f.order {
+        for v in f.blocks[b].ins { home[v] = b }
+    }
     inside := make_fill(f.blocks.len, NONE);
     any := false;
     for k, l in enumerate(loops.items) {
         pre := before_loop(f, &l) or continue;
         for b in l.blocks { inside[b] = k.to(u32) }
-        fixed :: fn(x: u32) -> bool => x is NONE or home[x] is NONE or inside[home[x]] is not k.to(u32);
+        fixed :: fn(x: u32) -> bool =>
+            x is NONE or home[x] is NONE or inside[home[x]] is not k.to(u32);
         mem := loop_memory(f, &l);
         out := list(u32);
         moved: usize = 0;
@@ -104,24 +111,38 @@ hoist :: fn(f: ^Fn) -> bool needs Alloc {
             n: usize = 0;
             for v in xs {
                 i := &f.ins[v];
-                ok := fixed(i.a) and fixed(i.b) and fixed(i.c) and (moved < HOIST_LIMIT or is_remat(i)) and match i.op {
-                    .Load => sure and i.n is 0 and not mem.writes(f, i),
-                    // Those that a moved operation reads must be there; they cost nothing.
-                    .Iconst => .Fconst => .Slot => .Sym => true,
-                    .Check => .AddO => .SubO => .MulO => first,
-                    .TlsAddr => .Copy => .Cmp => .Fcmp => false,
-                    // A constant distance is a part of an address.
-                    .Add => i.b is not NONE and const_of(f, i.b) is null,
-                    _ => is_pure(i.op),
-                };
+                ok := fixed(i.a)
+                    and fixed(i.b)
+                    and fixed(i.c)
+                    and (moved < HOIST_LIMIT or is_remat(i))
+                    and match i.op {
+                        .Load => sure and i.n is 0 and not mem.writes(f, i),
+                        // Those that a moved operation reads must be there; they cost nothing.
+                        .Iconst => .Fconst => .Slot => .Sym => true,
+                        .Check => .AddO => .SubO => .MulO => first,
+                        .TlsAddr => .Copy => .Cmp => .Fcmp => false,
+                        // A constant distance is a part of an address.
+                        .Add => i.b is not NONE and const_of(f, i.b) is null,
+                        _ => is_pure(i.op),
+                    };
                 if ok {
                     out.push(v);
                     home[v] = pre;
                     if not is_remat(i) { moved += 1 }
                     continue
                 }
-                if i.op in (.Check, .AddO, .SubO, .MulO, .Call) or (i.n is not 0 and i.op is .Load) { sure = false }
-                if not sure or i.op in (.Store, .TlsStore, .MemCopy, .MemZero, .AtomicSwap, .AtomicAdd, .AtomicCas) { first = false }
+                if i.op in (.Check, .AddO, .SubO, .MulO, .Call)
+                    or (i.n is not 0 and i.op is .Load)
+                {
+                    sure = false
+                }
+                if not sure
+                    or i.op in (
+                        .Store, .TlsStore, .MemCopy, .MemZero, .AtomicSwap, .AtomicAdd, .AtomicCas,
+                    )
+                {
+                    first = false
+                }
                 xs[n] = v;
                 n += 1
             }
@@ -151,7 +172,8 @@ loop_memory :: fn(f: ^const Fn, l: ^const Loop) -> LoopMemory needs Alloc {
             i := &f.ins[v];
             match i.op {
                 .Store => m.stores.push(v),
-                .MemCopy => .MemZero => .Call => .AtomicSwap => .AtomicAdd => .AtomicCas => .Fence => { m.all = true }
+                .MemCopy => .MemZero => .Call => .AtomicSwap => .AtomicAdd => .AtomicCas =>
+                    .Fence => { m.all = true }
                 .Load => if i.n is not 0 { m.all = true }
                 _ => {}
             }
@@ -165,11 +187,24 @@ writes :: fn(m: ^const LoopMemory, f: ^const Fn, i: ^const Ins) -> bool {
     if m.all { return true }
     for s in m.stores {
         x := &f.ins[s];
-        if x.a is i.a and x.b is NONE and i.b is NONE and (x.imm + mt_size(x.ty).to(i64) <= i.imm or i.imm + mt_size(i.ty).to(i64) <= x.imm) { continue }
+        if x.a is i.a
+            and x.b is NONE
+            and i.b is NONE
+            and (x.imm + mt_size(x.ty).to(i64) <= i.imm or i.imm + mt_size(i.ty).to(i64) <= x.imm)
+        {
+            continue
+        }
         if i.a is not NONE and x.a is not NONE {
             p := &f.ins[i.a];
             q := &f.ins[x.a];
-            if p.op in (.Slot, .Sym) and q.op in (.Slot, .Sym) and i.b is NONE and x.b is NONE and (p.op is not q.op or p.x is not q.x) { continue }
+            if p.op in (.Slot, .Sym)
+                and q.op in (.Slot, .Sym)
+                and i.b is NONE
+                and x.b is NONE
+                and (p.op is not q.op or p.x is not q.x)
+            {
+                continue
+            }
         }
         return true
     }
@@ -190,15 +225,25 @@ invert_loops :: fn(f: ^Fn) -> bool needs Alloc {
         h := l.head;
         pre := before_loop(f, &l) or continue;
         t := terminator(f, h);
-        if l.blocks.len is 1 or f.blocks[h].cold or t.op not in (.Br, .BrCmp, .BrF) or c.is_touched([_]u32(h, pre)[..]) { continue }
+        if l.blocks.len is 1
+            or f.blocks[h].cold
+            or t.op not in (.Br, .BrCmp, .BrF)
+            or c.is_touched([_]u32(h, pre)[..])
+        {
+            continue
+        }
         stays: usize = 0;
-        for_each_target(f, t, fn(s: u32) { if l.blocks.items.index_of(s) is not null { stays += 1 } });
+        for_each_target(f, t, fn(s: u32) {
+            if l.blocks.items.index_of(s) is not null { stays += 1 }
+        });
         n: usize = 0;
         ok := stays is 1;
         for v in f.blocks[h].ins {
             i := &f.ins[v];
             if i.op in (.Phi, .Line) or is_remat(i) { continue }
-            if not is_pure(i.op) and not is_terminator(i.op) and not (i.op is .Load and i.n is 0) { ok = false }
+            if not is_pure(i.op) and not is_terminator(i.op) and not (i.op is .Load and i.n is 0) {
+                ok = false
+            }
             n += 1
         }
         if not ok or n > INVERT_SIZE { continue }
@@ -213,5 +258,7 @@ invert_loops :: fn(f: ^Fn) -> bool needs Alloc {
 align_loops :: fn(f: ^Fn) needs Alloc {
     if f.cold or f.arch is .Wasm { return }
     dom := dominators(f);
-    for l in find_loops(f, &dom) { if not l.outer and not f.blocks[l.head].cold { f.blocks[l.head].aligned = true } }
+    for l in find_loops(f, &dom) {
+        if not l.outer and not f.blocks[l.head].cold { f.blocks[l.head].aligned = true }
+    }
 }

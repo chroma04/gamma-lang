@@ -3,7 +3,10 @@
 // time.
 
 /// The signedness and width of integer type `t` (a `bool` is one unsigned bit).
-int_info :: fn(m: ^const Machine, t: Ty) -> struct { signed: bool, bits: u32 } => match m.s.tys.kind(t) {
+int_info :: fn(
+    m: ^const Machine,
+    t: Ty,
+) -> struct { signed: bool, bits: u32 } => match m.s.tys.kind(t) {
     .Int(signed, bits) => (signed: signed, bits: u32(bits)),
     .Usize => (signed: false, bits: m.s.l.target.ptr_bits()),
     .Isize => (signed: true, bits: m.s.l.target.ptr_bits()),
@@ -20,7 +23,9 @@ wrap :: fn(m: ^const Machine, bits: u128, t: Ty) -> u128 => bits & mask(m.int_in
 /// range wraps).
 int_value :: fn(m: ^const Machine, bits: u128, t: Ty) -> i128 {
     info := m.int_info(t);
-    if info.signed and info.bits < 128 and (bits >> u128(info.bits - 1)) & 1 is 1 { return (bits | ~mask(info.bits)).bits(i128) }
+    if info.signed and info.bits < 128 and (bits >> u128(info.bits - 1)) & 1 is 1 {
+        return (bits | ~mask(info.bits)).bits(i128)
+    }
     bits.bits(i128)
 }
 
@@ -44,7 +49,14 @@ int_range :: fn(m: ^const Machine, t: Ty) -> struct { lo: bigint.Int, hi: bigint
 
 /// The exact result `exact` of an operation `sym` on integers of type `t`, as a value of
 /// `t` according to `flavor`: checked operations trap when it does not fit.
-fit :: fn(m: ^Machine, exact: bigint.Int, flavor: ast.Flavor, t: Ty, sym: string, span: source.Span) -> Flow!u128 needs Alloc {
+fit :: fn(
+    m: ^Machine,
+    exact: bigint.Int,
+    flavor: ast.Flavor,
+    t: Ty,
+    sym: string,
+    span: source.Span,
+) -> Flow!u128 needs Alloc {
     r := m.int_range(t);
     if exact.cmp(r.lo) >= 0 and exact.cmp(r.hi) <= 0 { return m.wrap(bigint.bits128(exact), t) }
     match flavor {
@@ -55,7 +67,14 @@ fit :: fn(m: ^Machine, exact: bigint.Int, flavor: ast.Flavor, t: Ty, sym: string
 }
 
 /// `exact`, small, as `fit` takes it.
-fit_small :: fn(m: ^Machine, exact: i128, flavor: ast.Flavor, t: Ty, sym: string, span: source.Span) -> Flow!u128 needs Alloc {
+fit_small :: fn(
+    m: ^Machine,
+    exact: i128,
+    flavor: ast.Flavor,
+    t: Ty,
+    sym: string,
+    span: source.Span,
+) -> Flow!u128 needs Alloc {
     info := m.int_info(t);
     lo: i128 = if info.signed => -(i128(1) << (info.bits - 1)) else 0;
     hi: i128 = if info.signed => (i128(1) << (info.bits - 1)) - 1 else (i128(1) << info.bits) - 1;
@@ -80,7 +99,13 @@ unary :: fn(m: ^Machine, op: tir.UnOp, x: ^Expr, e: ^Expr) -> Flow!Value needs L
 }
 
 /// The unary operator `op` on the scalar `v` of type `xt`.
-unary_value :: fn(m: ^Machine, op: tir.UnOp, v: Value, xt: Ty, span: source.Span) -> Flow!Value needs Load => match op {
+unary_value :: fn(
+    m: ^Machine,
+    op: tir.UnOp,
+    v: Value,
+    xt: Ty,
+    span: source.Span,
+) -> Flow!Value needs Load => match op {
     .Not => {
         .Bool(b) = v else return !m.unsupported(span, "this operator");
         .Bool(not b)
@@ -92,14 +117,22 @@ unary_value :: fn(m: ^Machine, op: tir.UnOp, v: Value, xt: Ty, span: source.Span
     .Neg => match v {
         .Float(f) => .Float(-f),
         .Int(bits) => {
-            if m.int_info(xt).bits <= 63 { return .Int(try m.fit_small(-m.int_value(bits, xt), .Checked, xt, "-", span)) }
+            if m.int_info(xt).bits <= 63 {
+                return .Int(try m.fit_small(-m.int_value(bits, xt), .Checked, xt, "-", span))
+            }
             .Int(try m.fit(m.big_of(bits, xt).neg(), .Checked, xt, "-", span))
         }
         _ => !m.unsupported(span, "this operator"),
     }
 }
 
-binary :: fn(m: ^Machine, op: tir.BinOp, a, b: Value, lt, rt: Ty, span: source.Span) -> Flow!Value needs Load {
+binary :: fn(
+    m: ^Machine,
+    op: tir.BinOp,
+    a, b: Value,
+    lt, rt: Ty,
+    span: source.Span,
+) -> Flow!Value needs Load {
     // Vectors: the operator on each pair of lanes, or each lane and a shift amount.
     if lp? = m.s.tys.vector_parts(lt) {
         .Agg(xa) = a else return !m.unsupported(span, "this operator at compile time");
@@ -115,7 +148,13 @@ binary :: fn(m: ^Machine, op: tir.BinOp, a, b: Value, lt, rt: Ty, span: source.S
     m.scalar_binary(op, a, b, lt, rt, span)
 }
 
-scalar_binary :: fn(m: ^Machine, op: tir.BinOp, a, b: Value, lt, rt: Ty, span: source.Span) -> Flow!Value needs Load {
+scalar_binary :: fn(
+    m: ^Machine,
+    op: tir.BinOp,
+    a, b: Value,
+    lt, rt: Ty,
+    span: source.Span,
+) -> Flow!Value needs Load {
     // Booleans, enums, tuples, arrays and slices are ordered too (§7.5).
     if op in (.Lt, .Le, .Gt, .Ge) and not (a is .Int(_)) and not (a is .Float(_)) {
         return .Bool(match op {
@@ -196,16 +235,29 @@ round_float :: fn(m: ^Machine, x: f64, t: Ty) -> Flow!f64 {
 }
 
 /// An arithmetic or shift operator on integers.
-int_op :: fn(m: ^Machine, op: tir.BinOp, x, y: u128, lt, rt: Ty, span: source.Span) -> Flow!u128 needs Alloc {
+int_op :: fn(
+    m: ^Machine,
+    op: tir.BinOp,
+    x, y: u128,
+    lt, rt: Ty,
+    span: source.Span,
+) -> Flow!u128 needs Alloc {
     info := m.int_info(lt);
     sym := tir.binop_symbol(op);
     match op {
         .Shl(_) => .Shr => {
             amount := m.int_value(y, rt);
-            if amount < 0 or amount >= i128(info.bits) { return !m.trap(span, str.format("shift amount {} too large for {}", amount, m.s.show(lt))) }
+            if amount < 0 or amount >= i128(info.bits) {
+                return !m.trap(span, str.format(
+                    "shift amount {} too large for {}",
+                    amount, m.s.show(lt),
+                ))
+            }
             n := amount.wrap(u32);
             if .Shl(flavor) = op {
-                if info.bits <= 63 { return m.fit_small(m.int_value(x, lt) << n, flavor, lt, sym, span) }
+                if info.bits <= 63 {
+                    return m.fit_small(m.int_value(x, lt) << n, flavor, lt, sym, span)
+                }
                 return m.fit(m.big_of(x, lt).shl(u64(n)), flavor, lt, sym, span)
             }
             if info.signed { return m.wrap((m.int_value(x, lt) >> n).bits(u128), lt) }
@@ -222,7 +274,13 @@ int_op :: fn(m: ^Machine, op: tir.BinOp, x, y: u128, lt, rt: Ty, span: source.Sp
             }
             a := m.big_of(x, lt);
             c := m.big_of(y, rt);
-            if info.signed and not is_div and c.eq(bigint.one().neg()) and a.eq(m.int_range(lt).lo) { return !m.trap(span, "integer overflow in `%`") }
+            if info.signed
+                and not is_div
+                and c.eq(bigint.one().neg())
+                and a.eq(m.int_range(lt).lo)
+            {
+                return !m.trap(span, "integer overflow in `%`")
+            }
             exact := if is_div => a.div(c) else a.rem(c);
             m.fit(exact, .Checked, lt, sym, span)
         }
@@ -281,8 +339,14 @@ coerce :: fn(m: ^Machine, kind: tir.Coercion, x: ^Expr, e: ^Expr) -> Flow!Value 
         }
         .ArrayPtrToSlice => {
             .Ptr(pl) = v else return !m.unsupported(e.span, "this coercion");
-            .Ptr(_, pointee) = m.s.tys.kind(x.ty) else return !m.unsupported(e.span, "this coercion");
-            .Array(n, _, _) = m.s.tys.kind(pointee) else return !m.unsupported(e.span, "this coercion");
+            .Ptr(_, pointee) = m.s.tys.kind(x.ty) else return !m.unsupported(
+                e.span,
+                "this coercion",
+            );
+            .Array(n, _, _) = m.s.tys.kind(pointee) else return !m.unsupported(
+                e.span,
+                "this coercion",
+            );
             .Slice(Place(cell: pl.cell, path: append(pl.path, 0)), n)
         }
         .InOptional => match v {
@@ -305,7 +369,9 @@ convert_value :: fn(m: ^Machine, v: Value, from: Ty, to: Ty) -> Flow!Value needs
         .Int(bits) => .Int(m.wrap(m.int_value(bits, from).bits(u128), to)),
         .Ptr(pl) => {
             .Ptr(_, pointee) = m.s.tys.kind(from) else return v;
-            if .Slice(_) = m.s.tys.kind(to) and .Array(n, _, _) = m.s.tys.kind(pointee) { return .Slice(Place(cell: pl.cell, path: append(pl.path, 0)), n) }
+            if .Slice(_) = m.s.tys.kind(to) and .Array(n, _, _) = m.s.tys.kind(pointee) {
+                return .Slice(Place(cell: pl.cell, path: append(pl.path, 0)), n)
+            }
             v
         }
         _ => v,
@@ -319,11 +385,7 @@ float_exact :: fn(x: f64) -> ?ratio.Rat needs Alloc {
     negative := raw >> 63 is 1;
     exp := ((raw >> 52) & 0x7FF).bits(i64);
     mant := raw & 0xF_FFFF_FFFF_FFFF;
-    if exp is 0 {
-        exp = 1
-    } else {
-        mant |= u64(1) << 52
-    }
+    if exp is 0 { exp = 1 } else { mant |= u64(1) << 52 }
     e := exp - 1075;
     num := bigint.from_u64(mant);
     if negative { num = num.neg() }

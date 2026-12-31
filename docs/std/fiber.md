@@ -14,7 +14,7 @@ Counter :: struct { ticks: u32 }
 
 worker :: fn(c: ^Counter) needs fiber.Sched {
     c.ticks += 1;
-    fiber.Sched.yield_now();              // let the other tasks run
+    fiber.Sched.yield_now(); // let the other tasks run
     c.ticks += 1
 }
 
@@ -27,10 +27,10 @@ test "two tasks take turns" {
     b := Counter(ticks: 0);
     s := fiber.scheduler();
     defer s.deinit();
-    with &s on stacks[0..STACK] {         // the code under `with` needs a stack too
+    with &s on stacks[0..STACK] { // the code under `with` needs a stack too
         fiber.spawn(worker, &a, stacks[STACK..2 * STACK]);
         fiber.spawn(worker, &b, stacks[2 * STACK..]);
-        fiber.Sched.join()                // returns once both tasks have exited
+        fiber.Sched.join() // returns once both tasks have exited
     }
     expect_eq(a.ticks + b.ticks, 4)
 }
@@ -67,7 +67,7 @@ time :: import "std/time"
 Job :: struct { done: bool }
 
 napper :: fn(j: ^Job) needs fiber.Sched(Clock) + Clock {
-    fiber.sleep(time.ms(10));           // `E` comes from the caller's `Sched(Clock)`
+    fiber.sleep(time.ms(10)); // `E` comes from the caller's `Sched(Clock)`
     j.done = true
 }
 
@@ -77,7 +77,7 @@ main :: fn() needs Alloc + Clock + Out {
     stacks := make(u8, 2 * STACK);
     defer free(stacks);
     job := Job(done: false);
-    s := fiber.scheduler(Clock);        // tasks that sleep need `Clock` in `E`
+    s := fiber.scheduler(Clock); // tasks that sleep need `Clock` in `E`
     defer s.deinit();
     with &s on stacks[0..STACK] {
         fiber.spawn(napper, &job, stacks[STACK..]);
@@ -220,7 +220,13 @@ Frees the scheduler's queues. All tasks must have ended.
 ### `spawn`
 
 ```gamma
-spawn :: fn(T: type, E: effects, f: ^fn(arg: ^T) needs Sched(E) + E, arg: ^T, stack: []u8) needs Sched(E)
+spawn :: fn(
+    T: type,
+    E: effects,
+    f: ^fn(arg: ^T) needs Sched(E) + E,
+    arg: ^T,
+    stack: []u8,
+) needs Sched(E)
 ```
 
 Starts a task calling `f(arg)` on `stack`, to run once the current task gives way. The

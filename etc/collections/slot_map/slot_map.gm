@@ -13,8 +13,8 @@
 //!     b := m.insert("beta");
 //!     expect_eq(m.get(a)?, "alpha");
 //!     expect_eq(m.remove(a)?, "alpha");
-//!     c := m.insert("gamma");                    // reuses a's slot...
-//!     expect(m.get(a) is null);                  // ...but a stays dead
+//!     c := m.insert("gamma");   // reuses a's slot...
+//!     expect(m.get(a) is null); // ...but a stays dead
 //!     expect_eq(m.get(c)?, "gamma");
 //!     expect_eq(m.len(), 2);
 //!     _ = b
@@ -43,7 +43,8 @@ pub SlotMap :: struct(T: type) {
 }
 
 /// An empty slot map.
-pub new :: fn(T: type) -> SlotMap(T) needs Alloc => SlotMap(T)(slots: list(Slot(T)), free_head: NONE, count: 0)
+pub new :: fn(T: type) -> SlotMap(T) needs Alloc =>
+    SlotMap(T)(slots: list(Slot(T)), free_head: NONE, count: 0)
 
 /// Releases the map (not what the values point to).
 #invalidates(m)
@@ -69,10 +70,13 @@ pub insert :: fn(T: type, m: ^SlotMap(T), value: T) -> Handle needs Alloc {
 }
 
 live :: fn(T: type, m: ^const SlotMap(T), h: Handle) -> bool =>
-    usize(h.index) < m.slots.len and m.slots[h.index].generation is h.generation and m.slots[h.index].value is not null
+    usize(h.index) < m.slots.len
+        and m.slots[h.index].generation is h.generation
+        and m.slots[h.index].value is not null
 
 /// The value of `h`, or `null` if it was removed.
-pub get :: fn(T: type, m: ^const SlotMap(T), h: Handle) -> ?T => if m.live(h) => m.slots[h.index].value else null
+pub get :: fn(T: type, m: ^const SlotMap(T), h: Handle) -> ?T =>
+    if m.live(h) => m.slots[h.index].value else null
 
 /// Replaces the value of `h`; false if `h` was removed.
 pub set :: fn(T: type, m: ^SlotMap(T), h: Handle, value: T) -> bool {
@@ -116,6 +120,8 @@ pub Item :: struct(T: type) {
 pub items :: fn(T: type, m: ^const SlotMap(T)) needs Yield(Item(T)) {
     for i in 0..m.slots.len {
         s := m.slots[i];
-        if v? = s.value { yield(Item(T)(handle: Handle(index: i.to(u32), generation: s.generation), value: v)) }
+        if v? = s.value {
+            yield(Item(T)(handle: Handle(index: i.to(u32), generation: s.generation), value: v))
+        }
     }
 }

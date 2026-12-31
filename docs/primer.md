@@ -14,6 +14,8 @@ gamma test PATH [--filter=TEXT] [--all] [-j 0]  run `test` decls (leak-checked)
 gamma test PATH --backend=interp --seed=N      vary thread schedules, cut reads short
 gamma build FILE [-o EXE] [--mode=debug|checked|safe|fast]
 gamma fmt [--check] PATH... | gamma lint PATH | gamma fix PATH
+                                                fmt decides all layout: never lay out by hand;
+                                                `// fmt: grid N` first in a list keeps rows of N
 gamma doc [--brief] std/MODULE                  std API (tested examples)
 gamma spec [N.M | --toc N | --search WORDS]     normative spec lookup
 gamma new DIR                                   scaffold gamma.toml + main.gm
@@ -148,7 +150,11 @@ exit, use an `esc` effect op (§12.2).
 ```gamma
 str :: import "std/str"
 
-Err :: enum { Empty, Bad(usize) }
+Err :: enum {
+    Empty,
+    Bad(usize),
+}
+
 Log :: effect { write: fn(msg: string) }
 
 parse_u8 :: fn(s: string) -> Err!u8 {
@@ -181,7 +187,9 @@ main :: fn() needs Alloc + Out {
     xs := collect(evens(6));
     defer xs.deinit();
     seen := 0;
-    h :: handler Log { write(msg) => { seen += msg.len } };
+    h :: handler Log {
+        write(msg) => { seen += msg.len }
+    };
     with h { Log.write("ok") }
     print("n={} max={} seen={}\n", n, largest(xs.items), seen)
 }

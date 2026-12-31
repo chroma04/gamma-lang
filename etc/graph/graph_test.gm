@@ -74,7 +74,9 @@ test "components" {
 test "strongly connected components" {
     g := new(8, .Directed);
     defer g.deinit();
-    for e in [_](u32, u32)((0, 1), (1, 2), (2, 0), (2, 3), (3, 4), (4, 5), (5, 3), (6, 5), (6, 7), (7, 6)) { g.add_edge(e.0, e.1) }
+    for e in [_](u32, u32)(
+        (0, 1), (1, 2), (2, 0), (2, 3), (3, 4), (4, 5), (5, 3), (6, 5), (6, 7), (7, 6),
+    ) { g.add_edge(e.0, e.1) }
     c := g.strongly_connected();
     defer c.deinit_components();
     expect_eq(c.count, 3);
@@ -105,7 +107,9 @@ test "running out of memory releases the results" {
             g := new(5, kind);
             defer g.deinit();
             _ = g.add_node();
-            for e in [_](u32, u32)((0, 1), (0, 2), (1, 3), (2, 3), (3, 4)) { g.add_edge(e.0, e.1, 2.0) }
+            for e in [_](u32, u32)((0, 1), (0, 2), (1, 3), (2, 3), (3, 4)) {
+                g.add_edge(e.0, e.1, 2.0)
+            }
             for _ in g.bfs(0) {}
             for _ in g.dfs(0) {}
             d := g.dijkstra(0);

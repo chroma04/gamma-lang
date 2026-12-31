@@ -12,7 +12,8 @@ pub Printer :: struct {
     left: u32,
 }
 
-printer :: fn(t: ^const Types, out: ^List(u8)) -> Printer => Printer(t: t, out: out, depth: 0, left: 0)
+printer :: fn(t: ^const Types, out: ^List(u8)) -> Printer =>
+    Printer(t: t, out: out, depth: 0, left: 0)
 
 /// The text of `ty`.
 pub show :: fn(t: ^const Types, ty: Ty) -> string needs Alloc {
@@ -260,7 +261,11 @@ key :: fn(p: ^Printer, k: ^const ConstKey) needs Alloc {
 /// `f32`), `NaN`, `inf`.
 pub write_float_literal :: fn(x: f64, bits: u16, out: ^List(u8)) needs Alloc {
     start := out.len;
-    write_float_text(x, if bits is 32 and x - x is 0.0 => str.format("{}", x.to(f32)) else str.format("{}", x), out);
+    write_float_text(
+        x,
+        if bits is 32 and x - x is 0.0 => str.format("{}", x.to(f32)) else str.format("{}", x),
+        out,
+    );
     if out[start..].index_of('.') is null and x - x is 0.0 { out.extend(".0") }
 }
 
@@ -287,11 +292,7 @@ write_float_text :: fn(x: f64, text: string, out: ^List(u8)) needs Alloc {
     digits := list(u8);
     point: i64 = mantissa.len.to(i64);
     for i, c in enumerate(mantissa) {
-        if c is '.' {
-            point = i.to(i64)
-        } else {
-            digits.push(c)
-        }
+        if c is '.' { point = i.to(i64) } else { digits.push(c) }
     }
     point += exp;
     if negative { out.push('-') }
@@ -359,11 +360,7 @@ pub write_debug_string :: fn(s: []const u8, out: ^List(u8)) needs Alloc {
             '\t' => out.extend("\\t"),
             0 => out.extend("\\0"),
             _ => {
-                if c < 0x20 or c is 0x7f {
-                    out.write("\\u{{{:x}}}", c)
-                } else {
-                    out.push(c)
-                }
+                if c < 0x20 or c is 0x7f { out.write("\\u{{{:x}}}", c) } else { out.push(c) }
             }
         }
     }
